@@ -19,7 +19,7 @@
 7. [Charte des fonctions rédigées par IA](#7-charte-des-fonctions-rédigées-par-ia)
 8. [Sources de données](#8-sources-de-données)
 9. [Mesurer le succès](#9-mesurer-le-succès)
-10. [Décisions à prendre](#10-décisions-à-prendre)
+10. [Décisions](#10-décisions)
 11. [Historique](#11-historique)
 
 ---
@@ -35,9 +35,9 @@ arrivent en dernier, une fois le socle factuel en place, et sous des règles str
 | Phase | Contenu | Risque |
 | --- | --- | --- |
 | 0. Socle de données | Amendements, agenda, questions, le dossier législatif comme pivot | — |
-| 1. Le texte au centre | Fiche texte, agenda et mémoire du sujet, suivre un texte, pédagogie, journal des corrections | 🟢 |
-| 2. Qui fait quoi | Activité du député, contrôle du gouvernement, sujets et attention par période, application des lois, indicateurs de procédure, scrutins en clair, circonscription, participation, déontologie | 🟢 🟡 |
-| 3. Synthèses et mise en regard | Parole face aux votes (étendue), éclairages sourcés, contexte d'un texte, synthèse de l'activité d'un député | 🟡 🟠 |
+| 1. Le texte au centre | Fiche texte, agenda et mémoire du sujet, suivre un texte ou un thème et « Mon fil », pédagogie, journal des corrections | 🟢 |
+| 2. Qui fait quoi | Activité du député, contrôle du gouvernement, sujets et attention par période, application des lois, indicateurs de procédure, scrutins en clair, circonscription, participation, déontologie, Sénat | 🟢 🟡 |
+| 3. Synthèses et mise en regard | Parole face aux votes (étendue), éclairages sourcés, contexte d'un texte, synthèse de l'activité d'un député, questions en langage naturel | 🟡 🟠 |
 
 Ce qui est écarté, et pourquoi (détail au § 5.5) : le fact-checking « vrai / faux » (remplacé par des éclairages
 sourcés, sans verdict), toute note ou tout classement de députés, l'activité des collaborateurs, la recherche web
@@ -132,7 +132,7 @@ une élection** (le bilan).
 
 ## 4. Diamant 2 : les solutions
 
-### 4.1 Développer : 63 cas d'usage, critiqués un par un
+### 4.1 Développer : 65 cas d'usage, critiqués un par un
 
 Les cas 62 et 63 ont été ajoutés après la première version (§ 4.2.1).
 
@@ -203,6 +203,8 @@ Les cas 62 et 63 ont été ajoutés après la première version (§ 4.2.1).
 | 46 | Croisement avec le répertoire des représentants d'intérêts | Imputation d'influence, risque de diffamation. | ❌ |
 | 47 | Coalitions de vote, texte par texte | Intéressant ; Datan propose déjà une approche proche. | ⏸ |
 | 63 | Sujets et attention par période : ce qui est déposé, inscrit, débattu et questionné, thème par thème, gouvernement et parlementaires | Les 29 thèmes et leur rattachement existent déjà. Un camembert à 29 parts serait illisible ; le budget écrase l'automne ; un dépôt ne dit rien de l'importance d'un texte. | ✅ R18 |
+| 64 | « Mon fil » : une page qui rassemble, comme un fil d'actualité, tout ce que la personne suit (députés, textes, thèmes) : interventions, votes, inscriptions à l'ordre du jour | Prolonge « Suivre mon député » et R4. Aucun contenu éditorial ; l'ordre est chronologique, sans algorithme de recommandation. | ✅ R4 |
+| 65 | Poser une question en langage naturel aux données et au corpus des débats | Très forte valeur pour la presse et la recherche. Mais une réponse rédigée à la volée heurte la charte (§ 7, règle 10) : hallucination, non reproductible, coût à chaque question. Forme retenue : la question devient une requête, la réponse est faite de chiffres, de tableaux et d'extraits cités, sans phrase libre. | 🔁 R19 |
 
 #### Q5. La parole face aux faits
 
@@ -225,7 +227,7 @@ Les cas 62 et 63 ont été ajoutés après la première version (§ 4.2.1).
 | 56 | Droit de réponse vérifié pour les élus (lien de connexion envoyé à leur adresse @assemblee-nationale.fr) | Réutilise le lien magique existant ; désamorce les conflits. | ✅ R13 |
 | 57 | Exports CSV et API des données dérivées, sous Licence Ouverte | Permet de vérifier Polititia ; sert la presse et la recherche. | ✅ R13 |
 | 58 | Date de mise à jour et version de méthode sur chaque chiffre | Indispensable dès qu'un chiffre est cité ailleurs. | ✅ R13 |
-| 59 | Comité de relecture pluraliste pour les fonctions rédigées par IA | Garde-fou de R5 et R7. | ✅ § 7 |
+| 59 | Comité de relecture pluraliste pour les fonctions rédigées par IA | Garde-fou de R5 et R7. Pas de ressources pour le constituer (décision du 30 novembre 2026) : remplacé par une relecture ouverte, avec des avis partagés et publics. | 🔁 § 7 |
 | 60 | Quiz « Qui a dit ? » | Choisir les citations est un choix éditorial ; transforme le débat en jeu. | ❌ |
 | 61 | « Quel député vote comme moi ? » | Forte demande avant la présidentielle, mais le choix des questions oriente le résultat. | ⏸ |
 
@@ -247,14 +249,14 @@ Les cas 62 et 63 ont été ajoutés après la première version (§ 4.2.1).
 | Éclairer ce qui est dit par des études scientifiques et par la concordance de sources journalistiques, toutes citées, y compris celles qui contredisent, sans commentaire ni prise de position | Citer plutôt que juger ; montrer toutes les sources, y compris les démentis | Les affirmations éclairées sont choisies par une règle publique, indépendante de leur contenu. Les sources sont classées par nature, jamais comptées : cinq articles qui reprennent une même enquête ne sont qu'une source. Seules les synthèses scientifiques comptent, pas une étude isolée. La presse vient d'un panel de médias de toutes sensibilités, fixé à l'avance sur des critères de qualité, sans étiquette gauche ou droite. Quand les sources n'emploient pas les mêmes termes (arme ou composant, licence ou livraison), une alerte le signale en citant les mots de chacune et la définition officielle s'il y en a une. Travail éditorial humain, piloté sur une dizaine de cas. | 🟠 R17 |
 | Catégoriser les textes et montrer par période, en camembert, les sujets qui occupent le gouvernement et les parlementaires | La vue par période, la distinction entre gouvernement et parlementaires, la lecture en un coup d'œil | Quatre angles plutôt qu'un : ce qui est déposé, inscrit à l'ordre du jour, débattu, et demandé au gouvernement. Des barres triées plutôt qu'un camembert à 29 parts ; un anneau à 6 parts plus « autres » seulement pour l'accueil et les cartes de partage. Le budget est montré à part. | 🟢 R18 |
 
-### 4.3 Livrer : les 18 cas retenus
+### 4.3 Livrer : les 19 cas retenus
 
 | Réf. | Cas retenu | Issu de | Risque | Phase |
 | --- | --- | --- | --- | --- |
 | R1 | Fiche texte : parcours, votes, ce que chaque groupe en a dit | 11, 12, 13 | 🟢 | 1 |
 | R2 | Après le vote : Conseil constitutionnel, promulgation, application | 19 | 🟢 | 1 (étapes), 2 (décrets) |
 | R3 | Agenda et mémoire du sujet | 1, 2, 3 | 🟢 | 1 |
-| R4 | Suivre un texte ou un thème | 6 | 🟢 | 1 |
+| R4 | Suivre un texte ou un thème, et « Mon fil » | 6, 64 | 🟢 | 1 |
 | R5 | Contexte et enjeux d'un texte, à partir d'un corpus fermé | 5, 16 | 🟠 | 3 |
 | R6 | Activité parlementaire du député | 23 à 26 | 🟢 | 2 |
 | R7 | Synthèse de l'activité d'un député | 27 | 🟠 | 3 |
@@ -269,6 +271,7 @@ Les cas 62 et 63 ont été ajoutés après la première version (§ 4.2.1).
 | R16 | Scrutins en clair | 14 | 🟡 | 2 |
 | R17 | Éclairages sourcés, sans verdict | 51, 52, 62 | 🟠 | 3 |
 | R18 | Sujets et attention par période | 63 | 🟢 | 2 |
+| R19 | Questions en langage naturel, réponses sourcées | 65 | 🟠 | 3 |
 
 ---
 
@@ -318,7 +321,7 @@ Pourquoi c'est sûr : l'ordre du jour est officiel ; la mémoire ne puise que da
 - *« L'ordre du jour a changé. »* Chaque point indique son état publié (confirmé, éventuel) et la date de mise à jour des données, avec la mention « susceptible d'évoluer » ; rafraîchissement quotidien. La date de la Conférence des présidents n'est presque jamais publiée dans les données : elle n'est affichée que lorsqu'elle existe.
 - *« Le rapprochement entre ces textes est arbitraire. »* Chaque lien dit pourquoi il est là : même dossier, même thème du lexique, même code modifié.
 
-**R4. Suivre un texte ou un thème.** Aucun contenu éditorial ; reprend les règles de désabonnement existantes.
+**R4. Suivre un texte ou un thème, et « Mon fil ».** Aucun contenu éditorial ; reprend les règles de désabonnement existantes. Le fil est strictement chronologique : pas de tri par popularité ni de recommandation, qui deviendraient un choix éditorial.
 
 **R6. Activité parlementaire du député.**
 Pourquoi c'est sûr : des comptes de documents officiels.
@@ -392,7 +395,7 @@ Garde-fous :
 - Les arguments des groupes viennent de R1 (prononcés et cités), jamais générés.
 - Corpus fermé, une source par phrase, vérification automatique puis relecture humaine avant toute première publication.
 
-Conditions de lancement : 30 textes de test dont autant de propositions que de projets, aucune phrase sans appui dans sa source sur cet échantillon, audit par le comité pluraliste.
+Conditions de lancement : 30 textes de test dont autant de propositions que de projets, aucune phrase sans appui dans sa source sur cet échantillon, relecture ouverte (§ 7, règle 11) sur cet échantillon.
 
 *État au 30 novembre 2026.* Une première version est écrite (`describe_texts.py`, onglet « Textes ») : une fiche par texte assez débattu, générée une fois par texte et version du prompt, avec « Ce que prévoit le texte » (phrases adossées à la présentation en séance) et « Questions en débat » (question neutre, puis citations exactes de groupes différents, jamais de position résumée). Écarts avec ce paragraphe : le corpus se limite aux débats (exposés des motifs, études d'impact et rapports ne sont pas encore intégrés, donc le biais Gouvernement/opposition ci-dessus n'est pas levé : un projet est présenté par un ministre, une proposition par son rapporteur) ; et les conditions de lancement ne sont pas remplies. Les fiches restent donc invisibles tant qu'une personne ne les a pas relues (`themes/texts_review.json`, ou `TEXTS_SHOW_UNREVIEWED=1` pour les voir avant relecture). L'échantillon à relire est produit à chaque exécution de « Refresh data » (artefact `texts-review`). Échéance : pas de nouvelle fonction rédigée par IA dans les huit semaines avant le premier tour de la présidentielle, soit vers la mi-février 2027.
 
@@ -416,7 +419,7 @@ Risques :
 
 Garde-fous :
 - Seulement des affirmations factuelles vérifiables : pas d'opinion, pas de prévision.
-- **Règle de sélection publique, indépendante du contenu**. Par exemple : les affirmations contestées dans l'hémicycle même (les comptes rendus notent les interruptions comme « C'est faux ! », déjà extraites dans les apartés), ou celles déjà traitées par un média de vérification signataire d'un code reconnu (IFCN, EFCSN).
+- **Règle de sélection publique, indépendante du contenu**, arrêtée le 30 novembre 2026 : sont éligibles les affirmations contestées dans l'hémicycle même (les comptes rendus notent les interruptions comme « C'est faux ! », déjà extraites dans les apartés) **et** celles déjà traitées par un média de vérification signataire d'un code reconnu (IFCN, EFCSN).
 - **Les sources sont classées par nature, dans cet ordre** :
   1. données officielles primaires, par exemple le rapport annuel du gouvernement au Parlement sur les exportations d'armement, ou les réponses des ministres aux questions écrites ;
   2. évaluations institutionnelles : Cour des comptes, autorités indépendantes ;
@@ -425,19 +428,38 @@ Garde-fous :
   5. réponse de la personne ou du ministère concerné.
 - **Un panel de médias fixé à l'avance**, et non choisi affirmation par affirmation :
   - une dizaine de médias retenus sur des critères vérifiables : charte de déontologie publiée, politique de correction et médiateur, certification Journalism Trust Initiative (RSF), code IFCN ou EFCSN pour les cellules de vérification ;
-  - le comité pluraliste s'assure que les grandes sensibilités éditoriales y sont représentées ; la composition et les critères sont publiés sur la page Méthode et revus au plus une fois par an ;
+  - la composition et les critères sont publiés sur la page Méthode, soumis aux avis publics (§ 7, règle 11) avant d'être arrêtés, puis revus au plus une fois par an ; des faits sur chaque média (propriétaire, charte) sont liés depuis la page Méthode (décision du 30 novembre 2026) ;
   - pour chaque éclairage, tout le panel est interrogé, et tout ce qui est trouvé est affiché. Un média qui n'a rien publié est mentionné (« pas d'article trouvé »), sans que l'on fabrique de contrepoint pour équilibrer ;
-  - aucune étiquette « gauche » ou « droite » n'est affichée : chaque média contesterait sa case, l'axe gauche-droite écrase d'autres sensibilités, et étiqueter ferait d'un fait une opinion de camp. Le lecteur compare lui-même. Des faits sur chaque média (propriétaire, charte) peuvent être liés depuis la page Méthode.
+  - aucune étiquette « gauche » ou « droite » n'est affichée : chaque média contesterait sa case, l'axe gauche-droite écrase d'autres sensibilités, et étiqueter ferait d'un fait une opinion de camp. Le lecteur compare lui-même.
 - Ni verdict, ni comptage, ni code couleur. Chaque source est datée.
 - **Alerte « termes différents »** : quand les sources n'emploient pas les mêmes mots pour la même chose, une mention le signale.
   - Elle est rédigée comme un constat (« Les sources n'emploient pas les mêmes termes »), suivi des mots exacts de chacune entre guillemets (par exemple « armes » et « composants »). Elle ne dit jamais que « le désaccord porte sur la définition » : ce serait une interprétation, qui pourrait minimiser une vraie contradiction.
   - Quand une définition officielle existe, elle est citée et liée : le Code de la défense pour les matériels de guerre, le règlement européen pour les biens à double usage.
   - Elle est posée par un humain, éventuellement sur suggestion d'une IA, avec la même règle pour tous les camps.
 - Compteur public des éclairages par groupe et pour le gouvernement, rapporté au temps de parole.
-- Relecture par le comité pluraliste avant publication ; droit de réponse (R13).
+- Relecture ouverte avant publication (§ 7, règle 11) ; droit de réponse (R13).
 - Si une IA aide à trouver des sources, la charte du § 7 s'applique ; le choix final reste humain.
 
-Conditions de lancement : un pilote d'une dizaine de cas, choisis par la règle publique et portant sur des groupes variés, relu par le comité. Un partenariat est envisageable avec une rédaction de vérification ou avec l'équipe de l'USI. Pas de lancement dans les semaines qui précèdent un scrutin national.
+Conditions de lancement : un pilote d'une dizaine de cas, choisis par la règle publique et portant sur des groupes variés, soumis à la relecture ouverte. La méthode est travaillée avec l'équipe de l'USI (décision du 30 novembre 2026). Pas de lancement dans les semaines qui précèdent un scrutin national.
+
+**R19. Questions en langage naturel, réponses sourcées.**
+Principe : le visiteur pose une question en français (« Qui a le plus parlé de l'hôpital depuis janvier ? », « Comment le RN a-t-il voté sur les amendements budgétaires ? ») ; une IA la traduit en requête sur les bases de Polititia et en recherche dans le corpus des débats ; la réponse se compose de chiffres, de tableaux et d'extraits cités avec leur lien vers le compte rendu ou le scrutin.
+Risques :
+- Hallucination, ou requête fausse qui produit un chiffre faux présenté comme exact.
+- Questions orientées (« Pourquoi tel groupe ment-il ? ») : l'outil ne doit pas en accepter la prémisse.
+- Coût à chaque question, et réponses différentes à la même question.
+- Mauvais usage en période électorale : captures d'écran sorties de leur contexte.
+
+Garde-fous :
+- Aucune phrase rédigée librement : la réponse n'est faite que de résultats de requête et d'extraits cités, avec une phrase d'introduction fixe.
+- La requête et la période sont affichées et modifiables ; chaque chiffre renvoie à la liste de ce qu'il compte.
+- Les questions qui portent un jugement ou une opinion sont refusées avec un message neutre, et le refus propose une formulation factuelle.
+- **Réservé aux inscrits** (décision du 30 novembre 2026) : 5 questions par mois et par compte connecté, comptées à part des 10 analyses gratuites. Aucun accès anonyme : un visiteur non inscrit est invité à créer un compte.
+- **Coupure à 20 $ par mois** pour l'ensemble des fonctions IA : une fois le montant atteint, les appels s'arrêtent automatiquement ; R19 affiche un message et rouvre le mois suivant. La première passe de R5 (10 à 50 $) s'étale donc sur plusieurs mois.
+- Les réponses sont mises en cache par question normalisée, pour qu'une même question donne la même réponse.
+- Un bouton « Signaler » sur chaque réponse alimente le journal des corrections (R13).
+
+Conditions de lancement : un jeu de 200 questions de test avec leurs réponses attendues, publié ; au moins 95 % de réponses exactes sur ce jeu ; une bêta fermée pour journalistes et chercheurs ; relecture ouverte des résultats de l'évaluation. Pas de lancement dans les huit semaines qui précèdent un scrutin national.
 
 ### 5.5 🔴 Écartés
 
@@ -464,6 +486,7 @@ Conditions de lancement : un pilote d'une dizaine de cas, choisis par la règle 
 
 - **Novembre 2026** : lancement public. L'automne est la saison budgétaire (PLF, PLFSS) : l'agenda a de la valeur tout de suite.
 - **Printemps 2027** : élection présidentielle. Il est recommandé de livrer avant les phases 1 et 2, qui sont factuelles, et de lancer les cas 🟠 après le scrutin.
+- **Gel électoral** (décision du 30 novembre 2026) : à partir de huit semaines avant le premier tour, vers la mi-février 2027, aucune nouvelle fonction rédigée par IA ni aucun nouvel éclairage sourcé n'est mis en ligne, et ce jusqu'à la fin du scrutin. Les fonctions factuelles continuent d'être livrées.
 - Les phases suivent l'ordre des dépendances ; les trimestres sont indicatifs.
 - Effort : **S** (quelques jours), **M** (une à deux semaines), **L** (plus de deux semaines).
 
@@ -537,7 +560,7 @@ Script reproductible : [`scripts/spike_commission_presence.py`](scripts/spike_co
   - `asides.CAMPS` décrit les alliances de juin 2024 ; celles de 2022 sont différentes.
   - `build_analytics_db.py` : `LEGISLATURE_START` et le découpage des sessions.
   - Côté serveur : `press.ts` (`VTANR5L17V…`) et `outreach.ts`.
-- **Recommandation pour R3** : une **mémoire légère** de la XVIe, dans une table séparée. Elle garderait les dossiers, les votes sur l'ensemble et les scrutins clés avec leurs résultats par groupe, et les extraits rattachés aux thèmes. Elle laisserait de côté les expressions, le style, les apartés et le palmarès. Ordre de grandeur : quelques dizaines de Mo (les extraits thématiques de la XVIIe pèsent environ 36 Mo). Le pipeline prend la législature en paramètre, et les codes de groupe ainsi que les camps de 2022 sont ajoutés. Effort : **M**. Les fiches de la XVIe restent en lecture seule, sans comparaison directe des groupes entre législatures, puisque les groupes ont changé.
+- **Recommandation pour R3, validée le 30 novembre 2026** : une **mémoire légère** de la XVIe, dans une table séparée. Elle garderait les dossiers, les votes sur l'ensemble et les scrutins clés avec leurs résultats par groupe, et les extraits rattachés aux thèmes. Elle laisserait de côté les expressions, le style, les apartés et le palmarès. Ordre de grandeur : quelques dizaines de Mo (les extraits thématiques de la XVIIe pèsent environ 36 Mo). Le pipeline prend la législature en paramètre, et les codes de groupe ainsi que les camps de 2022 sont ajoutés. Effort : **M**. Les fiches de la XVIe restent en lecture seule, sans comparaison directe des groupes entre législatures, puisque les groupes ont changé.
 
 #### 6.3 Constats annexes des spikes
 
@@ -572,11 +595,14 @@ Script reproductible : [`scripts/spike_commission_presence.py`](scripts/spike_co
   - Au 17 novembre 2026 : 45 textes au programme, dont 4 déjà débattus en séance ; les autres arrivent pour la première fois.
 - Reste pour R3 :
   - mémoire par thème plus fine (débats antérieurs les plus pertinents, textes liés avec la raison du lien) ;
-  - XVIe législature (§ 6.2) ;
+  - XVIe législature : mémoire légère validée le 30 novembre 2026 (§ 6.2), effort **M** ;
   - lien vers la fiche texte une fois R1 livrée.
 
 **R4. Suivre un texte ou un thème.** **S-M**
 - Étendre `follows` à trois types : député, dossier, thème. Événements d'alerte : inscription à l'ordre du jour, vote, CMP, décision du Conseil constitutionnel, promulgation. Mêmes règles de désabonnement en un clic.
+- **« Mon fil »** (`/fil`, ajouté le 30 novembre 2026) : une page qui rassemble, dans l'ordre chronologique, les événements de tout ce que la personne suit : interventions d'un député suivi, scrutins, interventions rattachées à un thème suivi, inscription d'un texte suivi à l'ordre du jour. Un bouton « Suivre » sur chaque fiche député, chaque thème et chaque texte. Pas de tri par popularité ni de recommandation.
+  - Première version possible avec les données actuelles (interventions, scrutins, agenda) ; les amendements (0.1), les questions (0.3) et les étapes des dossiers (0.4) enrichissent le fil ensuite.
+  - *Fait quand* : chaque événement du fil renvoie à sa source ; les alertes par email et le fil reposent sur les mêmes événements.
 
 **R14. Pédagogie.** **S**
 - Page `/glossaire`, infobulles dans les fiches, frise « comment se fait une loi » appliquée au texte consulté.
@@ -615,6 +641,9 @@ Script reproductible : [`scripts/spike_commission_presence.py`](scripts/spike_co
 **R15. Déontologie.** **S**
 - Liens vers la déclaration d'intérêts et d'activités (HATVP) et vers le registre des déports.
 
+**Sénat (cas 20, avancé du backlog le 30 novembre 2026).** **M**
+- Après la fiche texte (R1). On commence par les scrutins du Sénat et la navette (étapes du texte au Sénat, CMP) affichés sur la fiche texte, à partir de data.senat.fr. Les débats du Sénat viendront plus tard.
+
 **R18. Sujets et attention par période** (vue « De quoi parle l'Assemblée », dans l'onglet Assemblée, avec un résumé sur l'accueil). **M**
 - Pour la période choisie, la part de chacun des 29 thèmes selon quatre angles :
   1. **déposé** : propositions de loi des députés (par groupe) et projets de loi du gouvernement ;
@@ -625,7 +654,7 @@ Script reproductible : [`scripts/spike_commission_presence.py`](scripts/spike_co
 - Forme :
   - barres horizontales triées par part, avec un repère pour la période précédente ;
   - paires de barres « déposé / débattu » ;
-  - un anneau à 6 parts plus « autres », seulement pour l'accueil et les cartes de partage ;
+  - un anneau à 6 parts plus « autres », seulement pour les cartes de partage ; l'accueil montre des barres (décision du 30 novembre 2026) ;
   - pas de camembert à 29 parts : les parts sous 3 % y sont invisibles, et deux camemberts se comparent mal.
 - Le budget (PLF, PLFSS) est montré à part, et on peut l'exclure.
 - Un texte rattaché à plusieurs thèmes compte dans chacun ; la vue précise alors que les parts ne totalisent pas 100 %.
@@ -635,7 +664,7 @@ Script reproductible : [`scripts/spike_commission_presence.py`](scripts/spike_co
 
 ### Phase 3. Synthèses et mise en regard (S2 2027, après la présidentielle)
 
-Prérequis : charte IA publiée (§ 7), comité de relecture constitué, échantillons de vérification prêts.
+Prérequis : charte IA publiée (§ 7), relecture ouverte en place (§ 7, règle 11), fournisseur d'IA choisi (§ 10, décision 3), échantillons de vérification prêts.
 
 **R12. Parole face aux votes, étendue.** **L**
 - Annonces confrontées aux votes sur des articles et des amendements ; affirmations sur des votes (« vous avez voté contre… ») mises en regard du scrutin. Seuil de 90 %.
@@ -649,7 +678,12 @@ Prérequis : charte IA publiée (§ 7), comité de relecture constitué, échant
 **R17. Éclairages sourcés, sans verdict.** **L**, travail éditorial continu
 - Bloc « Éclairages » sous l'intervention concernée, et sur la fiche texte.
 - D'abord un pilote d'une dizaine de cas, aux conditions du § 5.4. La sélection n'est pas automatisée.
-- *Fait quand* : la règle de sélection, la hiérarchie des sources, le panel de médias avec ses critères et le compteur par groupe sont publiés sur la page Méthode ; chaque éclairage a été relu par le comité et proposé en droit de réponse.
+- *Fait quand* : la règle de sélection, la hiérarchie des sources, le panel de médias avec ses critères et le compteur par groupe sont publiés sur la page Méthode ; chaque éclairage a été soumis à la relecture ouverte et proposé en droit de réponse.
+
+**R19. Questions en langage naturel, réponses sourcées.** **L**
+- Champ « Posez votre question » sur l'accueil et dans chaque onglet. Conditions de lancement du § 5.4 ; d'abord en bêta fermée pour journalistes et chercheurs.
+- Données : `analytics.sqlite`, `agenda.sqlite` et le corpus des interventions ; un schéma documenté des tables exposées à la requête, en lecture seule.
+- *Fait quand* : le jeu de 200 questions de test et le taux de réponses exactes sont publiés sur la page Méthode ; chaque réponse affiche sa requête et ses sources.
 
 ### Backlog ⏸
 
@@ -658,7 +692,6 @@ Prérequis : charte IA publiée (§ 7), comité de relecture constitué, échant
 | 7 | Export calendrier (ICS) | Demande des journalistes après R3 |
 | 10 | Pétitions et consultations liées | Après R3, si les données des pétitions sont exploitables |
 | 15 | Avant / après des articles de code | Après R2, en s'appuyant sur les versions consolidées de Légifrance |
-| 20 | Position du Sénat | Après R1 ; intégration de data.senat.fr |
 | 22 | Version FALC ou audio | Partenaire spécialisé pour la relecture |
 | 33 | Réseau des cosignatures | Après R6 |
 | 37 | Bilan PDF par député | Décision hors période électorale |
@@ -671,7 +704,7 @@ Prérequis : charte IA publiée (§ 7), comité de relecture constitué, échant
 
 ## 7. Charte des fonctions rédigées par IA
 
-S'applique à R5, R7b, à toute reformulation automatique et, pour R17, à toute aide automatique à la recherche de sources. Elle sera publiée sur la page Méthode avant le premier lancement.
+S'applique à R5, R7b, R19, à toute reformulation automatique et, pour R17, à toute aide automatique à la recherche de sources. Elle sera publiée sur la page Méthode avant le premier lancement.
 
 1. **Corpus fermé** : seules les sources listées sont utilisées, sans web ouvert.
 2. **Une source par phrase** : une phrase sans source n'est pas publiée.
@@ -681,8 +714,9 @@ S'applique à R5, R7b, à toute reformulation automatique et, pour R17, à toute
 6. **Attribution par origine** : Gouvernement, commission, auteurs, groupes.
 7. **Mention visible** : « Rédigé automatiquement à partir de … le … », version, historique conservé.
 8. **Évaluation publiée** : taux de phrases appuyées par leur source et résultat de l'audit pluraliste, sur la page Méthode, avant la mise en ligne.
-9. **Calendrier** : pas de nouvelle fonction rédigée par IA dans les huit semaines qui précèdent un scrutin national.
-10. **Génération figée** : modèle et paramètres consignés, texte généré une fois et mis en cache, jamais à la volée pour chaque visiteur (coût et reproductibilité).
+9. **Calendrier** : pas de nouvelle fonction rédigée par IA dans les huit semaines qui précèdent un scrutin national (pour la présidentielle de 2027 : à partir de la mi-février 2027).
+10. **Génération figée** : modèle et paramètres consignés, texte généré une fois et mis en cache, jamais à la volée pour chaque visiteur (coût et reproductibilité). Seule exception, R19 : la requête est produite à la question, mais la réponse ne contient que des résultats de requête et des extraits cités, jamais de phrase rédigée, et elle est mise en cache par question normalisée.
+11. **Relecture ouverte** (remplace le comité de relecture pluraliste, faute de ressources, décision du 30 novembre 2026) : tout contenu rédigé par IA et tout éclairage est d'abord publié comme « en relecture » pendant au moins sept jours ; chacun, élus et collaborateurs compris, peut y laisser un avis signé, publié à côté du contenu ; chaque avis reçoit une réponse publique, et toute correction entre au journal des corrections (R13). Un partenariat avec l'équipe NLP de l'USI peut renforcer cette relecture sur la méthode.
 
 ---
 
@@ -700,12 +734,12 @@ S'applique à R5, R7b, à toute reformulation automatique et, pour R17, à toute
 | Assemblée : XVIe législature | Débats, scrutins et dossiers 2022-2024 | ⬜ mémoire légère recommandée (§ 6.2) | R3 |
 | Assemblée : registre des déports (dans AMO, dossier `deport/`) | Déports déclarés par les députés | ⬜ à intégrer | R15 |
 | Légifrance (API PISTE, DILA) | JORF, textes consolidés, échéanciers d'application, décisions du Conseil constitutionnel | ⬜ à intégrer | R2, 15 |
-| Sénat (data.senat.fr) | Dossiers et scrutins du Sénat | ⏸ | 20 |
+| Sénat (data.senat.fr) | Dossiers et scrutins du Sénat | ⬜ phase 2, après R1 | 20 |
 | HATVP (open data) | Déclarations d'intérêts et d'activités | ⬜ liens | R15 |
 | Vie-publique.fr (DILA) | Fiches explicatives | ⬜ liens ; conditions de réutilisation à vérifier | R5, R14 |
 | Fact Check Tools (ClaimReview) | Vérifications publiées par des médias | ⏸ phase 3 | R17 |
 | Rapports officiels thématiques (rapport au Parlement sur les exportations d'armement, Cour des comptes, expertises collectives…) | Sources primaires et synthèses pour les éclairages | ⬜ au cas par cas | R17 |
-| Panel de médias (une dizaine, critères de qualité publiés) | Articles pour les éclairages | ⬜ à constituer avec le comité | R17 |
+| Panel de médias (une dizaine, critères de qualité publiés) | Articles pour les éclairages | ⬜ à constituer, critères soumis aux avis publics | R17 |
 | Textes de définition officiels (Code de la défense, règlements européens…) | Définitions citées par l'alerte « termes différents » | ⬜ au cas par cas | R17 |
 
 Les jeux de l'Assemblée sont sous Licence Ouverte ; leur présence a été vérifiée le 17 novembre 2026 sous
@@ -727,17 +761,23 @@ Mesures côté serveur uniquement, sans traceur, dans l'esprit des `campaign_vis
 
 ---
 
-## 10. Décisions à prendre
+## 10. Décisions
 
-1. **Quota** : les fiches textes et l'agenda comptent-ils dans les 10 analyses gratuites ? Recommandation : non, ce sont des pages publiques, indexables et partageables.
-2. **XVIe législature** : valider la mémoire légère recommandée par le spike 0.6 (§ 6.2), plutôt qu'une intégration complète qui doublerait la base.
-3. **IA de la phase 3** : fournisseur, budget, hébergement.
-4. **Comité de relecture pluraliste** : qui, combien, à quel rythme ?
-5. **Période électorale** : faut-il geler les nouveautés avant la présidentielle, et pendant combien de temps ?
-6. **Sénat** : à quelle phase ?
-7. **Noms** : onglet « Textes » ; « Comment le texte a été débattu » pour R10 ; « De quoi parle l'Assemblée » pour R18.
-8. **Éclairages sourcés (R17)** : quelle règle de sélection (affirmations contestées en séance, déjà traitées par un média de vérification, autre) ? Avec quel partenaire éditorial ? Quels médias dans le panel, et faut-il lier des faits sur chacun (propriétaire, charte) ?
-9. **Forme de R18 sur l'accueil** : anneau à 6 parts ou barres ?
+Les neuf décisions ouvertes au lancement ont été tranchées le 30 novembre 2026.
+
+| # | Sujet | Décision |
+| --- | --- | --- |
+| 1 | Quota | Les fiches textes et l'agenda ne comptent pas dans les 10 analyses gratuites : ce sont des pages publiques, indexables et partageables. Les questions en langage naturel (R19) sont réservées aux inscrits, avec 5 questions par mois et par compte. |
+| 2 | XVIe législature | Mémoire légère (§ 6.2), pas d'intégration complète. |
+| 3 | IA de la phase 3 | L'équipe de l'USI compare deux ou trois modèles sur la fidélité aux sources ; hébergement dans l'Union européenne ; coupure automatique à 20 $ par mois. Le choix vaut pour R5, R7b et R19. Estimation au tarif de Mistral Large 4 en région UE (0,77 $ par million de tokens en entrée, 2,31 $ en sortie) : R5, R7b et R17 coûtent moins de 40 $ par mois ; une question R19 coûte de 0,009 à 0,035 $. |
+| 4 | Comité de relecture pluraliste | Pas de comité pour l'instant, faute de ressources. Remplacé par une relecture ouverte, avec des avis partagés et publics (§ 7, règle 11). |
+| 5 | Période électorale | Gel des fonctions rédigées par IA et des éclairages sourcés à partir de huit semaines avant le premier tour de la présidentielle, vers la mi-février 2027 ; les fonctions factuelles continuent. |
+| 6 | Sénat | Phase 2, après la fiche texte : scrutins et navette d'abord, débats ensuite. |
+| 7 | Noms | Onglet « Textes » ; « Comment le texte a été débattu » pour R10 ; « De quoi parle l'Assemblée » pour R18. |
+| 8 | Éclairages sourcés (R17) | Sélection : les affirmations contestées en séance et celles déjà traitées par un média signataire IFCN ou EFCSN. Méthode travaillée avec l'USI. Des faits sur chaque média du panel (propriétaire, charte) sont liés. |
+| 9 | Forme de R18 sur l'accueil | Barres ; l'anneau est réservé aux cartes de partage. |
+
+Question encore ouverte : le choix du modèle après le comparatif de l'USI.
 
 ---
 
@@ -750,3 +790,5 @@ Mesures côté serveur uniquement, sans traceur, dans l'esprit des `campaign_vis
 | 2026-11-17 | 0.2 fait : `agenda.sqlite` et son rafraîchissement quotidien. |
 | 2026-11-17 | Ajouts après discussion : éclairages sourcés sans verdict (R17, 🟠, phase 3), qui remplacent le fact-checking ; sujets et attention par période (R18, 🟢, phase 2). 63 cas d'usage, 18 retenus. |
 | 2026-11-17 | R17 précisé : panel de médias de toutes sensibilités, fixé à l'avance sur des critères de qualité, sans étiquette gauche ou droite ; alerte « termes différents » rédigée comme un constat, avec la définition officielle quand elle existe. |
+| 2026-11-30 | Les neuf décisions du § 10 tranchées ; le comité de relecture est remplacé par une relecture ouverte avec avis publics (§ 7, règle 11) ; « Mon fil » ajouté à R4 (cas 64) ; nouveau cas R19, questions en langage naturel avec réponses sourcées (cas 65, 🟠, phase 3) ; le Sénat passe du backlog à la phase 2. 65 cas d'usage, 19 retenus. |
+| 2026-11-30 | R19 réservé aux inscrits, 5 questions par mois et par compte ; coupure automatique des dépenses IA à 20 $ par mois ; estimation des coûts au tarif de Mistral Large 4 (§ 10, décision 3). |
