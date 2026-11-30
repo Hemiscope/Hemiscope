@@ -26,8 +26,9 @@ from analyze_project_ngrams import surface_content_tokens
 from asides import STYLE_FIELDS, find_mentions, mention_index, other_camps, split_name, style_counts
 from lexical_stats import DEFAULT_ALPHA0
 from ngram_distribution import ngrams
-from reference_data import DEFAULT_OPEN_DATA_DIR, ReferenceData
+from reference_data import DEFAULT_OPEN_DATA_DIR, ReferenceData, fold
 from speakers import SpeakerResolver
+from texts import group_speeches
 
 
 DEFAULT_SPEECHES = Path("extracted_texts/project_full/speeches.jsonl")
@@ -35,6 +36,8 @@ DEFAULT_SPEAKER_DIR = Path("extracted_texts/project_full/by_speaker")
 DEFAULT_ATTRIBUTIONS = Path("analysis_outputs/themes/attributions.jsonl")
 DEFAULT_STANCES = Path("analysis_outputs/stances/stances.jsonl")
 DEFAULT_LEXICON = Path("themes/lexicon.json")
+# describe_texts.py writes it: the descriptions minus the ones a person refused, with their review status.
+DEFAULT_DESCRIPTIONS = Path("analysis_outputs/texts/published.jsonl")
 DEFAULT_OUTPUT = Path("analysis_outputs/analytics.sqlite")
 NGRAM_SIZES = (1, 2, 3, 4)
 MIN_NGRAM_COUNT = 5
@@ -51,6 +54,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--speaker-dir", type=Path, default=DEFAULT_SPEAKER_DIR)
     parser.add_argument("--attributions", type=Path, default=DEFAULT_ATTRIBUTIONS)
     parser.add_argument("--stances", type=Path, default=DEFAULT_STANCES)
+    parser.add_argument("--descriptions", type=Path, default=DEFAULT_DESCRIPTIONS)
     parser.add_argument("--open-data", type=Path, default=DEFAULT_OPEN_DATA_DIR)
     parser.add_argument("--lexicon", type=Path, default=DEFAULT_LEXICON)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUTPUT)
@@ -104,6 +108,9 @@ class Builder:
         self.sids: dict[str, int] = {}
         # (pid, party, month, sitting, content tokens)
         self.speech_rows: list[tuple[int, str, str, str, list[str]]] = []
+        self.speech_pid: dict[str, int] = {}
+        # vid -> (dossier uid, is the vote on the whole text)
+        self.vote_texts: dict[int, tuple[str, bool]] = {}
         self.person_style: dict[tuple[int, str], Counter[str]] = defaultdict(Counter)
         self.party_style: dict[tuple[str, str], Counter[str]] = defaultdict(Counter)
         self.global_style: dict[str, Counter[str]] = defaultdict(Counter)
@@ -120,6 +127,7 @@ class Builder:
                 pid = self.pids[identity.politician_id] = len(self.pids) + 1
                 politicians.append((pid, identity.politician_id, identity.name, identity.party, identity.acteur_id))
             sid = self.sids[raw["speech_id"]] = len(self.sids) + 1
+            self.speech_pid[raw["speech_id"]] = pid
             tokens = surface_content_tokens(raw.get("normalized_text") or "")
             month = raw["date"][:7]
             speeches.append((
@@ -332,6 +340,8 @@ class Builder:
         vote_rows, position_rows, theme_rows = [], [], []
         for vid, vote in enumerate(votes, start=1):
             dossier = dossier_for_vote(reference, vote)
+            if dossier is not None:
+                self.vote_texts[vid] = (dossier.uid, fold(vote.title).startswith("l ensemble"))
             vote_rows.append((
                 vid, vote.uid, vote.number, vote.date, vote.title, int(vote.adopted), vote.vote_type,
                 int(is_key_vote(vote)), dossier.title if dossier else "", json.dumps(vote.group_majority),
@@ -350,6 +360,61 @@ class Builder:
         self.db.executemany("INSERT OR IGNORE INTO vote_themes VALUES (?, ?)", theme_rows)
         self.db.executemany("INSERT INTO politician_seats VALUES (?, ?, ?)", latest_seats(votes, by_acteur))
         return len(vote_rows)
+
+    def add_texts(self, reference: ReferenceData, raw_speeches: list[dict]) -> int:
+        """One row per text debated, with its days, its votes and its final vote."""
+        kept = [raw for raw in raw_speeches if raw.get("speech_id") in self.sids and raw.get("date")]
+        groups = group_speeches(reference, kept)
+        votes_by_dossier: dict[str, list[int]] = defaultdict(list)
+        for vid, (dossier_uid, _whole) in self.vote_texts.items():
+            votes_by_dossier[dossier_uid].append(vid)
+        vote_order = {
+            vid: (date, number)
+            for vid, date, number in self.db.execute("SELECT vid, date, number FROM votes")
+        }
+        text_rows, day_rows, vote_rows = [], [], []
+        ordered = sorted(groups.values(), key=lambda group: (min(r["date"] for r in group.speeches), group.uid))
+        for tid, group in enumerate(ordered, start=1):
+            days: dict[str, list[int]] = defaultdict(lambda: [0, 0])
+            speakers: set[int] = set()
+            for raw in group.speeches:
+                day = days[raw["date"]]
+                day[0] += 1
+                day[1] += len((raw.get("normalized_text") or "").split())
+                speakers.add(self.speech_pid[raw["speech_id"]])
+            vids = sorted(votes_by_dossier.get(group.uid, []), key=lambda vid: vote_order.get(vid, ("", 0)))
+            whole = [vid for vid in vids if self.vote_texts[vid][1]]
+            dossier = group.dossier
+            text_rows.append((
+                tid, group.uid, group.title, group.procedure,
+                dossier.committee if dossier else "", dossier.domain if dossier else "",
+                ",".join(sorted(group.bill_numbers, key=lambda number: (len(number), number))), group.url,
+                min(days), max(days), len(group.speeches), sum(words for _, words in days.values()), len(speakers),
+                whole[-1] if whole else 0,
+            ))
+            day_rows.extend((tid, day, count, words) for day, (count, words) in sorted(days.items()))
+            vote_rows.extend((tid, vid) for vid in vids)
+        self.db.executemany("INSERT INTO texts VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", text_rows)
+        self.db.executemany("INSERT INTO text_days VALUES (?, ?, ?, ?)", day_rows)
+        self.db.executemany("INSERT INTO text_votes VALUES (?, ?)", vote_rows)
+        return len(text_rows)
+
+    def add_descriptions(self, descriptions: list[dict]) -> int:
+        """Descriptions written by describe_texts.py, keyed by the text's uid."""
+        tids = {uid: tid for tid, uid in self.db.execute("SELECT tid, uid FROM texts")}
+        rows = []
+        for item in descriptions:
+            tid = tids.get(item.get("uid"))
+            if tid is None:
+                continue
+            rows.append((
+                tid, json.dumps(item.get("provides") or [], ensure_ascii=False),
+                json.dumps(item.get("questions") or [], ensure_ascii=False),
+                item.get("model") or "", item.get("prompt_version") or "", item.get("source_hash") or "",
+                item.get("generated_on") or "", item.get("review") or "pending",
+            ))
+        self.db.executemany("INSERT INTO text_descriptions VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows)
+        return len(rows)
 
     def add_stances(self, stances: list[dict]) -> None:
         rows = []
@@ -436,6 +501,7 @@ def build(
     min_ngram_count: int = MIN_NGRAM_COUNT,
     lexicon: Path = DEFAULT_LEXICON,
     asides: list[dict] | None = None,
+    descriptions: list[dict] | None = None,
 ) -> dict[str, int]:
     from analyze_votes import vote_theme_matcher
 
@@ -451,13 +517,15 @@ def build(
     corpus_totals = builder.add_ngrams()
     builder.add_themes(attributions)
     vote_count = builder.add_votes(reference, vote_theme_matcher())
+    text_count = builder.add_texts(reference, raw_speeches)
+    builder.add_descriptions(descriptions or [])
     builder.add_stances(stances or [])
     builder.add_meta(corpus_totals, theme_catalog(lexicon), builder.stance_vote_agreement())
     db.commit()
     db.execute("ANALYZE")
     db.close()
     tmp.replace(out)
-    return {"politicians": len(builder.pids), "speeches": len(builder.sids), "votes": vote_count}
+    return {"politicians": len(builder.pids), "speeches": len(builder.sids), "votes": vote_count, "texts": text_count}
 
 
 def main() -> None:
@@ -475,10 +543,11 @@ def main() -> None:
         args.min_ngram_count,
         args.lexicon,
         load_jsonl(args.speeches.with_name("asides.jsonl")),
+        load_jsonl(args.descriptions),
     )
     print(
         f"Wrote {args.out}: {counts['politicians']} politicians, {counts['speeches']} speeches, "
-        f"{counts['votes']} votes"
+        f"{counts['votes']} votes, {counts['texts']} texts"
     )
 
 

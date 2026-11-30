@@ -164,6 +164,8 @@ class Dossier:
     committee: str
     domain: str
     document_titles: list[str] = field(default_factory=list)
+    # Last segment of the dossier page on assemblee-nationale.fr.
+    path: str = ""
 
 
 @dataclass
@@ -275,6 +277,7 @@ class ReferenceData:
                 procedure=(raw.get("procedureParlementaire") or {}).get("libelle") or "",
                 committee=abbrev,
                 domain=COMMITTEE_DOMAINS.get(abbrev, ""),
+                path=(raw.get("titreDossier") or {}).get("titreChemin") or raw["uid"],
             )
             if str(raw.get("legislature")) == "17":
                 self.dossiers[raw["uid"]] = dossier

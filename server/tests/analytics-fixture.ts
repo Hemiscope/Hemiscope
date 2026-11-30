@@ -229,6 +229,45 @@ export function buildAnalyticsFixture(): string {
   insertVoteTheme.run(3, "securite");
   insertVoteTheme.run(3, "lois");
 
+  // Two texts: « Fin de vie » (read description, final vote 1) and the transport bill
+  // (description nobody has read, one amendment vote).
+  const insertText = db.prepare("INSERT INTO texts VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+  insertText.run(
+    1, "DLR5L17N1", "Fin de vie", "Proposition de loi ordinaire", "CION_SOC", "social", "100,1364",
+    "https://www.assemblee-nationale.fr/dyn/17/dossiers/dlr5l17n1", "2025-03-10", "2025-03-12", 3, 360, 1, 1,
+  );
+  insertText.run(
+    2, "DLR5L17N2", "Sûreté dans les transports", "Projet de loi ordinaire", "CION_LOIS", "lois", "200",
+    "", "2025-02-03", "2025-06-02", 3, 360, 1, 0,
+  );
+  const insertTextDay = db.prepare("INSERT INTO text_days VALUES (?, ?, ?, ?)");
+  for (const day of ["2025-03-10", "2025-03-11", "2025-03-12"]) {
+    insertTextDay.run(1, day, 1, 120);
+  }
+  for (const day of ["2025-02-03", "2025-02-04", "2025-06-02"]) {
+    insertTextDay.run(2, day, 1, 120);
+  }
+  const insertTextVote = db.prepare("INSERT INTO text_votes VALUES (?, ?)");
+  insertTextVote.run(1, 1);
+  insertTextVote.run(2, 3);
+  const origin = { speech_id: "S13", author: "Mme Ministre", role: "ministre", party: "GOUV", date: "2025-03-10" };
+  const description = (review: string) => [
+    JSON.stringify([{ text: "Le texte crée un droit à l'aide à mourir.", ...origin }]),
+    JSON.stringify([
+      {
+        question: "Faut-il encadrer l'aide à mourir par une procédure collégiale ?",
+        positions: [
+          { group: "LFI_NFP", quote: "une procédure collégiale, un délai de réflexion", ...origin, speech_id: "S14" },
+          { group: "RN", quote: "une clause de conscience pour les soignants", ...origin, speech_id: "S16" },
+        ],
+      },
+    ]),
+    "claude-sonnet-5-5", "v1", "abc", "2025-04-01", review,
+  ];
+  const insertDescription = db.prepare("INSERT INTO text_descriptions VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+  insertDescription.run(1, ...(description("approved") as [string, string, string, string, string, string, string]));
+  insertDescription.run(2, ...(description("pending") as [string, string, string, string, string, string, string]));
+
   db.prepare("INSERT INTO stances VALUES (?, ?, ?, ?, ?, ?)").run(
     13,
     "fin-de-vie",

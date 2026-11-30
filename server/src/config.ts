@@ -59,6 +59,8 @@ export type AppConfig = {
   adminEmails: string[];
   geoipPath: string;
   freeRequestLimit: number;
+  // Descriptions of texts nobody has read yet (describe_texts.py, themes/texts_review.json) stay hidden unless this is on.
+  showUnreviewedTexts: boolean;
   // Ceilings for signed-in accounts (administrators excepted).
   accountRequestsPerMinute: number;
   accountRequestsPerDay: number;
@@ -227,6 +229,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     adminEmails: parseEmailList(env.ADMIN_EMAILS),
     geoipPath: path.resolve(env.GEOIP_DB_PATH || path.join(dataDir, "geoip.mmdb")),
     freeRequestLimit: Math.max(1, Number(env.FREE_REQUEST_LIMIT || FREE_REQUEST_LIMIT_DEFAULT) || FREE_REQUEST_LIMIT_DEFAULT),
+    showUnreviewedTexts: env.TEXTS_SHOW_UNREVIEWED === "1",
     accountRequestsPerMinute: readPositiveInt(env.ACCOUNT_REQUESTS_PER_MINUTE, ACCOUNT_REQUESTS_PER_MINUTE_DEFAULT),
     accountRequestsPerDay: readPositiveInt(env.ACCOUNT_REQUESTS_PER_DAY, ACCOUNT_REQUESTS_PER_DAY_DEFAULT),
     allowInsecureHttp,

@@ -124,3 +124,28 @@ CREATE TABLE mentions (
   quote TEXT NOT NULL
 );
 CREATE INDEX mentions_pid_date ON mentions (pid, date);
+-- A text is a legislative dossier debated in the chamber (texts.py): a bill, a
+-- resolution, a budget. uid is the dossier uid, or "N<bill number>" when the
+-- open data cannot place the number. A joint discussion counts for each of its
+-- texts. final_vid is the last vote on the whole text (0 if none is public).
+CREATE TABLE texts (
+  tid INTEGER PRIMARY KEY, uid TEXT UNIQUE NOT NULL, title TEXT NOT NULL, procedure TEXT NOT NULL,
+  committee TEXT NOT NULL, domain TEXT NOT NULL, bill_numbers TEXT NOT NULL, url TEXT NOT NULL,
+  first_date TEXT NOT NULL, last_date TEXT NOT NULL,
+  speeches INTEGER NOT NULL, words INTEGER NOT NULL, speakers INTEGER NOT NULL, final_vid INTEGER NOT NULL
+);
+CREATE TABLE text_days (
+  tid INTEGER NOT NULL, date TEXT NOT NULL, speeches INTEGER NOT NULL, words INTEGER NOT NULL,
+  PRIMARY KEY (tid, date)
+) WITHOUT ROWID;
+CREATE INDEX text_days_date ON text_days (date);
+CREATE TABLE text_votes (tid INTEGER NOT NULL, vid INTEGER NOT NULL, PRIMARY KEY (tid, vid)) WITHOUT ROWID;
+-- What the text provides and the questions it raises, written by describe_texts.py
+-- from the debates only. provides is a JSON list of sentences; questions a JSON
+-- list of {question, positions: [{group, argument, quote, speech_id}]}.
+-- review is "pending" until a person has read it, "approved" afterwards.
+CREATE TABLE text_descriptions (
+  tid INTEGER PRIMARY KEY, provides TEXT NOT NULL, questions TEXT NOT NULL,
+  model TEXT NOT NULL, prompt_version TEXT NOT NULL, source_hash TEXT NOT NULL,
+  generated_on TEXT NOT NULL, review TEXT NOT NULL
+);

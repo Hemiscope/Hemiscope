@@ -394,6 +394,8 @@ Garde-fous :
 
 Conditions de lancement : 30 textes de test dont autant de propositions que de projets, aucune phrase sans appui dans sa source sur cet échantillon, audit par le comité pluraliste.
 
+*État au 30 novembre 2026.* Une première version est écrite (`describe_texts.py`, onglet « Textes ») : une fiche par texte assez débattu, générée une fois par texte et version du prompt, avec « Ce que prévoit le texte » (phrases adossées à la présentation en séance) et « Questions en débat » (question neutre, puis citations exactes de groupes différents, jamais de position résumée). Écarts avec ce paragraphe : le corpus se limite aux débats (exposés des motifs, études d'impact et rapports ne sont pas encore intégrés, donc le biais Gouvernement/opposition ci-dessus n'est pas levé : un projet est présenté par un ministre, une proposition par son rapporteur) ; et les conditions de lancement ne sont pas remplies. Les fiches restent donc invisibles tant qu'une personne ne les a pas relues (`themes/texts_review.json`, ou `TEXTS_SHOW_UNREVIEWED=1` pour les voir avant relecture). L'échantillon à relire est produit à chaque exécution de « Refresh data » (artefact `texts-review`). Échéance : pas de nouvelle fonction rédigée par IA dans les huit semaines avant le premier tour de la présidentielle, soit vers la mi-février 2027.
+
 **R7. Synthèse de l'activité d'un député.**
 Risques : un portrait est toujours un jugement ; longueurs inégales ; hallucination ; sensibilité en période électorale.
 Garde-fous, en deux temps :

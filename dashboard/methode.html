@@ -112,8 +112,43 @@
         </p>
       </section>
 
+      <section class="page-card" id="textes">
+        <h2>5. Les textes débattus</h2>
+        <ul>
+          <li><strong>Quels textes :</strong> ceux dont au moins un jour de débat en séance publique tombe dans la
+            période choisie. Un texte est un dossier législatif de l’Assemblée (projet ou proposition de loi,
+            budget…). Les interventions sont rattachées à leur dossier par le numéro du texte, à défaut par son
+            titre. Une discussion commune de plusieurs textes compte pour chacun d’eux. Les séances sans texte
+            (questions au gouvernement, motions de censure) n’y figurent pas. Les textes sont classés du plus discuté
+            au moins discuté (nombre de mots prononcés dans la période).</li>
+          <li><strong>Chiffres :</strong> jours de débat, interventions et scrutins publics de la période ;
+            le vote sur l’ensemble du texte est le dernier connu, même s’il est postérieur à la période.</li>
+          <li><strong>Descriptions rédigées automatiquement :</strong> pour les textes assez débattus, un modèle
+            d’IA rédige une fiche, une seule fois par texte, à partir des seuls débats en séance publique (la
+            présentation du texte par le Gouvernement ou le rapporteur, la discussion générale, les motions de
+            rejet). Elle comporte « Ce que prévoit le texte » (trois à six phrases, chacune appuyée par un passage
+            de la présentation, dont l’auteur est indiqué) et « Questions en débat » (une question neutre, suivie de
+            citations exactes de députés de groupes différents). Le modèle ne résume jamais la position d’un groupe :
+            seule la citation la porte.</li>
+          <li><strong>Contrôles :</strong> chaque citation est comparée mot pour mot au discours ; chaque nombre cité
+            doit figurer dans le passage ; une liste publique de mots d’appréciation est interdite
+            (<a href="https://github.com/paulmerz/Polititia/blob/main/themes/forbidden_words.txt">liste</a>) ; un second
+            appel au modèle juge si le passage cité établit bien chaque phrase et si chaque question est neutre. Tout
+            ce qui échoue est écarté : un texte sans fiche valide n’affiche que ses chiffres.</li>
+          <li><strong>Relecture :</strong> une personne relit un échantillon de chaque mise à jour, et la totalité
+            avant la première publication ; l’encadré de chaque fiche indique si elle a été relue, par quel modèle et
+            à quelle date elle a été écrite. Les fiches ne sont pas réécrites à la volée, ni modifiées sans trace.</li>
+          <li><strong>Calendrier :</strong> aucune nouvelle fonction rédigée par IA n’est ajoutée dans les huit semaines
+            qui précèdent un scrutin national.</li>
+        </ul>
+        <p>
+          Ce que prévoit un texte est ici décrit d’après la présentation faite en séance, pas d’après le texte de
+          loi lui-même, qui peut avoir changé depuis. La fiche officielle du dossier est liée sous chaque texte.
+        </p>
+      </section>
+
       <section class="page-card" id="salle">
-        <h2>5. La salle et la manière</h2>
+        <h2>6. La salle et la manière</h2>
         <p>
           Les interruptions — les apartés marqués comme tels dans le compte rendu — ne sont pas mêlées aux discours.
           Leur nombre est rapporté aux séances où la personne a parlé ou interrompu : la présence elle-même n’est
@@ -174,7 +209,7 @@
       </section>
 
       <section class="page-card" id="positions">
-        <h2>6. Les positions estimées</h2>
+        <h2>7. Les positions estimées</h2>
         <p>
           Quand un député annonce explicitement son vote sur un texte (« nous voterons contre ce texte », « je
           m’abstiendrai »), notamment lors des explications de vote, nous en déduisons une position : favorable,
@@ -198,7 +233,7 @@
       </section>
 
       <section class="page-card" id="agenda">
-        <h2>7. L’agenda</h2>
+        <h2>8. L’agenda</h2>
         <p>
           La page <a href="/agenda">Agenda</a> reprend l’ordre du jour publié par l’Assemblée nationale (données ouvertes
           « Agenda »), mis à jour chaque jour. Il est fixé par la Conférence des présidents et peut changer jusqu’à la
@@ -224,7 +259,7 @@
       </section>
 
       <section class="page-card" id="limites">
-        <h2>8. Les limites</h2>
+        <h2>9. Les limites</h2>
         <ul>
           <li>Seule la parole en séance publique est analysée : les travaux en commission, les questions écrites et
             les amendements ne sont pas pris en compte.</li>

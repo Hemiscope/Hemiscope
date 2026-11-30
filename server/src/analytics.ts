@@ -150,6 +150,9 @@ export class Analytics {
   private readonly hasApplause: boolean;
   // Databases built before protests were read have no « chahutés » ranking.
   private readonly hasProtests: boolean;
+  // Databases built before « Textes » have no texts tables, and none of descriptions before describe_texts.py.
+  private readonly hasTexts: boolean;
+  private readonly hasDescriptions: boolean;
   private cache = new Map<string, unknown>();
   private voteGroups = new Map<number, { majority: Record<string, string>; counts: Record<string, GroupCounts> }>();
 
@@ -181,6 +184,8 @@ export class Analytics {
     this.hasApplause =
       this.hasFlavor &&
       (this.db.prepare("PRAGMA table_info(reactions)").all() as Array<{ name: string }>).some((column) => column.name === "other_camps");
+    this.hasTexts = ["texts", "text_days", "text_votes"].every((name) => tables.has(name));
+    this.hasDescriptions = this.hasTexts && tables.has("text_descriptions");
     this.hasProtests = this.hasApplause && Boolean(this.db.prepare(`SELECT 1 FROM reactions WHERE ${PROTEST} LIMIT 1`).get());
   }
 
@@ -423,6 +428,111 @@ export class Analytics {
       url: reportUrl(row.sessionUid),
     }));
   }
+
+  // -- texts --------------------------------------------------------------
+
+  // The « Textes » tab: the legislative texts debated in the chamber during the
+  // period, the most debated first. A description (what the text provides, the
+  // questions the debate raised) comes only once a person has read it, unless
+  // the server is told to show the others too.
+  texts(period: Period, options: { showUnreviewed?: boolean } = {}) {
+    if (!this.hasTexts) {
+      return { available: false, total: 0, described: 0, texts: [] };
+    }
+    const rows = this.db
+      .prepare(
+        `SELECT t.tid, t.uid, t.title, t.procedure, t.committee, t.domain, t.bill_numbers AS billNumbers, t.url,
+                t.first_date AS firstDate, t.last_date AS lastDate, t.final_vid AS finalVid,
+                SUM(d.speeches) AS speeches, SUM(d.words) AS words, COUNT(*) AS days,
+                MIN(d.date) AS fromDay, MAX(d.date) AS toDay
+         FROM texts t JOIN text_days d ON d.tid = t.tid
+         WHERE d.date BETWEEN ? AND ?
+         GROUP BY t.tid
+         ORDER BY words DESC, t.title`,
+      )
+      .all(period.firstDay, period.lastDay) as Array<{
+      tid: number;
+      uid: string;
+      title: string;
+      procedure: string;
+      committee: string;
+      domain: string;
+      billNumbers: string;
+      url: string;
+      firstDate: string;
+      lastDate: string;
+      finalVid: number;
+      speeches: number;
+      words: number;
+      days: number;
+      fromDay: string;
+      toDay: string;
+    }>;
+    const votesInPeriod = new Map(
+      (
+        this.db
+          .prepare(
+            `SELECT tv.tid, COUNT(*) AS n FROM text_votes tv JOIN votes v ON v.vid = tv.vid
+             WHERE v.date BETWEEN ? AND ? GROUP BY tv.tid`,
+          )
+          .all(period.firstDay, period.lastDay) as Array<{ tid: number; n: number }>
+      ).map((row) => [row.tid, row.n]),
+    );
+    const describe = this.hasDescriptions
+      ? this.db.prepare(
+          `SELECT provides, questions, model, prompt_version AS promptVersion, generated_on AS generatedOn, review
+           FROM text_descriptions WHERE tid = ?`,
+        )
+      : null;
+    let described = 0;
+    const texts = rows.map((row) => {
+      const found = describe?.get(row.tid) as
+        | { provides: string; questions: string; model: string; promptVersion: string; generatedOn: string; review: string }
+        | undefined;
+      const visible = found && (found.review === "approved" || options.showUnreviewed);
+      if (visible) {
+        described += 1;
+      }
+      const final = row.finalVid
+        ? (this.db.prepare("SELECT * FROM votes WHERE vid = ?").get(row.finalVid) as VoteRow | undefined)
+        : undefined;
+      const domain = row.domain ? this.themeIds.get(row.domain) : undefined;
+      return {
+        uid: row.uid,
+        title: row.title,
+        procedure: row.procedure,
+        committee: row.committee,
+        domain: domain ? { id: domain.id, label: domain.label } : null,
+        billNumbers: row.billNumbers ? row.billNumbers.split(",") : [],
+        url: row.url,
+        firstDate: row.firstDate,
+        lastDate: row.lastDate,
+        inPeriod: {
+          from: row.fromDay,
+          to: row.toDay,
+          days: row.days,
+          speeches: row.speeches,
+          words: row.words,
+          votes: votesInPeriod.get(row.tid) || 0,
+        },
+        finalVote: final ? this.voteSummary(final) : null,
+        description:
+          found && visible
+            ? {
+                provides: parseJson<unknown[]>(found.provides, []),
+                questions: parseJson<unknown[]>(found.questions, []),
+                model: found.model,
+                promptVersion: found.promptVersion,
+                generatedOn: found.generatedOn,
+                reviewed: found.review === "approved",
+              }
+            : null,
+      };
+    });
+    return { available: true, total: texts.length, described, texts };
+  }
+
+  // -- votes --------------------------------------------------------------
 
   private voteSummary(vote: VoteRow) {
     const { majority, counts } = this.groupsOf(vote);

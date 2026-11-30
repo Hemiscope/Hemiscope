@@ -11,6 +11,11 @@ name: Refresh data
 
 on:
   workflow_dispatch:
+    inputs:
+      describe_limit:
+        description: "Texts to describe in this run (default 40; the first run can take more)"
+        required: false
+        default: ""
   schedule:
     - cron: "0 4 * * 1"
 
@@ -55,6 +60,30 @@ jobs:
           uv run python extract_speeches.py "data/raw/xml/compteRendu/*.xml" extracted_texts/project_full
           test -s extracted_texts/project_full/asides.jsonl
 
+      # Descriptions of the texts debated (describe_texts.py). Each text is written once and
+      # kept: the cache lives on the "data" release. Without the ANTHROPIC_API_KEY secret the
+      # step only republishes what is already there.
+      - name: Describe the texts debated
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          TEXTS_MAX_PER_RUN: ${{ inputs.describe_limit || '40' }}
+        run: |
+          set -euo pipefail
+          mkdir -p analysis_outputs/texts
+          # A cache that exists must be read: starting from nothing would write every text again.
+          assets="$(gh release view data --json assets --jq '.assets[].name')"
+          for name in descriptions rejected; do
+            if grep -qx "text-$name.jsonl.gz" <<< "$assets"; then
+              gh release download data --pattern "text-$name.jsonl.gz" --dir analysis_outputs/texts --clobber
+              gunzip -f "analysis_outputs/texts/text-$name.jsonl.gz"
+              mv "analysis_outputs/texts/text-$name.jsonl" "analysis_outputs/texts/$name.jsonl"
+            else
+              echo "No cached $name yet."
+            fi
+          done
+          uv run python describe_texts.py
+
       - name: Themes, stances and the analytics database
         run: |
           set -euo pipefail
@@ -82,6 +111,7 @@ jobs:
               "votes": (count("votes"), 5000),
               "interruptions": (count("interruptions"), 1000),
               "reactions": (count("reactions"), 100),
+              "texts": (count("texts"), 150),
           }
           lines = [f"refreshed_at: {datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')}"]
           failed = False
@@ -102,6 +132,12 @@ jobs:
           gzip -c analysis_outputs/analytics.sqlite > analytics.sqlite.gz
           gzip -c dashboard/data/dashboard-data.json > dashboard-data.json.gz
           gzip -t analytics.sqlite.gz dashboard-data.json.gz
+          for name in descriptions rejected; do
+            if [ -s "analysis_outputs/texts/$name.jsonl" ]; then
+              gzip -c "analysis_outputs/texts/$name.jsonl" > "text-$name.jsonl.gz"
+              gzip -t "text-$name.jsonl.gz"
+            fi
+          done
 
       - name: Publish the data release
         env:
@@ -109,8 +145,21 @@ jobs:
         run: |
           set -euo pipefail
           gh release upload data analytics.sqlite.gz dashboard-data.json.gz --clobber
+          for file in text-descriptions.jsonl.gz text-rejected.jsonl.gz; do
+            if [ -f "$file" ]; then gh release upload data "$file" --clobber; fi
+          done
           curl -fL --retry 5 --retry-delay 5 -o /dev/null -r 0-1023 \
             "https://github.com/${{ github.repository }}/releases/download/data/analytics.sqlite.gz"
+
+      # What a person should read before approving descriptions (themes/texts_review.json).
+      - name: Keep the review sample
+        uses: actions/upload-artifact@v4
+        with:
+          name: texts-review
+          path: |
+            analysis_outputs/texts/review-sample.md
+            analysis_outputs/texts/evaluation.json
+          if-no-files-found: ignore
 
       - name: Ask Render to deploy
         env:

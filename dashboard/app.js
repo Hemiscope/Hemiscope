@@ -48,7 +48,7 @@ const dialog = $("politicianDialog");
 const dialogTitle = $("dialogTitle");
 const dialogContent = $("dialogContent");
 
-const TABS = ["themes", "depute", "groupe", "assemblee", "votes", "style"];
+const TABS = ["themes", "depute", "groupe", "assemblee", "votes", "textes", "style"];
 const OTHER_PARTIES = new Set(["GOUV", "UNLABELED"]);
 const METHOD_URL = "/methode";
 // Fixed by the electoral code (art. LO 119); data.meta.deputies counts every
@@ -81,6 +81,9 @@ const state = {
   voteNumber: null,
   voteKeyOnly: true,
   voteQuery: "",
+  // « Textes » tab: words searched in the titles, and how many texts are shown.
+  textQuery: "",
+  textsShown: 20,
 };
 
 let data = null;
@@ -626,6 +629,9 @@ function reportTarget(fromDialog) {
   if (state.tab === "votes" && state.voteNumber) {
     return { subject: `scrutin:${state.voteNumber}`, label: `Le scrutin n° ${state.voteNumber}` };
   }
+  if (state.tab === "textes") {
+    return { subject: "textes", label: "La liste des textes débattus" };
+  }
   if (state.tab === "style") {
     return { subject: "style", label: "Les styles de parole" };
   }
@@ -919,6 +925,9 @@ function pageTitle() {
   if (state.tab === "votes") {
     return state.voteNumber ? `Qui a voté quoi au scrutin n° ${state.voteNumber}` : "Qui vote quoi à l'Assemblée nationale";
   }
+  if (state.tab === "textes") {
+    return "Les textes débattus à l'Assemblée nationale";
+  }
   return "La parole des députés : ce que votre député dit vraiment";
 }
 
@@ -979,6 +988,7 @@ function commit() {
   render();
   load();
   loadVotes();
+  loadTexts();
 }
 
 // ---------------------------------------------------------------- controls
@@ -3173,6 +3183,198 @@ function renderVotesPanel() {
   return `<div class="detail-body">${header}${themeNote}${controls}${body}</div>`;
 }
 
+// ---------------------------------------------------------------- texts debated
+
+const textLists = new Map();
+const textStatus = new Map();
+const openTexts = new Set();
+let textSearchTimer = null;
+const TEXTS_PAGE = 20;
+
+const textsPath = () => apiPath("/api/texts");
+
+async function loadTexts() {
+  if (state.tab !== "textes") {
+    return;
+  }
+  const path = textsPath();
+  if (textLists.has(path) || textStatus.get(path) === "loading") {
+    return;
+  }
+  textStatus.set(path, "loading");
+  render();
+  try {
+    textLists.set(path, await fetchVoteJson(path));
+    textStatus.delete(path);
+  } catch (error) {
+    textStatus.set(path, "error");
+  }
+  render();
+}
+
+function textMatches(text, query) {
+  const words = foldText(query).split(/\s+/).filter((word) => word.length >= 2);
+  const haystack = foldText(`${text.title} ${text.billNumbers.join(" ")} ${text.domain?.label || ""}`);
+  return words.every((word) => haystack.includes(word));
+}
+
+function foldText(value) {
+  return String(value || "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase();
+}
+
+function textFigures(text) {
+  const period = text.inPeriod;
+  const parts = [plural(period.days, "jour de débat", "jours de débat"), plural(period.speeches, "intervention", "interventions")];
+  if (period.votes) {
+    parts.push(plural(period.votes, "scrutin public", "scrutins publics"));
+  }
+  return parts.join(" · ");
+}
+
+function textOrigin(item) {
+  const who = item.role ? `${item.author}, ${item.role}` : item.author;
+  return `${who}, le ${fmtDate(item.date)}`;
+}
+
+function textFinalVote(text) {
+  const vote = text.finalVote;
+  if (!vote) {
+    return "";
+  }
+  const cells = data.partyOrder
+    .filter((party) => vote.groups?.[party])
+    .map((party) => {
+      const position = vote.groups[party];
+      return `
+        <span class="vote-group-cell pos-${escapeHtml(position)}">
+          <span class="swatch" data-style="background:${partyColor(party)}"></span>
+          <span class="vote-group-name">${escapeHtml(partyLabel(party))}</span>
+          <span class="vote-group-pos">${escapeHtml(POSITION_LABELS[position] || "Partagé")}</span>
+        </span>`;
+    })
+    .join("");
+  return `
+    <div class="text-final-vote">
+      ${sectionTitle("Vote sur l'ensemble du texte", "La position majoritaire parmi les membres de chaque groupe qui ont voté ; « Partagé » quand aucune ne l'emporte.", "h4")}
+      <p class="vote-head">
+        <span class="vote-date">${escapeHtml(fmtDate(vote.date))}</span>
+        ${vote.adopted ? `<span class="vote-result is-adopted">Adopté</span>` : `<span class="vote-result is-rejected">Rejeté</span>`}
+      </p>
+      <div class="vote-group-grid" aria-label="Position de chaque groupe">${cells}</div>
+      <button type="button" class="link-button" data-select-vote="${vote.number}">Voir qui a voté quoi, député par député</button>
+    </div>`;
+}
+
+function textDescription(text) {
+  const description = text.description;
+  if (!description) {
+    return note("Pas de description automatique pour ce texte.");
+  }
+  const provides = (description.provides || [])
+    .map(
+      (item) => `
+        <li>
+          <span>${escapeHtml(item.text)}</span>
+          <span class="text-origin">D'après la présentation de ${escapeHtml(textOrigin(item))}</span>
+        </li>`,
+    )
+    .join("");
+  const questions = (description.questions || [])
+    .map(
+      (item) => `
+        <li class="text-question">
+          <p class="text-question-title">${escapeHtml(item.question)}</p>
+          ${item.positions
+            .map(
+              (position) => `
+                <blockquote class="text-quote">
+                  <p>« ${escapeHtml(position.quote)} »</p>
+                  <footer>
+                    <span class="swatch" data-style="background:${partyColor(position.group)}"></span>
+                    ${escapeHtml(partyLabel(position.group))} · ${escapeHtml(textOrigin(position))}
+                  </footer>
+                </blockquote>`,
+            )
+            .join("")}
+        </li>`,
+    )
+    .join("");
+  const status = description.reviewed ? "Relu par une personne de l'équipe." : "Pas encore relu par une personne.";
+  return `
+    ${provides ? `${sectionTitle("Ce que prévoit le texte", "Chaque phrase s'appuie sur la présentation du texte faite en séance par le Gouvernement ou le rapporteur.", "h4")}<ul class="text-provides">${provides}</ul>` : ""}
+    ${questions ? `${sectionTitle("Questions en débat", "Chaque question est suivie de citations exactes de députés de groupes différents. Nous ne résumons pas leurs positions.", "h4")}<ul class="text-questions">${questions}</ul>` : ""}
+    <p class="source-note text-auto">Rédigé automatiquement le ${escapeHtml(fmtDate(description.generatedOn))} à partir des débats en séance publique (${escapeHtml(description.model)}, version ${escapeHtml(description.promptVersion)}). ${status} <a href="${METHOD_URL}#textes">Voir la méthode</a></p>`;
+}
+
+function textCard(text) {
+  const open = openTexts.has(text.uid);
+  const link = text.url
+    ? `<a href="${escapeHtml(text.url)}" target="_blank" rel="noopener">Fiche du dossier sur assemblee-nationale.fr ↗</a>`
+    : "";
+  const meta = [text.procedure, text.domain?.label].filter(Boolean).join(" · ");
+  return `
+    <article class="vote-card text-card ${open ? "is-open" : ""}">
+      <button type="button" class="text-toggle" data-text-toggle="${escapeHtml(text.uid)}" aria-expanded="${open ? "true" : "false"}">
+        <span class="vote-head">
+          <span class="vote-date">${escapeHtml(`${fmtDate(text.inPeriod.from)} → ${fmtDate(text.inPeriod.to)}`)}</span>
+          ${text.finalVote ? (text.finalVote.adopted ? `<span class="vote-result is-adopted">Adopté</span>` : `<span class="vote-result is-rejected">Rejeté</span>`) : ""}
+          ${text.description ? `<span class="vote-key">Fiche</span>` : ""}
+        </span>
+        <span class="vote-pick-title">${escapeHtml(text.title)}</span>
+        ${meta ? `<span class="vote-pick-object">${escapeHtml(meta)}</span>` : ""}
+        <span class="vote-pick-total">${escapeHtml(textFigures(text))}</span>
+      </button>
+      ${
+        open
+          ? `<div class="text-body">
+              ${textDescription(text)}
+              ${textFinalVote(text)}
+              <p class="vote-foot"><span>${text.billNumbers.length ? `Texte n° ${escapeHtml(text.billNumbers.join(", "))}` : ""}</span>${link}</p>
+            </div>`
+          : ""
+      }
+    </article>`;
+}
+
+function renderTextsPanel() {
+  const header = `<h2>Textes débattus</h2>`;
+  const path = textsPath();
+  const payload = textLists.get(path);
+  const status = textStatus.get(path);
+  if (!payload) {
+    const body =
+      status === "error"
+        ? `${note("La liste des textes n'a pas pu être chargée.")}<button class="gate-secondary" type="button" data-text-retry="true">Réessayer</button>`
+        : `<p class="source-note loading-note">Chargement des textes…</p>`;
+    return `<div class="detail-body">${header}${body}</div>`;
+  }
+  if (!payload.available) {
+    return `<div class="detail-body">${header}${note("La liste des textes sera disponible à la prochaine mise à jour des données.")}</div>`;
+  }
+  const range = periodRange();
+  const matching = payload.texts.filter((text) => !state.textQuery.trim() || textMatches(text, state.textQuery));
+  const shown = matching.slice(0, state.textsShown);
+  const more =
+    shown.length < matching.length
+      ? `<button type="button" class="gate-secondary" data-text-more="true">Afficher plus (${fmtInt(matching.length - shown.length)} restants)</button>`
+      : "";
+  const intro = `<p class="source-note">${plural(payload.total, "texte débattu", "textes débattus")} en séance publique entre ${escapeHtml(fmtMonth(range.from))} et ${escapeHtml(fmtMonth(range.to))}, du plus discuté au moins discuté. Choisissez-en un pour voir ce qu'il prévoit et les questions qui ont divisé les groupes.</p>`;
+  const controls = `
+    <div class="vote-controls">
+      <label class="field">
+        <span>Chercher un texte</span>
+        <input type="search" data-text-search value="${escapeHtml(state.textQuery)}" autocomplete="off" placeholder="Budget, fin de vie, immigration…" maxlength="80" />
+      </label>
+    </div>`;
+  const list = shown.length
+    ? `<div class="text-list">${shown.map(textCard).join("")}</div>${more}`
+    : note("Aucun texte ne correspond.");
+  return `<div class="detail-body">${header}${intro}${controls}${list}</div>`;
+}
+
 function renderAnalysis() {
   const renderers = {
     themes: renderThemePanel,
@@ -3180,10 +3382,11 @@ function renderAnalysis() {
     groupe: renderPartyPanel,
     assemblee: renderAssemblyPanel,
     votes: renderVotesPanel,
+    textes: renderTextsPanel,
     style: renderStylePanel,
   };
   // A re-render must not take the cursor out of a search box being typed in.
-  const focusedSearch = ["[data-deputy-search]", "[data-vote-search]"].find(
+  const focusedSearch = ["[data-deputy-search]", "[data-vote-search]", "[data-text-search]"].find(
     (selector) => document.activeElement?.matches(selector) && analysisContent.contains(document.activeElement),
   );
   analysisContent.innerHTML = (renderers[state.tab] || renderThemePanel)() + reportLine();
@@ -3341,6 +3544,27 @@ document.body.addEventListener("click", (event) => {
   const votePick = target.closest("[data-select-vote]");
   if (votePick) {
     selectVote(Number(votePick.dataset.selectVote));
+    return;
+  }
+  const textToggle = target.closest("[data-text-toggle]");
+  if (textToggle) {
+    const uid = textToggle.dataset.textToggle;
+    if (openTexts.has(uid)) {
+      openTexts.delete(uid);
+    } else {
+      openTexts.add(uid);
+    }
+    render();
+    return;
+  }
+  if (target.closest("[data-text-more]")) {
+    state.textsShown += TEXTS_PAGE;
+    render();
+    return;
+  }
+  if (target.closest("[data-text-retry]")) {
+    textStatus.clear();
+    loadTexts();
     return;
   }
   if (target.closest("[data-vote-back]")) {
@@ -3575,6 +3799,13 @@ analysisContent.addEventListener("input", (event) => {
     state.voteQuery = event.target.value.slice(0, 80);
     clearTimeout(voteSearchTimer);
     voteSearchTimer = setTimeout(commit, 300);
+    return;
+  }
+  if (event.target.matches("[data-text-search]")) {
+    state.textQuery = event.target.value.slice(0, 80);
+    state.textsShown = TEXTS_PAGE;
+    clearTimeout(textSearchTimer);
+    textSearchTimer = setTimeout(render, 150);
     return;
   }
   if (event.target.matches("[data-commune-search]")) {

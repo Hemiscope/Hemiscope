@@ -3506,3 +3506,102 @@ button.party-pill {
   padding: 7px 6px;
   font-size: 0.86rem;
 }
+
+/* « Textes » tab */
+.text-list {
+  display: grid;
+  gap: 10px;
+}
+
+.text-card {
+  padding: 0;
+}
+
+.text-toggle {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.text-toggle:hover,
+.text-toggle:focus-visible {
+  background: var(--panel-soft);
+}
+
+.text-card.is-open .text-toggle {
+  border-bottom: 1px solid var(--line);
+}
+
+.text-body {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px 14px;
+}
+
+.text-body h4 {
+  margin: 10px 0 2px;
+}
+
+.text-provides,
+.text-questions {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 18px;
+}
+
+.text-provides li {
+  display: grid;
+  gap: 2px;
+}
+
+.text-origin {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.text-question {
+  display: grid;
+  gap: 6px;
+}
+
+.text-question-title {
+  margin: 0;
+  font-weight: 700;
+}
+
+.text-quote {
+  margin: 0;
+  padding: 6px 10px;
+  border-left: 3px solid var(--line);
+  background: var(--panel-soft);
+}
+
+.text-quote p {
+  margin: 0 0 4px;
+  font-size: 0.92rem;
+}
+
+.text-quote footer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.text-final-vote {
+  display: grid;
+  gap: 6px;
+}
+
+.text-auto {
+  margin: 8px 0 0;
+}

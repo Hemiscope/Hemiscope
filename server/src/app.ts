@@ -482,6 +482,22 @@ export async function createApp(config: AppConfig) {
     }),
   );
 
+  // « Textes » lists what the chamber debated (public records) and the
+  // descriptions written from those debates: not metered, rate limited.
+  app.get("/api/texts", (c) =>
+    voteLookup(c, (analytics) => {
+      try {
+        const period = analytics.period(c.req.query("from"), c.req.query("to"));
+        return c.json(analytics.texts(period, { showUnreviewed: config.showUnreviewedTexts }));
+      } catch (error) {
+        if (error instanceof PeriodError) {
+          return c.json({ error: error.message }, 400);
+        }
+        throw error;
+      }
+    }),
+  );
+
   app.get("/api/vote/:number{[0-9]{1,6}}", (c) =>
     voteLookup(c, (analytics) => {
       const vote = analytics.vote(Number(c.req.param("number")));
