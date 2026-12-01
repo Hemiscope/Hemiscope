@@ -1,0 +1,79 @@
+# AGENTS.md
+
+Instructions for coding agents (Claude Code, Codex, Cursor...) working on Polititia.
+`CLAUDE.md` only imports this file: edit this one.
+
+## What Polititia is
+
+A free, non-profit site that lets citizens read the activity of the Assemblée
+nationale (and soon the Sénat): who said what, who voted what, on which text.
+One maintainer. The product plan is `roadmap.md` (in French): start any feature
+from its case number there (R1 to R19) and from its section 10 decisions, not
+from guesses.
+
+## Layout
+
+- Python pipeline at the root (`extract_speeches.py`, `analyze_*.py`,
+  `build_analytics_db.py`, `build_agenda_db.py`, `describe_texts.py`...) turns
+  the official open data into `analytics.sqlite` and `agenda.sqlite`.
+  `scripts/` downloads the raw data. Order of the steps: README, "Rebuild Pipeline".
+- `server/`: Node 22 server (Hono, Better Auth, Node's built-in SQLite),
+  TypeScript run directly by Node with `--experimental-strip-types`, no build step.
+- `dashboard/`: static HTML, CSS and plain JS served by the server.
+- `themes/`, `stances/`: curated lexicons and reviews, edited by hand.
+- `.github/workflows/`: `tests.yml` (CI) and the data jobs (refresh data,
+  agenda, nightly text descriptions). The data jobs run on `main` only and
+  publish to the `data` release: do not trigger them to test a change.
+
+## Commands
+
+```bash
+# Python tests (from the root)
+uv sync --frozen --extra topics
+uv run --extra topics --with pytest pytest -q
+
+# Server tests
+cd server && npm ci && npm test
+
+# Run the site locally (needs the built databases, see README)
+cd server && cp .env.example .env && npm start   # http://127.0.0.1:8000
+```
+
+Both suites must pass before a pull request; CI runs them on every PR.
+Tests read only `tests/fixtures` and `server/fixtures`: never make a test
+download data or call a paid API.
+
+## How to work here
+
+- Write a failing test first for any behaviour change, then the code.
+- Keep dependencies minimal. The Python project has no runtime dependency
+  outside the optional extras; the server compiles no native module. Ask
+  before adding one.
+- Code, comments, identifiers and README are in English. Everything a visitor
+  reads (pages, emails) and `roadmap.md` are in French.
+- Small pull requests, one subject each, title in French. Update `roadmap.md`
+  when a case changes status, and the README when a command or variable changes.
+- Never commit data or secrets: `data/`, `*.sqlite`, `.env`, `outreach/`
+  are ignored on purpose (personal contact data in `outreach/`).
+
+## Editorial rules the code must respect
+
+These are public promises (roadmap.md, section 2.1 and 7). A change that breaks
+one is a bug, even if the tests pass.
+
+- Official sources only, and every figure links to its source.
+- The same rules for every deputy and every group: no special case by name,
+  party or group.
+- No "best" or "worst" ranking, no sentiment score, no psychological label.
+- An automatic method ships only if its precision, measured by hand, is at least 85 %.
+- AI-written content: closed corpus, one cited source per sentence, identical
+  template for every text, model and parameters recorded, generated once in a
+  batch and cached, never generated on the fly for a visitor. Only exception:
+  R19 (questions) builds a query per question, but its answer holds only query
+  results and cited passages.
+- AI models: text descriptions use DeepSeek V4.1 Flash through OpenRouter,
+  temperature 0, nightly batch; R19 uses Mistral Small 4, called at Mistral directly,
+  with SQLite FTS5 search (no vectors). Monthly caps with automatic cut-off: $50 for texts, $20 for questions.
+  Do not change a model, a provider or a cap without the maintainer's decision.
+- No new AI-written feature goes live in the eight weeks before a national
+  election (for 2027: from mid-February 2027).
