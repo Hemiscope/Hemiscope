@@ -1,4 +1,4 @@
-"""Read the amendments of the Assemblée nationale open data (roadmap R1, R5).
+"""Read the amendments of the Assemblée nationale open data (roadmap R6, R10, R16).
 
 The archive holds one JSON file per amendment, each with a single root key
 ``amendement``. Empty values are not ``null`` there but the dict
@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from html.parser import HTMLParser
 from pathlib import Path
 
-from describe_texts import cut
+from text_utils import cut
 
 # typeAuteur values seen in the data: Député, Rapporteur, Gouvernement.
 # A rapporteur files on behalf of a committee, like any value not listed.
@@ -35,6 +35,8 @@ class Amendment:
     cosigners: tuple[str, ...]
     article: str
     status: str
+    # cycleDeVie.etatDesTraitements.etat.code as published (DI, ET, AC, IR..., RT); "" when nil.
+    state: str
     filed_on: str
     summary: str
 
@@ -102,6 +104,7 @@ def amendment_from_json(raw: dict) -> Amendment:
         cosigners=cosigners_of(child(body, "signataires", "cosignataires", "acteurRef")),
         article=text_of(child(body, "pointeurFragmentTexte", "division", "titre")),
         status=text_of(child(body, "cycleDeVie", "sort")),
+        state=text_of(child(body, "cycleDeVie", "etatDesTraitements", "etat", "code")),
         filed_on=text_of(child(body, "cycleDeVie", "dateDepot")),
         summary=summary_paragraph(text_of(child(body, "corps", "contenuAuteur", "exposeSommaire"))),
     )

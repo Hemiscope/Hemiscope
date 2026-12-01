@@ -362,6 +362,7 @@ class JudgeTests(unittest.TestCase):
         used = {(system == dt.VERIFIER_SYSTEM, model, key) for system, model, key in ask.calls}
         self.assertEqual(used, {(False, "writer/model", "wk"), (True, "judge/model", "jk")})
 
+
 class SpendCapTests(unittest.TestCase):
     def test_ledger_sums_the_current_month_only(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -402,7 +403,8 @@ class SpendCapTests(unittest.TestCase):
             argv = ["describe_texts.py", "--dir", tmp, "--workers", "2", "--sample", "0", "--limit", "5"]
             built = corpus()
             out = io.StringIO()
-            with mock.patch.object(dt.sys, "argv", argv), \
+            # main() reassigns the global ledger: patching it restores the original afterwards.
+            with mock.patch.object(dt.sys, "argv", argv), mock.patch.object(dt, "LEDGER", dt.LEDGER), \
                     mock.patch.dict(dt.os.environ, {"OPENROUTER_API_KEY": "k"}), \
                     mock.patch.object(dt, "ReferenceData"), mock.patch.object(dt, "SpeakerResolver"), \
                     mock.patch.object(dt, "load_jsonl", return_value=[]), \
@@ -425,7 +427,7 @@ class SpendCapTests(unittest.TestCase):
             groups["G1"].speeches = [{"date": "2026-11-01"}] * dt.MIN_SPEECHES
             built = corpus()
             argv = ["describe_texts.py", "--dir", tmp, "--workers", "1", "--sample", "0", "--limit", "5"]
-            with mock.patch.object(dt.sys, "argv", argv), \
+            with mock.patch.object(dt.sys, "argv", argv), mock.patch.object(dt, "LEDGER", dt.LEDGER), \
                     mock.patch.dict(dt.os.environ, {"OPENROUTER_API_KEY": "k"}), \
                     mock.patch.object(dt, "ReferenceData"), mock.patch.object(dt, "SpeakerResolver"), \
                     mock.patch.object(dt, "load_jsonl", return_value=[]), \

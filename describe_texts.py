@@ -61,6 +61,7 @@ from pathlib import Path
 from build_analytics_db import DEFAULT_SPEAKER_DIR, DEFAULT_SPEECHES, load_jsonl
 from reference_data import DEFAULT_OPEN_DATA_DIR, ReferenceData
 from speakers import SpeakerResolver
+from text_utils import cut  # noqa: F401  (re-exported: describe_texts.cut stays importable)
 from texts import TextGroup, group_speeches
 
 
@@ -245,16 +246,6 @@ def chunks(text: str, limit: int, count: int) -> list[str]:
         pieces.append(piece)
         rest = rest[len(piece):].strip()
     return pieces
-
-
-def cut(text: str, limit: int) -> str:
-    """The text up to ``limit`` characters, ended on a sentence boundary when possible."""
-    text = re.sub(r"\s+", " ", text).strip()
-    if len(text) <= limit:
-        return text
-    head = text[:limit]
-    boundary = max(head.rfind(". "), head.rfind("? "), head.rfind("! "))
-    return head[: boundary + 1] if boundary > limit // 2 else head
 
 
 def build_corpus(group: TextGroup, resolver: SpeakerResolver) -> Corpus:

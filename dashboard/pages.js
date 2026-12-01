@@ -91,6 +91,10 @@
   async function load() {
     try {
       const response = await fetch("/api/method", { headers: { Accept: "application/json" } });
+      if (!response.ok) {
+        message("Impossible de charger la couverture pour le moment.");
+        return;
+      }
       const payload = await response.json();
       const coverage = payload.joinCoverage;
       if (!coverage) {
@@ -105,10 +109,18 @@
         cell(row, `${nf.format(matched)} sur ${nf.format(total)}`);
         return row;
       });
+      if (rows.length === 0) {
+        message("Non mesurée sur cette version de la base.");
+        return;
+      }
       fill(rows);
       const dateNode = document.getElementById("coverageDate");
       if (dateNode && payload.dataDate) {
-        dateNode.textContent = ` (données jusqu’au ${payload.dataDate})`;
+        const day = new Date(`${payload.dataDate}T00:00:00`);
+        if (!Number.isNaN(day.getTime())) {
+          const long = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long" }).format(day);
+          dateNode.textContent = ` (données jusqu’au ${long})`;
+        }
       }
     } catch {
       message("Impossible de charger la couverture pour le moment.");

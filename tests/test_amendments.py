@@ -24,6 +24,7 @@ class AmendmentsTest(unittest.TestCase):
         self.assertGreaterEqual(len(a.cosigners), 1)
         self.assertEqual(a.article, "Article unique")
         self.assertEqual(a.status, "Adopté")
+        self.assertEqual(a.state, "DI")
         self.assertRegex(a.filed_on, r"^\d{4}-\d{2}-\d{2}$")
         self.assertLessEqual(len(a.summary), 500)
         self.assertNotIn("<", a.summary)
@@ -45,12 +46,14 @@ class AmendmentsTest(unittest.TestCase):
         )
         body["signataires"]["cosignataires"] = {"acteurRef": "PA1"}
         body["cycleDeVie"]["sort"] = nil
+        body["cycleDeVie"]["etatDesTraitements"] = nil
         del body["pointeurFragmentTexte"]["division"]
         a = amendment_from_json(raw)
         self.assertEqual(a.author_kind, "committee")
         self.assertEqual(a.author_organ, "PO59047")
         self.assertEqual(a.cosigners, ("PA1",))
         self.assertEqual(a.status, "")
+        self.assertEqual(a.state, "")
         self.assertEqual(a.article, "")
 
     def test_summary_is_plain_text_first_paragraph(self) -> None:

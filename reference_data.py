@@ -236,7 +236,8 @@ class Dossier:
     document_titles: list[str] = field(default_factory=list)
     # Last segment of the dossier page on assemblee-nationale.fr.
     path: str = ""
-    # projet, proposition, resolution or "" (procedureParlementaire.libelle).
+    # projet, proposition, resolution or "" (procedureParlementaire.libelle); for the generic
+    # "Projet ou proposition" procedure, the prefix of the document uid (PRJL, PION) decides.
     kind: str = ""
     # Acteur uids: the authors and cosigners of the first deposited document,
     # else every initiateur of the dossier as an author.

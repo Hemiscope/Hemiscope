@@ -162,11 +162,14 @@ CREATE TABLE speech_dossiers (sid INTEGER NOT NULL, dossier_uid TEXT NOT NULL,
 CREATE INDEX speech_dossiers_dossier ON speech_dossiers (dossier_uid);
 -- Amendments (amendments.py). author_kind: deputy | government | committee. pid and
 -- party are set for a deputy author only (party = group on filed_on); dossier_uid is ""
--- when the amended text is not in a known dossier. A cosigner who never spoke is not listed.
+-- when the amended text is not in a known dossier. state is the processing state code
+-- (DI discussed, ET in progress, AC to discuss, IR* inadmissible, RT withdrawn...); status
+-- (the outcome) is empty for a large share. A cosigner who never spoke is not listed.
 CREATE TABLE amendments (
   aid INTEGER PRIMARY KEY, uid TEXT UNIQUE NOT NULL, number TEXT NOT NULL, dossier_uid TEXT NOT NULL,
   text_ref TEXT NOT NULL, author_kind TEXT NOT NULL, pid INTEGER, party TEXT NOT NULL,
-  article TEXT NOT NULL, status TEXT NOT NULL, filed_on TEXT NOT NULL, summary TEXT NOT NULL
+  article TEXT NOT NULL, status TEXT NOT NULL, filed_on TEXT NOT NULL, summary TEXT NOT NULL,
+  state TEXT NOT NULL
 );
 CREATE INDEX amendments_dossier ON amendments (dossier_uid);
 CREATE INDEX amendments_pid ON amendments (pid);

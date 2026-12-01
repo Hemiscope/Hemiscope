@@ -89,6 +89,7 @@ class AmendmentTests(unittest.TestCase):
         self.assertEqual(self.builder.add_amendments([DEPUTY_AMENDMENT], self.reference), 1)
         row = self.db.execute("SELECT dossier_uid, pid, party, filed_on FROM amendments").fetchone()
         self.assertEqual(row, (AMENDMENT_DOSSIER, 1, "EPR", "2026-01-30"))
+        self.assertEqual(self.db.execute("SELECT state FROM amendments").fetchone()[0], "DI")
 
     def test_cosigners_get_their_group_and_unknown_ones_are_skipped(self) -> None:
         self.builder.add_amendments([DEPUTY_AMENDMENT], self.reference)

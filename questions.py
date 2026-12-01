@@ -1,4 +1,4 @@
-"""Read the questions of the Assemblée nationale open data (roadmap R2).
+"""Read the questions of the Assemblée nationale open data (roadmap R6, R9, R11).
 
 The archive holds one JSON file per question, each with a single root key
 ``question``. Empty values are ``null`` or the dict ``{"@xsi:nil": "true"}``,

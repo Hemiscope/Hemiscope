@@ -27,23 +27,17 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
 from datetime import date
 from pathlib import Path
-from typing import TYPE_CHECKING
 
+from amendments import Amendment, iter_amendments
 from analyze_project_ngrams import surface_content_tokens
 from asides import STYLE_FIELDS, find_mentions, mention_index, other_camps, split_name, style_counts
 from dossier_steps import dossier_flags
 from lexical_stats import DEFAULT_ALPHA0
 from ngram_distribution import ngrams
+from questions import Question, iter_questions
 from reference_data import DEFAULT_OPEN_DATA_DIR, ReferenceData, fold
 from speakers import SpeakerResolver
 from texts import DOSSIER_URL, group_speeches, texts_of_speech
-
-
-# amendments (and questions, through it) imports describe_texts, which imports
-# this module: type-only import here, real imports inside build().
-if TYPE_CHECKING:
-    from amendments import Amendment
-    from questions import Question
 
 
 DEFAULT_SPEECHES = Path("extracted_texts/project_full/speeches.jsonl")
@@ -437,13 +431,13 @@ class Builder:
             deputy = amendment.author_kind == "deputy"
             cursor = self.db.execute(
                 "INSERT OR IGNORE INTO amendments (uid, number, dossier_uid, text_ref, author_kind, pid, party,"
-                " article, status, filed_on, summary) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " article, status, filed_on, summary, state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     amendment.uid, amendment.number, reference.document_to_dossier.get(amendment.text_ref, ""),
                     amendment.text_ref, amendment.author_kind,
                     by_acteur.get(amendment.author_acteur) if deputy else None,
                     party_of(amendment.author_acteur, amendment.filed_on) if deputy else "",
-                    amendment.article, amendment.status, amendment.filed_on, amendment.summary,
+                    amendment.article, amendment.status, amendment.filed_on, amendment.summary, amendment.state,
                 ),
             )
             if cursor.rowcount != 1:
@@ -655,9 +649,7 @@ def build(
     amendments_archive: Path | None = None,
     question_archives: Sequence[Path] = (),
 ) -> dict[str, int]:
-    from amendments import iter_amendments
     from analyze_votes import vote_theme_matcher
-    from questions import iter_questions
 
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_suffix(".tmp")
