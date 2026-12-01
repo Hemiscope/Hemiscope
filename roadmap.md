@@ -455,7 +455,7 @@ Garde-fous :
 - La requête et la période sont affichées et modifiables ; chaque chiffre renvoie à la liste de ce qu'il compte.
 - Les questions qui portent un jugement ou une opinion sont refusées avec un message neutre, et le refus propose une formulation factuelle.
 - **Réservé aux inscrits** (décision du 30 novembre 2026) : 5 questions par mois et par compte connecté, comptées à part des 10 analyses gratuites. Aucun accès anonyme : un visiteur non inscrit est invité à créer un compte.
-- **Coupure à 20 $ par mois** pour l'ensemble des fonctions IA : une fois le montant atteint, les appels s'arrêtent automatiquement ; R19 affiche un message et rouvre le mois suivant. La première passe de R5 (10 à 50 $) s'étale donc sur plusieurs mois.
+- **Coupure à 20 $ par mois**, propre à R19 : une fois le montant atteint, les appels s'arrêtent automatiquement ; R19 affiche un message et rouvre le mois suivant.
 - Les réponses sont mises en cache par question normalisée, pour qu'une même question donne la même réponse.
 - Un bouton « Signaler » sur chaque réponse alimente le journal des corrections (R13).
 
@@ -671,6 +671,7 @@ Prérequis : charte IA publiée (§ 7), relecture ouverte en place (§ 7, règle
 
 **R5. Contexte et enjeux d'un texte.** **L**
 - Bloc « Contexte » de la fiche texte. Conditions de lancement du § 5.4.
+- **Plafond de 50 $ par mois** pour les synthèses de textes (décision du 30 novembre 2026), avec coupure automatique. Il couvre la première passe sur l'ensemble des textes (10 à 50 $ estimés) dès le premier mois, puis les nouveaux textes.
 
 **R7. Synthèse de l'activité d'un député.** **M** (R7a), **L** (R7b)
 - R7a d'abord. R7b seulement si R7a ne suffit pas et si l'audit est concluant.
@@ -769,13 +770,18 @@ Les neuf décisions ouvertes au lancement ont été tranchées le 30 novembre 20
 | --- | --- | --- |
 | 1 | Quota | Les fiches textes et l'agenda ne comptent pas dans les 10 analyses gratuites : ce sont des pages publiques, indexables et partageables. Les questions en langage naturel (R19) sont réservées aux inscrits, avec 5 questions par mois et par compte. |
 | 2 | XVIe législature | Mémoire légère (§ 6.2), pas d'intégration complète. |
-| 3 | IA de la phase 3 | L'équipe de l'USI compare deux ou trois modèles sur la fidélité aux sources ; hébergement dans l'Union européenne ; coupure automatique à 20 $ par mois. Le choix vaut pour R5, R7b et R19. Estimation au tarif de Mistral Large 4 en région UE (0,77 $ par million de tokens en entrée, 2,31 $ en sortie) : R5, R7b et R17 coûtent moins de 40 $ par mois ; une question R19 coûte de 0,009 à 0,035 $. |
+| 3 | IA de la phase 3 | L'équipe de l'USI compare deux ou trois modèles sur la fidélité aux sources ; plafonds séparés avec coupure automatique : 20 $ par mois pour R19, 50 $ par mois pour R5. Le choix vaut pour R5, R7b et R19. Accès par OpenRouter (voir ci-dessous). Estimation au tarif de Mistral Large 4 (0,70 $ par million de tokens en entrée, 2,10 $ en sortie) : R5, R7b et R17 coûtent moins de 40 $ par mois ; une question R19 coûte de 0,009 à 0,035 $. |
 | 4 | Comité de relecture pluraliste | Pas de comité pour l'instant, faute de ressources. Remplacé par une relecture ouverte, avec des avis partagés et publics (§ 7, règle 11). |
 | 5 | Période électorale | Gel des fonctions rédigées par IA et des éclairages sourcés à partir de huit semaines avant le premier tour de la présidentielle, vers la mi-février 2027 ; les fonctions factuelles continuent. |
 | 6 | Sénat | Phase 2, après la fiche texte : scrutins et navette d'abord, débats ensuite. |
 | 7 | Noms | Onglet « Textes » ; « Comment le texte a été débattu » pour R10 ; « De quoi parle l'Assemblée » pour R18. |
 | 8 | Éclairages sourcés (R17) | Sélection : les affirmations contestées en séance et celles déjà traitées par un média signataire IFCN ou EFCSN. Méthode travaillée avec l'USI. Des faits sur chaque média du panel (propriétaire, charte) sont liés. |
 | 9 | Forme de R18 sur l'accueil | Barres ; l'anneau est réservé aux cartes de partage. |
+
+**Accès aux modèles : OpenRouter** (décision du 30 novembre 2026, routage européen abandonné le 1er décembre 2026).
+- Les appels passent par le point d'accès standard d'OpenRouter, sans routage européen : l'offre Business qu'il exige n'est pas souscrite.
+- Chaque requête fixe `provider: { data_collection: "deny", zdr: true }` : aucun fournisseur qui conserve les données. Le corpus envoyé est public (débats, textes officiels) ; aucune donnée personnelle des utilisateurs n'est transmise.
+- Le prix d'inférence est celui du fournisseur, sans marge ; OpenRouter prélève 5,5 % sur l'achat de crédits.
 
 Question encore ouverte : le choix du modèle après le comparatif de l'USI.
 
@@ -792,3 +798,5 @@ Question encore ouverte : le choix du modèle après le comparatif de l'USI.
 | 2026-11-17 | R17 précisé : panel de médias de toutes sensibilités, fixé à l'avance sur des critères de qualité, sans étiquette gauche ou droite ; alerte « termes différents » rédigée comme un constat, avec la définition officielle quand elle existe. |
 | 2026-11-30 | Les neuf décisions du § 10 tranchées ; le comité de relecture est remplacé par une relecture ouverte avec avis publics (§ 7, règle 11) ; « Mon fil » ajouté à R4 (cas 64) ; nouveau cas R19, questions en langage naturel avec réponses sourcées (cas 65, 🟠, phase 3) ; le Sénat passe du backlog à la phase 2. 65 cas d'usage, 19 retenus. |
 | 2026-11-30 | R19 réservé aux inscrits, 5 questions par mois et par compte ; coupure automatique des dépenses IA à 20 $ par mois ; estimation des coûts au tarif de Mistral Large 4 (§ 10, décision 3). |
+| 2026-11-30 | Plafonds séparés : 20 $ par mois pour R19, 50 $ par mois pour R5 ; accès aux modèles par OpenRouter (§ 10, décision 3). |
+| 2026-12-01 | Routage européen abandonné : OpenRouter standard, sans conservation des données par les fournisseurs. |
