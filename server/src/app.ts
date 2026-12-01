@@ -47,16 +47,21 @@ import { sendFollowAlerts, type AlertRun } from "./alerts.ts";
 import { escapeHtml } from "./mailer.ts";
 import { campaignOf, campaignReport, isCrawler, recordCampaignVisit } from "./campaigns.ts";
 import { closeReport, createReport, listReports, notifyReport, parseReport, REPORTS_PER_HOUR, type Report } from "./reports.ts";
+import { LANDING_PAGE, opensDashboard, withLandingFigures } from "./landing.ts";
+import { openAgenda, parisToday } from "./agenda.ts";
+import { AGENDA_PAGE, withAgenda, withAgendaTeaser } from "./agenda-page.ts";
 
 type SessionUser = { id?: string; email?: string | null } | null;
 type NodeBindings = { incoming?: IncomingMessage };
 
 const STATIC_FILES: Record<string, string> = {
-  "/": "index.html",
+  "/": LANDING_PAGE,
+  "/hemicycle": "index.html",
   "/index.html": "index.html",
   "/conditions": "conditions.html",
   "/methode": "methode.html",
   "/a-propos": "a-propos.html",
+  "/agenda": AGENDA_PAGE,
   "/app.js": "app.js",
   "/pages.js": "pages.js",
   "/styles.css": "styles.css",
@@ -65,6 +70,8 @@ const STATIC_FILES: Record<string, string> = {
   "/admin.js": "admin.js",
   "/assets/logo-polititia.png": "assets/logo-polititia.png",
   "/assets/logo-polititia-web.png": "assets/logo-polititia-web.png",
+  "/assets/hemicycle.jpg": "assets/hemicycle.jpg",
+  "/assets/palais-bourbon.jpg": "assets/palais-bourbon.jpg",
 };
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -72,6 +79,7 @@ const CONTENT_TYPES: Record<string, string> = {
   ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".png": "image/png",
+  ".jpg": "image/jpeg",
 };
 
 // The only Better Auth endpoints the dashboard needs. Everything else (the
@@ -82,6 +90,7 @@ const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
 const RETURN_TO_PATTERN = /^\?[A-Za-z0-9=&_.%-]{1,400}$/;
 const PURGE_INTERVAL_MS = 60 * 60 * 1000;
 const COMMUNE_SEARCHES_PER_MINUTE = 120;
+const VOTE_LOOKUPS_PER_MINUTE = 120;
 const CARD_RENDERS_PER_MINUTE = 30;
 const CARD_MAX_AGE_SECONDS = 24 * 60 * 60;
 // Beyond this, one address is replaying links, not following them.
@@ -95,11 +104,11 @@ function simplePage(title: string, body: string, status = 200): Response {
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex" />
     <title>${escapeHtml(title)} · La parole des députés</title>
-    <link rel="stylesheet" href="/styles.css?v=pages-1" />
+    <link rel="stylesheet" href="/styles.css?v=pages-5" />
   </head>
   <body class="page-body">
     <header class="page-header">
-      <a class="page-back" href="/">← Retour à l’hémicycle</a>
+      <a class="page-back" href="/hemicycle">← Retour à l’hémicycle</a>
       <p class="eyebrow">La parole des députés</p>
       <h1>${escapeHtml(title)}</h1>
     </header>
@@ -439,6 +448,62 @@ export async function createApp(config: AppConfig) {
   );
 
   app.get("/api/assembly", (c) => metered(c, "assembly", "", (analytics, period) => analytics.assembly(period)));
+
+  // « Qui vote quoi » reads public records (who voted what in a public vote):
+  // not an analysis, so not metered, but rate limited against scraping.
+  function voteLookup(c: Context, view: (analytics: Analytics) => Response) {
+    if (!sameOriginOrSafeGet(config, c.req.raw)) {
+      return c.json({ error: "forbidden" }, 403);
+    }
+    if (ipRateLimited(db, config.secret, "votes", requestIp(), VOTE_LOOKUPS_PER_MINUTE)) {
+      return c.json({ error: "rate_limited" }, 429);
+    }
+    const analytics = openAnalytics(config.analyticsPath);
+    if (!analytics) {
+      return c.json({ error: "analytics_missing" }, 503);
+    }
+    return view(analytics);
+  }
+
+  app.get("/api/votes", (c) =>
+    voteLookup(c, (analytics) => {
+      const theme = c.req.query("theme") || "";
+      if (theme && !analytics.themeIds.has(theme)) {
+        return c.json({ error: "unknown_theme" }, 400);
+      }
+      return c.json(
+        analytics.voteList({
+          theme,
+          keyOnly: c.req.query("cles") === "1",
+          query: (c.req.query("q") || "").slice(0, 80),
+          offset: Number(c.req.query("offset")) || 0,
+        }),
+      );
+    }),
+  );
+
+  // « Textes » lists what the chamber debated (public records) and the
+  // descriptions written from those debates: not metered, rate limited.
+  app.get("/api/texts", (c) =>
+    voteLookup(c, (analytics) => {
+      try {
+        const period = analytics.period(c.req.query("from"), c.req.query("to"));
+        return c.json(analytics.texts(period, { showUnreviewed: config.showUnreviewedTexts }));
+      } catch (error) {
+        if (error instanceof PeriodError) {
+          return c.json({ error: error.message }, 400);
+        }
+        throw error;
+      }
+    }),
+  );
+
+  app.get("/api/vote/:number{[0-9]{1,6}}", (c) =>
+    voteLookup(c, (analytics) => {
+      const vote = analytics.vote(Number(c.req.param("number")));
+      return vote ? c.json(vote) : c.json({ error: "not_found" }, 404);
+    }),
+  );
 
   // « Trouver mon député » only maps a place to constituencies, so it is not metered.
   app.get("/api/communes", (c) => {
@@ -911,8 +976,10 @@ export async function createApp(config: AppConfig) {
     return c.json({ ok: true, id: target.id, blocked: true });
   });
 
-  for (const [urlPath, relative] of Object.entries(STATIC_FILES)) {
+  for (const [urlPath, file] of Object.entries(STATIC_FILES)) {
     app.get(urlPath, (c) => {
+      const query = new URL(c.req.url).searchParams;
+      const relative = file === LANDING_PAGE && opensDashboard(query) ? "index.html" : file;
       const absolute = path.resolve(config.dashboardDir, relative);
       if (!absolute.startsWith(path.resolve(config.dashboardDir) + path.sep)) {
         return c.json({ error: "not_found" }, 404);
@@ -921,16 +988,32 @@ export async function createApp(config: AppConfig) {
         return c.json({ error: "not_found" }, 404);
       }
       const ext = path.extname(absolute);
-      if (relative === "index.html") {
+      // The agenda is free: not an analysis, and it should be indexed.
+      if (relative === AGENDA_PAGE) {
+        const html = withAgenda(
+          readFileSync(absolute, "utf8"),
+          openAgenda(config.agendaPath),
+          openAnalytics(config.analyticsPath),
+          bundleOrNull(config),
+          parisToday(),
+        );
+        return new Response(html, {
+          headers: { "Content-Type": CONTENT_TYPES[ext], "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
+        });
+      }
+      if (relative === "index.html" || relative === LANDING_PAGE) {
         const analytics = openAnalytics(config.analyticsPath);
         const bundle = bundleOrNull(config);
-        const query = new URL(c.req.url).searchParams;
         const campaign = campaignOf(query);
         if (campaign && !isCrawler(c.req.raw) && !ipRateLimited(db, config.secret, "campaign", requestIp(), CAMPAIGN_VISITS_PER_MINUTE)) {
           recordCampaignVisit(db, campaign);
         }
         const target = shareTarget(query, bundle, analytics);
-        const html = withHeadTags(readFileSync(absolute, "utf8"), headTags(config.baseURL, target, bundle, analytics));
+        let html = withHeadTags(readFileSync(absolute, "utf8"), headTags(config.baseURL, target, bundle, analytics));
+        if (relative === LANDING_PAGE) {
+          html = withLandingFigures(html, bundle, analytics);
+          html = withAgendaTeaser(html, openAgenda(config.agendaPath), analytics, bundle, parisToday());
+        }
         return new Response(html, {
           headers: { "Content-Type": CONTENT_TYPES[ext], "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
         });

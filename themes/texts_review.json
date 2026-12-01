@@ -1,0 +1,6 @@
+{
+  "_note": "Relecture des descriptions de textes (roadmap, charte § 7). approved et rejected listent des uid de textes ; approve_all_prompt_version vaut par exemple \"v1\" une fois l'échantillon relu : toutes les descriptions écrites avec cette version du prompt sont alors considérées comme relues.",
+  "approve_all_prompt_version": null,
+  "approved": [],
+  "rejected": []
+}

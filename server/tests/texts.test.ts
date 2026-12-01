@@ -1,0 +1,77 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { startTestApp } from "./helpers.ts";
+
+type TextRow = {
+  uid: string;
+  title: string;
+  domain: { id: string; label: string } | null;
+  billNumbers: string[];
+  url: string;
+  inPeriod: { from: string; to: string; days: number; speeches: number; words: number; votes: number };
+  finalVote: { number: number; adopted: boolean; groups: Record<string, string> } | null;
+  description: { provides: Array<{ text: string }>; questions: unknown[]; groups: unknown[]; reviewed: boolean } | null;
+};
+
+test("the texts of a period are the ones debated in it, with their figures", async () => {
+  const app = await startTestApp();
+  const all = await (await app.request("/api/texts")).json();
+  assert.equal(all.available, true);
+  assert.equal(all.total, 2);
+  const fin = (all.texts as TextRow[]).find((text) => text.uid === "DLR5L17N1")!;
+  assert.equal(fin.title, "Fin de vie");
+  assert.deepEqual(fin.domain, { id: "social", label: "Santé, travail et solidarités" });
+  assert.deepEqual(fin.billNumbers, ["100", "1364"]);
+  assert.equal(fin.inPeriod.days, 3);
+  assert.equal(fin.inPeriod.words, 360);
+  assert.equal(fin.inPeriod.votes, 1);
+
+  const june = await (await app.request("/api/texts?from=2025-06&to=2025-06")).json();
+  assert.deepEqual(
+    (june.texts as TextRow[]).map((text) => [text.uid, text.inPeriod.days, text.inPeriod.votes]),
+    [["DLR5L17N2", 1, 1]],
+    "only the days of the period count",
+  );
+  assert.equal((await app.request("/api/texts?from=2025-06&to=2025-01")).status, 400);
+});
+
+test("the final vote of a text shows each group's position", async () => {
+  const app = await startTestApp();
+  const { texts } = await (await app.request("/api/texts")).json();
+  const fin = (texts as TextRow[]).find((text) => text.uid === "DLR5L17N1")!;
+  assert.equal(fin.finalVote?.number, 101);
+  assert.equal(fin.finalVote?.adopted, true);
+  assert.deepEqual(Object.keys(fin.finalVote?.groups || {}).sort(), ["LFI_NFP", "RN"]);
+  const transport = (texts as TextRow[]).find((text) => text.uid === "DLR5L17N2")!;
+  assert.equal(transport.finalVote, null);
+  assert.equal(transport.url, "");
+});
+
+test("descriptions are published without a human read, unless the server is told to hide them", async () => {
+  const hidden = await startTestApp({}, { TEXTS_SHOW_UNREVIEWED: "0" });
+  const body = await (await hidden.request("/api/texts")).json();
+  const rows = body.texts as TextRow[];
+  assert.equal(rows.find((text) => text.uid === "DLR5L17N1")!.description?.reviewed, true);
+  assert.equal(rows.find((text) => text.uid === "DLR5L17N2")!.description, null);
+  assert.equal(body.described, 1);
+
+  const open = await startTestApp();
+  const shown = await (await open.request("/api/texts")).json();
+  const pending = (shown.texts as TextRow[]).find((text) => text.uid === "DLR5L17N2")!;
+  assert.equal(pending.description?.reviewed, false);
+  assert.equal(pending.description?.provides[0].text, "Le texte crée un droit à l'aide à mourir.");
+  assert.deepEqual(
+    (pending.description?.groups as Array<{ group: string; these: Array<{ quote: string }> }>).map((g) => [g.group, g.these[0].quote]),
+    [["RN", "une clause de conscience pour les soignants"]],
+  );
+  assert.equal(shown.described, 2);
+});
+
+test("looking up texts is not metered", async () => {
+  const app = await startTestApp();
+  for (let index = 0; index < 15; index += 1) {
+    assert.equal((await app.request("/api/texts")).status, 200);
+  }
+  const quota = await (await app.request("/api/quota")).json();
+  assert.equal(quota.quota.used, 0);
+});

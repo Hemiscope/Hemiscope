@@ -59,6 +59,12 @@ COMMITTEE_DOMAINS = {
 }
 
 DOCUMENT_NUMBER_RE = re.compile(r"ANR5L17B(?:TC)?(\d+)$")
+
+
+def normalize_bill_number(number: str) -> str:
+    """Bill number without padding: documents are filed as "0535", debates say "535"."""
+    digits = (number or "").strip()
+    return digits.lstrip("0") or digits
 GOVERNMENT_ROLE_RE = re.compile(r"^(premi[eè]re? )?ministre|^secr[ée]taire d.[ée]tat|^garde des sceaux|^haut-commissaire", re.I)
 
 
@@ -158,6 +164,8 @@ class Dossier:
     committee: str
     domain: str
     document_titles: list[str] = field(default_factory=list)
+    # Last segment of the dossier page on assemblee-nationale.fr.
+    path: str = ""
 
 
 @dataclass
@@ -173,6 +181,8 @@ class Vote:
     dossier_uid: str = ""
     # {"pour", "contre", "abstention", "members"} per group, plus "_total".
     group_counts: dict[str, dict[str, int]] = field(default_factory=dict)
+    # Official seat number (numPlace, 1 to 650) of each listed voter.
+    seats: dict[str, int] = field(default_factory=dict)
 
 
 class ReferenceData:
@@ -252,33 +262,53 @@ class ReferenceData:
         dossier_dir = self.base_dir / "dossiers" / "json" / "dossierParlementaire"
         if not dossier_dir.is_dir():
             return
+        # A dossier opened under an earlier legislature and taken up again in the 17th
+        # keeps its old legislature number (e.g. "Simplification de la vie économique",
+        # opened in the 16th, debated as bill n° 1191). It only counts once one of its
+        # documents carries a 17th-legislature number.
+        carried: dict[str, Dossier] = {}
         for path in dossier_dir.glob("*.json"):
             raw = _load(path, "dossierParlementaire")
-            if str(raw.get("legislature")) != "17":
-                continue
             committee = self._committee_in_charge(raw.get("actesLegislatifs"))
             abbrev = self.organ_abbrev.get(committee, "")
-            self.dossiers[raw["uid"]] = Dossier(
+            dossier = Dossier(
                 uid=raw["uid"],
                 title=(raw.get("titreDossier") or {}).get("titre") or "",
                 procedure=(raw.get("procedureParlementaire") or {}).get("libelle") or "",
                 committee=abbrev,
                 domain=COMMITTEE_DOMAINS.get(abbrev, ""),
+                path=(raw.get("titreDossier") or {}).get("titreChemin") or raw["uid"],
             )
+            if str(raw.get("legislature")) == "17":
+                self.dossiers[raw["uid"]] = dossier
+            else:
+                carried[raw["uid"]] = dossier
         document_dir = self.base_dir / "dossiers" / "json" / "document"
         if not document_dir.is_dir():
             return
+        carried_documents: dict[str, list[tuple[str, str | None]]] = {}
         for path in document_dir.glob("*.json"):
             raw = _load(path, "document")
             dossier_uid = raw.get("dossierRef") or ""
-            if dossier_uid not in self.dossiers:
-                continue
             title = ((raw.get("titres") or {}).get("titrePrincipal")) or ""
-            if title:
-                self.dossiers[dossier_uid].document_titles.append(title)
             match = DOCUMENT_NUMBER_RE.search(raw.get("uid", ""))
-            if match:
-                self.bill_to_dossier.setdefault(match.group(1), dossier_uid)
+            number = normalize_bill_number(match.group(1)) if match else None
+            if dossier_uid in self.dossiers:
+                if title:
+                    self.dossiers[dossier_uid].document_titles.append(title)
+                if number:
+                    self.bill_to_dossier.setdefault(number, dossier_uid)
+            elif dossier_uid in carried:
+                carried_documents.setdefault(dossier_uid, []).append((title, number))
+        for dossier_uid, documents in carried_documents.items():
+            if not any(number for _, number in documents):
+                continue
+            dossier = carried[dossier_uid]
+            self.dossiers[dossier_uid] = dossier
+            dossier.document_titles.extend(title for title, _ in documents if title)
+            for _, number in documents:
+                if number:
+                    self.bill_to_dossier.setdefault(number, dossier_uid)
 
     @staticmethod
     def _committee_in_charge(acts: object) -> str:
@@ -301,7 +331,7 @@ class ReferenceData:
 
     def dossier_for_bill(self, bill_numbers: str) -> Dossier | None:
         for number in (bill_numbers or "").split(","):
-            uid = self.bill_to_dossier.get(number.strip())
+            uid = self.bill_to_dossier.get(normalize_bill_number(number))
             if uid:
                 return self.dossiers[uid]
         return None
@@ -334,6 +364,7 @@ class ReferenceData:
         for path in sorted(directory.glob("*.json")):
             raw = _load(path, "scrutin")
             positions: dict[str, str] = {}
+            seats: dict[str, int] = {}
             majority: dict[str, str] = {}
             counts: dict[str, dict[str, int]] = {}
             total = ((raw.get("syntheseVote") or {}).get("decompte")) or {}
@@ -355,6 +386,8 @@ class ReferenceData:
                     for voter in as_list((nominative.get(key) or {}).get("votant")):
                         if voter.get("acteurRef"):
                             positions[voter["acteurRef"]] = label
+                            if _int(voter.get("numPlace")):
+                                seats[voter["acteurRef"]] = _int(voter.get("numPlace"))
             title = raw.get("titre") or ((raw.get("objet") or {}).get("libelle")) or ""
             votes.append(
                 Vote(
@@ -367,6 +400,7 @@ class ReferenceData:
                     positions=positions,
                     group_majority=majority,
                     group_counts=counts,
+                    seats=seats,
                 )
             )
         return votes

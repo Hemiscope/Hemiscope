@@ -1,6 +1,29 @@
 import { existsSync, statSync } from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { dirichletLogOdds, MIN_COUNT, type LogOddsRow } from "./lexical.ts";
+import {
+  median,
+  perMember,
+  perThousand,
+  previousWindow,
+  rankAmong,
+  risingPhrases,
+  selectFavorites,
+  selectMoments,
+  wordingSentence,
+  wordingStandouts,
+  MENTION_MIN_COUNT,
+  MENTION_MIN_SITTINGS,
+  MIN_RISE_COUNT,
+  RANK_MIN_SITTINGS,
+  WORDING_KEYS,
+  WORDING_MIN_WORDS,
+  type CountedLine,
+  type StyleCounts,
+  type WordingKey,
+  type WordingSubject,
+} from "./flavor.ts";
+import { applauseGivers, leaders, CAMP_LEADERS, CAMP_ORDER, CAMPS, type ApplauseCell, type Leader, type Leaders } from "./palmares.ts";
 
 // Everything a visitor can filter by period is computed here from the monthly
 // aggregates of analytics.sqlite (see build_analytics_db.py).
@@ -22,6 +45,12 @@ const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,200}$/;
 // Groups that are not parliamentary groups: government members and people
 // heard in the chamber without a deputy mandate.
 const NON_DEPUTY_PARTIES = new Set(["GOUV", "UNLABELED"]);
+// A deputy's counts leave out what they said or did as a minister: rows carry
+// the party at the time, GOUV for a member of the government.
+const AS_DEPUTY = `party NOT IN (${[...NON_DEPUTY_PARTIES].map((party) => `'${party}'`).join(", ")})`;
+const APPLAUSE = "kind = 'applaudissement'";
+const PROTEST = "kind = 'protestation'";
+const NON_INSCRITS = "NI";
 const CACHE_LIMIT = 400;
 
 export type ThemeCatalogEntry = { id: string; label: string; type: string; parent: string | null; committee: string };
@@ -58,6 +87,20 @@ type VoteRow = {
 };
 
 type GroupCounts = { pour: number; contre: number; abstention: number; members?: number };
+
+// applause: from another camp; ownApplause: from the deputy's own camp only;
+// protests: protests, exclamations or boos from another camp.
+type ChamberEntry = { sittings: number; interruptions: number; applause: number; ownApplause: number; protests: number; style: StyleCounts };
+type GroupEntry = { members: number; interruptions: number; applause: number };
+type Chamber = {
+  people: Map<number, ChamberEntry>;
+  // Deputies present often enough to be ranked.
+  ranked: Set<number>;
+  interruptionRates: number[];
+  applauseRates: number[];
+  wordingPools: Record<WordingKey, number[]>;
+  groups: Map<string, GroupEntry>;
+};
 
 export function reportUrl(sessionUid: string): string {
   return sessionUid ? `${REPORT_URL}${encodeURIComponent(sessionUid)}` : "";
@@ -102,6 +145,15 @@ export class Analytics {
   readonly themeIds: Map<string, ThemeCatalogEntry>;
   // Databases built before the sittings column keep working, unfiltered.
   private readonly hasSittings: boolean;
+  private readonly hasFlavor: boolean;
+  // Databases built before applause was tied to camps have no applause section.
+  private readonly hasApplause: boolean;
+  // Databases built before protests were read have no « chahutés » ranking.
+  private readonly hasProtests: boolean;
+  // Databases built before « Textes » have no texts tables, and none of descriptions before describe_texts.py.
+  private readonly hasTexts: boolean;
+  private readonly hasDescriptions: boolean;
+  private readonly hasGroupPositions: boolean;
   private cache = new Map<string, unknown>();
   private voteGroups = new Map<number, { majority: Record<string, string>; counts: Record<string, GroupCounts> }>();
 
@@ -124,6 +176,22 @@ export class Analytics {
     this.themeIds = new Map(this.meta.themes.map((theme) => [theme.id, theme]));
     const columns = this.db.prepare("PRAGMA table_info(person_ngram_month)").all() as Array<{ name: string }>;
     this.hasSittings = columns.some((column) => column.name === "sittings");
+    const tables = new Set(
+      (this.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as Array<{ name: string }>).map((row) => row.name),
+    );
+    this.hasFlavor = ["interruptions", "reactions", "person_style_month", "global_style_month", "mentions"].every((name) =>
+      tables.has(name),
+    );
+    this.hasApplause =
+      this.hasFlavor &&
+      (this.db.prepare("PRAGMA table_info(reactions)").all() as Array<{ name: string }>).some((column) => column.name === "other_camps");
+    this.hasTexts = ["texts", "text_days", "text_votes"].every((name) => tables.has(name));
+    this.hasDescriptions = this.hasTexts && tables.has("text_descriptions");
+    // Prompt v2 adds the same three headings for every group; older databases have no such column.
+    this.hasGroupPositions =
+      this.hasDescriptions &&
+      (this.db.prepare("PRAGMA table_info(text_descriptions)").all() as Array<{ name: string }>).some((column) => column.name === "groups");
+    this.hasProtests = this.hasApplause && Boolean(this.db.prepare(`SELECT 1 FROM reactions WHERE ${PROTEST} LIMIT 1`).get());
   }
 
   close(): void {
@@ -306,14 +374,15 @@ export class Analytics {
     });
   }
 
-  private deputyPids(): Map<number, { id: string; party: string }> {
+  private deputyPids(): Map<number, { id: string; name: string; party: string }> {
     return this.cached("deputies", () => {
-      const rows = this.db.prepare("SELECT pid, id, party FROM politicians").all() as Array<{
+      const rows = this.db.prepare("SELECT pid, id, name, party FROM politicians").all() as Array<{
         pid: number;
         id: string;
+        name: string;
         party: string;
       }>;
-      return new Map(rows.map((row) => [row.pid, { id: row.id, party: row.party }]));
+      return new Map(rows.map((row) => [row.pid, { id: row.id, name: row.name, party: row.party }]));
     });
   }
 
@@ -365,6 +434,113 @@ export class Analytics {
     }));
   }
 
+  // -- texts --------------------------------------------------------------
+
+  // The « Textes » tab: the legislative texts debated in the chamber during the
+  // period, the most debated first. A description (what the text provides, the
+  // questions the debate raised) comes only once a person has read it, unless
+  // the server is told to show the others too.
+  texts(period: Period, options: { showUnreviewed?: boolean } = {}) {
+    if (!this.hasTexts) {
+      return { available: false, total: 0, described: 0, texts: [] };
+    }
+    const rows = this.db
+      .prepare(
+        `SELECT t.tid, t.uid, t.title, t.procedure, t.committee, t.domain, t.bill_numbers AS billNumbers, t.url,
+                t.first_date AS firstDate, t.last_date AS lastDate, t.final_vid AS finalVid,
+                SUM(d.speeches) AS speeches, SUM(d.words) AS words, COUNT(*) AS days,
+                MIN(d.date) AS fromDay, MAX(d.date) AS toDay
+         FROM texts t JOIN text_days d ON d.tid = t.tid
+         WHERE d.date BETWEEN ? AND ?
+         GROUP BY t.tid
+         ORDER BY words DESC, t.title`,
+      )
+      .all(period.firstDay, period.lastDay) as Array<{
+      tid: number;
+      uid: string;
+      title: string;
+      procedure: string;
+      committee: string;
+      domain: string;
+      billNumbers: string;
+      url: string;
+      firstDate: string;
+      lastDate: string;
+      finalVid: number;
+      speeches: number;
+      words: number;
+      days: number;
+      fromDay: string;
+      toDay: string;
+    }>;
+    const votesInPeriod = new Map(
+      (
+        this.db
+          .prepare(
+            `SELECT tv.tid, COUNT(*) AS n FROM text_votes tv JOIN votes v ON v.vid = tv.vid
+             WHERE v.date BETWEEN ? AND ? GROUP BY tv.tid`,
+          )
+          .all(period.firstDay, period.lastDay) as Array<{ tid: number; n: number }>
+      ).map((row) => [row.tid, row.n]),
+    );
+    const describe = this.hasDescriptions
+      ? this.db.prepare(
+          `SELECT provides, questions, ${this.hasGroupPositions ? "groups" : "'[]' AS groups"}, model,
+                  prompt_version AS promptVersion, generated_on AS generatedOn, review
+           FROM text_descriptions WHERE tid = ?`,
+        )
+      : null;
+    let described = 0;
+    const texts = rows.map((row) => {
+      const found = describe?.get(row.tid) as
+        | { provides: string; questions: string; groups: string; model: string; promptVersion: string; generatedOn: string; review: string }
+        | undefined;
+      const visible = found && (found.review === "approved" || options.showUnreviewed);
+      if (visible) {
+        described += 1;
+      }
+      const final = row.finalVid
+        ? (this.db.prepare("SELECT * FROM votes WHERE vid = ?").get(row.finalVid) as VoteRow | undefined)
+        : undefined;
+      const domain = row.domain ? this.themeIds.get(row.domain) : undefined;
+      return {
+        uid: row.uid,
+        title: row.title,
+        procedure: row.procedure,
+        committee: row.committee,
+        domain: domain ? { id: domain.id, label: domain.label } : null,
+        billNumbers: row.billNumbers ? row.billNumbers.split(",") : [],
+        url: row.url,
+        firstDate: row.firstDate,
+        lastDate: row.lastDate,
+        inPeriod: {
+          from: row.fromDay,
+          to: row.toDay,
+          days: row.days,
+          speeches: row.speeches,
+          words: row.words,
+          votes: votesInPeriod.get(row.tid) || 0,
+        },
+        finalVote: final ? this.voteSummary(final) : null,
+        description:
+          found && visible
+            ? {
+                provides: parseJson<unknown[]>(found.provides, []),
+                questions: parseJson<unknown[]>(found.questions, []),
+                groups: parseJson<unknown[]>(found.groups, []),
+                model: found.model,
+                promptVersion: found.promptVersion,
+                generatedOn: found.generatedOn,
+                reviewed: found.review === "approved",
+              }
+            : null,
+      };
+    });
+    return { available: true, total: texts.length, described, texts };
+  }
+
+  // -- votes --------------------------------------------------------------
+
   private voteSummary(vote: VoteRow) {
     const { majority, counts } = this.groupsOf(vote);
     const groups: Record<string, string> = {};
@@ -383,6 +559,58 @@ export class Analytics {
       groups,
       url: voteUrl(vote.number),
     };
+  }
+
+  // The « Votes » tab: public votes, newest first, by theme, key votes only or
+  // matching words of their title or text.
+  voteList(options: { theme?: string; keyOnly?: boolean; query?: string; offset?: number; limit?: number } = {}) {
+    const where: string[] = [];
+    const params: SQLInputValue[] = [];
+    if (options.keyOnly) {
+      where.push("is_key = 1");
+    }
+    if (options.theme) {
+      where.push("vid IN (SELECT vid FROM vote_themes WHERE theme = ?)");
+      params.push(options.theme);
+    }
+    for (const word of (options.query || "").trim().split(/\s+/).filter((item) => item.length >= 2).slice(0, 6)) {
+      where.push("(title LIKE ? OR dossier_title LIKE ?)");
+      params.push(`%${word}%`, `%${word}%`);
+    }
+    const clause = where.length ? `WHERE ${where.join(" AND ")}` : "";
+    const limit = Math.min(Math.max(options.limit || 30, 1), 100);
+    const offset = Math.max(options.offset || 0, 0);
+    const total = (this.db.prepare(`SELECT COUNT(*) AS n FROM votes ${clause}`).get(...params) as { n: number }).n;
+    const rows = this.db
+      .prepare(`SELECT * FROM votes ${clause} ORDER BY date DESC, number DESC LIMIT ? OFFSET ?`)
+      .all(...params, limit, offset) as VoteRow[];
+    return { total, offset, votes: rows.map((vote) => ({ ...this.voteSummary(vote), themes: this.voteThemes(vote.vid) })) };
+  }
+
+  // One public vote: the summary, each group's tally and every listed deputy's
+  // position. Deputies the vote does not list did not take part in it.
+  vote(number: number) {
+    const vote = this.db.prepare("SELECT * FROM votes WHERE number = ?").get(number) as VoteRow | undefined;
+    if (!vote) {
+      return null;
+    }
+    const positions: Record<string, string> = {};
+    const groupsAtVote: Record<string, string> = {};
+    for (const row of this.db
+      .prepare("SELECT p.id, vp.position, vp.party FROM vote_positions vp JOIN politicians p ON p.pid = vp.pid WHERE vp.vid = ?")
+      .all(vote.vid) as Array<{ id: string; position: string; party: string }>) {
+      positions[row.id] = row.position;
+      groupsAtVote[row.id] = row.party;
+    }
+    const { counts } = this.groupsOf(vote);
+    return { ...this.voteSummary(vote), themes: this.voteThemes(vote.vid), counts, positions, groupsAtVote };
+  }
+
+  private voteThemes(vid: number): Array<{ id: string; label: string }> {
+    const ids = (this.db.prepare("SELECT theme FROM vote_themes WHERE vid = ?").all(vid) as Array<{ theme: string }>).map((row) => row.theme);
+    const entries = ids.map((id) => this.themeIds.get(id)).filter((entry): entry is ThemeCatalogEntry => Boolean(entry));
+    const themes = entries.filter((entry) => entry.type === "theme");
+    return (themes.length ? themes : entries).map((entry) => ({ id: entry.id, label: entry.label }));
   }
 
   private themeVoteIds(themeId: string): Set<number> {
@@ -563,6 +791,7 @@ export class Analytics {
           ),
           (row) => String(row.theme),
         ).map(({ key, ...rest }) => ({ theme: key, ...rest })),
+        flavor: this.personFlavor(person.pid, period, /^(mme|mlle)\b/i.test(person.name.trim()) ? "elle" : "il"),
       };
     });
   }
@@ -759,6 +988,7 @@ export class Analytics {
         stances: this.aggregateStances(this.stancesFor("s.party = ? AND s.date BETWEEN ? AND ?", [partyId, period.firstDay, period.lastDay]), (row) =>
           String(row.theme),
         ).map(({ key, ...rest }) => ({ theme: key, ...rest })),
+        flavor: this.partyFlavor(partyId, period),
       };
     });
   }
@@ -949,8 +1179,456 @@ export class Analytics {
         parties,
         themes,
         words: { common },
+        rising: this.rising(period),
+        palmares: this.palmares(period),
       };
     });
+  }
+
+  // « Palmarès de l'hémicycle »: the deputies ranked by the chamber() counts
+  // (present in RANK_MIN_SITTINGS sittings, as deputies), and the groups by
+  // the applause they give.
+  private palmares(period: Period) {
+    if (!this.hasFlavor) {
+      return null;
+    }
+    const chamber = this.chamber(period);
+    const deputies = this.deputyPids();
+    type Field = "interruptions" | "applause" | "ownApplause" | "protests";
+    const ranked = [...chamber.ranked].flatMap((pid) => {
+      const row = chamber.people.get(pid);
+      return row ? [{ pid, row }] : [];
+    });
+    const contenders = (field: Field, pool = ranked) => pool.map(({ pid, row }) => ({ pid, sittings: row.sittings, count: row[field] }));
+    const show = (leader: Leader) => {
+      const info = deputies.get(leader.pid);
+      return {
+        id: info?.id || "",
+        name: info?.name || "",
+        party: info?.party || "",
+        count: leader.count,
+        sittings: leader.sittings,
+        perSitting: leader.perSitting,
+      };
+    };
+    const named = (list: Leaders) => ({ perSitting: list.perSitting.map(show), total: list.total.map(show) });
+    let crossCamp = null;
+    let ownCamp = null;
+    let givers = null;
+    if (this.hasApplause) {
+      crossCamp = CAMP_ORDER.map((camp) => ({
+        camp,
+        ...named(leaders(contenders("applause", ranked.filter(({ pid }) => CAMPS[deputies.get(pid)?.party || ""] === camp)), CAMP_LEADERS)),
+      }));
+      ownCamp = named(leaders(contenders("ownApplause")));
+      const cells = this.db
+        .prepare(
+          `SELECT groups, party, COUNT(*) AS n FROM reactions
+           WHERE ${APPLAUSE} AND groups != '' AND ${AS_DEPUTY} AND date BETWEEN ? AND ?
+           GROUP BY groups, party`,
+        )
+        .all(period.firstDay, period.lastDay) as ApplauseCell[];
+      givers = applauseGivers(cells.map((cell) => ({ groups: String(cell.groups), party: String(cell.party), n: Number(cell.n) })));
+    }
+    return {
+      deputies: chamber.ranked.size,
+      minSittings: RANK_MIN_SITTINGS,
+      interruptions: named(leaders(contenders("interruptions"))),
+      crossCamp,
+      ownCamp,
+      protests: this.hasProtests ? named(leaders(contenders("protests"))) : null,
+      givers,
+    };
+  }
+
+  // -- interruptions, applause, wording, rising words -----------------------
+
+  private emptyStyle(): StyleCounts {
+    return { words: 0, negation: 0, obligation: 0, possibility: 0, je: 0, nous: 0, vous: 0 };
+  }
+
+  private styleSums(table: "person_style_month" | "party_style_month" | "global_style_month", where: string, params: SQLInputValue[]): StyleCounts {
+    if (!this.hasFlavor) {
+      return this.emptyStyle();
+    }
+    const row = this.db
+      .prepare(
+        `SELECT COALESCE(SUM(words), 0) AS words, COALESCE(SUM(negation), 0) AS negation,
+                COALESCE(SUM(obligation), 0) AS obligation, COALESCE(SUM(possibility), 0) AS possibility,
+                COALESCE(SUM(je), 0) AS je, COALESCE(SUM(nous), 0) AS nous, COALESCE(SUM(vous), 0) AS vous
+         FROM ${table} WHERE ${where}`,
+      )
+      .get(...params) as StyleCounts;
+    return this.styleOf(row);
+  }
+
+  private styleOf(row: StyleCounts): StyleCounts {
+    return {
+      words: Number(row.words),
+      negation: Number(row.negation),
+      obligation: Number(row.obligation),
+      possibility: Number(row.possibility),
+      je: Number(row.je),
+      nous: Number(row.nous),
+      vous: Number(row.vous),
+    };
+  }
+
+  private wordingView(style: StyleCounts, chamber: StyleCounts, subject: WordingSubject, pools: Record<WordingKey, number[]> | null) {
+    return {
+      words: style.words,
+      sentence: wordingSentence(style, chamber, subject),
+      standouts: wordingStandouts(style, chamber, pools),
+    };
+  }
+
+  // Every deputy and group over the period, so that one can be placed among
+  // the others. Deputies are ranked once present in RANK_MIN_SITTINGS sittings
+  // (a sitting where they spoke or interrupted: attendance itself is not public).
+  private chamber(period: Period): Chamber {
+    return this.cached(`chamber:${period.from}:${period.to}`, () => {
+      const days = [period.firstDay, period.lastDay];
+      const deputies = new Set(
+        (this.db.prepare("SELECT pid, party FROM politicians").all() as Array<{ pid: number; party: string }>)
+          .filter((row) => !NON_DEPUTY_PARTIES.has(row.party))
+          .map((row) => Number(row.pid)),
+      );
+      const people = new Map<number, ChamberEntry>();
+      const entry = (pid: number) => {
+        let found = people.get(pid);
+        if (!found) {
+          found = { sittings: 0, interruptions: 0, applause: 0, ownApplause: 0, protests: 0, style: this.emptyStyle() };
+          people.set(pid, found);
+        }
+        return found;
+      };
+      const counts = (sql: string, params: SQLInputValue[]) => this.db.prepare(sql).all(...params) as Array<{ key: number | string; n: number }>;
+      for (const row of counts(
+        `SELECT pid AS key, COUNT(DISTINCT session_uid) AS n FROM (
+           SELECT pid, session_uid FROM speeches WHERE ${AS_DEPUTY} AND date BETWEEN ? AND ?
+           UNION ALL
+           SELECT pid, session_uid FROM interruptions WHERE pid IS NOT NULL AND ${AS_DEPUTY} AND date BETWEEN ? AND ?
+         ) GROUP BY pid`,
+        [...days, ...days],
+      )) {
+        entry(Number(row.key)).sittings = Number(row.n);
+      }
+      for (const row of counts(
+        `SELECT pid AS key, COUNT(*) AS n FROM interruptions WHERE pid IS NOT NULL AND ${AS_DEPUTY} AND date BETWEEN ? AND ? GROUP BY pid`,
+        days,
+      )) {
+        entry(Number(row.key)).interruptions = Number(row.n);
+      }
+      if (this.hasApplause) {
+        const reactionCounts = (where: string) =>
+          counts(`SELECT pid AS key, COUNT(*) AS n FROM reactions WHERE ${where} AND ${AS_DEPUTY} AND date BETWEEN ? AND ? GROUP BY pid`, days);
+        for (const row of reactionCounts(`${APPLAUSE} AND other_camps >= 1`)) {
+          entry(Number(row.key)).applause = Number(row.n);
+        }
+        // Applause from named groups, all of the speaker's camp.
+        for (const row of reactionCounts(`${APPLAUSE} AND other_camps = 0 AND groups != ''`)) {
+          entry(Number(row.key)).ownApplause = Number(row.n);
+        }
+        for (const row of reactionCounts(`${PROTEST} AND other_camps >= 1`)) {
+          entry(Number(row.key)).protests = Number(row.n);
+        }
+      }
+      const styles = this.db
+        .prepare(
+          `SELECT pid, SUM(words) AS words, SUM(negation) AS negation, SUM(obligation) AS obligation, SUM(possibility) AS possibility,
+                  SUM(je) AS je, SUM(nous) AS nous, SUM(vous) AS vous
+           FROM person_style_month WHERE month BETWEEN ? AND ? GROUP BY pid`,
+        )
+        .all(period.from, period.to) as Array<StyleCounts & { pid: number }>;
+      for (const row of styles) {
+        entry(Number(row.pid)).style = this.styleOf(row);
+      }
+
+      const ranked = new Set<number>();
+      const interruptionRates: number[] = [];
+      const applauseRates: number[] = [];
+      const wordingPools = Object.fromEntries(WORDING_KEYS.map((key) => [key, [] as number[]])) as Record<WordingKey, number[]>;
+      for (const [pid, row] of people) {
+        if (!deputies.has(pid)) {
+          continue;
+        }
+        if (row.sittings >= RANK_MIN_SITTINGS) {
+          ranked.add(pid);
+          interruptionRates.push(row.interruptions / row.sittings);
+          applauseRates.push(row.applause / row.sittings);
+        }
+        if (row.style.words >= WORDING_MIN_WORDS) {
+          for (const key of WORDING_KEYS) {
+            wordingPools[key].push(perThousand(row.style[key], row.style.words));
+          }
+        }
+      }
+
+      const groups = new Map<string, GroupEntry>();
+      const group = (party: string) => {
+        let found = groups.get(party);
+        if (!found) {
+          found = { members: 0, interruptions: 0, applause: 0 };
+          groups.set(party, found);
+        }
+        return found;
+      };
+      for (const row of counts(
+        `SELECT party AS key, COUNT(DISTINCT pid) AS n FROM (
+           SELECT party, pid FROM speeches WHERE date BETWEEN ? AND ?
+           UNION
+           SELECT party, pid FROM interruptions WHERE pid IS NOT NULL AND date BETWEEN ? AND ?
+         ) GROUP BY party`,
+        [...days, ...days],
+      )) {
+        group(String(row.key)).members = Number(row.n);
+      }
+      for (const row of counts("SELECT party AS key, COUNT(*) AS n FROM interruptions WHERE date BETWEEN ? AND ? GROUP BY party", days)) {
+        group(String(row.key)).interruptions = Number(row.n);
+      }
+      if (this.hasApplause) {
+        for (const row of counts(`SELECT party AS key, COUNT(*) AS n FROM reactions WHERE ${APPLAUSE} AND other_camps >= 1 AND date BETWEEN ? AND ? GROUP BY party`, days)) {
+          group(String(row.key)).applause = Number(row.n);
+        }
+      }
+      for (const party of [...groups.keys()]) {
+        if (!party || NON_DEPUTY_PARTIES.has(party) || !groups.get(party)?.members) {
+          groups.delete(party);
+        }
+      }
+      return { people, ranked, interruptionRates, applauseRates, wordingPools, groups };
+    });
+  }
+
+  private personRate(chamber: Chamber, pid: number, count: number, pool: number[]) {
+    const sittings = chamber.people.get(pid)?.sittings || 0;
+    const perSitting = sittings ? count / sittings : null;
+    return {
+      count,
+      sittings,
+      perSitting,
+      median: median(pool),
+      rank: perSitting !== null && chamber.ranked.has(pid) ? rankAmong(perSitting, pool) : null,
+    };
+  }
+
+  private groupRate(chamber: Chamber, party: string, field: "interruptions" | "applause") {
+    const own = chamber.groups.get(party);
+    const count = own ? own[field] : 0;
+    const share = own ? perMember(count, own.members) : null;
+    // Non-inscrits are not a group: they are not ranked among the groups.
+    const pool = [...chamber.groups].filter(([code]) => code !== NON_INSCRITS).map(([, row]) => row[field] / row.members);
+    return {
+      count,
+      perMember: share,
+      rank: share !== null && party !== NON_INSCRITS ? rankAmong(share, pool) : null,
+    };
+  }
+
+  private favoriteLines(where: string, params: SQLInputValue[], restWhere: string, restParams: SQLInputValue[]) {
+    const rows = this.db
+      .prepare(
+        `SELECT norm, quote, date, session_uid AS sessionUid, debate_title AS debate
+         FROM interruptions WHERE keep = 1 AND ${where}`,
+      )
+      .all(...params) as Array<{ norm: string; quote: string; date: string; sessionUid: string; debate: string }>;
+    const grouped = new Map<string, CountedLine & { sessions: Set<string> }>();
+    for (const row of rows) {
+      const current = grouped.get(row.norm);
+      if (!current) {
+        grouped.set(row.norm, {
+          norm: row.norm,
+          quote: row.quote,
+          count: 1,
+          sittings: 0,
+          rest: 0,
+          date: row.date,
+          sessionUid: row.sessionUid,
+          debate: row.debate,
+          sessions: new Set([row.sessionUid]),
+        });
+        continue;
+      }
+      current.count += 1;
+      current.sessions.add(row.sessionUid);
+      if (row.date >= current.date) {
+        current.date = row.date;
+        current.quote = row.quote;
+        current.sessionUid = row.sessionUid;
+        current.debate = row.debate;
+      }
+    }
+    const restRows = this.db
+      .prepare(`SELECT norm, COUNT(*) AS n FROM interruptions WHERE keep = 1 AND ${restWhere} GROUP BY norm`)
+      .all(...restParams) as Array<{ norm: string; n: number }>;
+    const rest = new Map(restRows.map((row) => [row.norm, Number(row.n)]));
+    const restTotal = [...rest.values()].reduce((sum, count) => sum + count, 0);
+    const lines = [...grouped.values()].map((line) => ({ ...line, sittings: line.sessions.size, rest: rest.get(line.norm) || 0 }));
+    const ownTotal = lines.reduce((sum, line) => sum + line.count, 0);
+    return selectFavorites(lines, ownTotal, restTotal).map((line) => ({
+      quote: line.quote,
+      count: line.count,
+      sittings: line.sittings,
+      rest: line.rest,
+      date: line.date,
+      debate: line.debate,
+      url: reportUrl(line.sessionUid),
+    }));
+  }
+
+  // Applauded sentences, the applause coming from the most camps first.
+  private applauseMoments(where: string, params: SQLInputValue[], period: Period, withNames: boolean) {
+    if (!this.hasApplause) {
+      return [];
+    }
+    const rows = this.db
+      .prepare(
+        `SELECT r.quote, r.norm, r.detail, r.date, r.session_uid AS sessionUid, r.debate_title AS debate, p.id, p.name
+         FROM reactions r JOIN politicians p ON p.pid = r.pid
+         WHERE r.kind = 'applaudissement' AND r.other_camps >= 1 AND ${where} AND r.date BETWEEN ? AND ?
+         ORDER BY r.other_camps DESC, r.date DESC
+         LIMIT 60`,
+      )
+      .all(...params, period.firstDay, period.lastDay) as Array<{
+      quote: string;
+      norm: string;
+      detail: string;
+      date: string;
+      sessionUid: string;
+      debate: string;
+      id: string;
+      name: string;
+    }>;
+    return selectMoments(rows).map((row) => ({
+      quote: row.quote,
+      detail: row.detail,
+      date: row.date,
+      debate: row.debate,
+      url: reportUrl(row.sessionUid),
+      ...(withNames ? { id: row.id, name: row.name } : {}),
+    }));
+  }
+
+  private namedPeople(pid: number, period: Period) {
+    const rows = this.db
+      .prepare(
+        `SELECT p.pid AS target, p.id AS id, p.name AS name, COUNT(*) AS count, COUNT(DISTINCT m.session_uid) AS sittings
+         FROM mentions m JOIN politicians p ON p.pid = m.target_pid
+         WHERE m.pid = ? AND m.date BETWEEN ? AND ?
+         GROUP BY m.target_pid
+         HAVING count >= ? AND sittings >= ?
+         ORDER BY count DESC, name
+         LIMIT 5`,
+      )
+      .all(pid, period.firstDay, period.lastDay, MENTION_MIN_COUNT, MENTION_MIN_SITTINGS) as Array<{
+      target: number;
+      id: string;
+      name: string;
+      count: number;
+      sittings: number;
+    }>;
+    const quoteOf = this.db.prepare(
+      `SELECT quote, date, session_uid AS sessionUid FROM mentions
+       WHERE pid = ? AND target_pid = ? AND date BETWEEN ? AND ? ORDER BY date DESC LIMIT 1`,
+    );
+    return rows.map((row) => {
+      const sample = quoteOf.get(pid, row.target, period.firstDay, period.lastDay) as { quote: string; date: string; sessionUid: string };
+      return {
+        id: row.id,
+        name: row.name,
+        count: Number(row.count),
+        sittings: Number(row.sittings),
+        quote: sample?.quote || "",
+        date: sample?.date || "",
+        url: reportUrl(sample?.sessionUid || ""),
+      };
+    });
+  }
+
+  private personFlavor(pid: number, period: Period, subject: WordingSubject) {
+    if (!this.hasFlavor) {
+      return null;
+    }
+    const chamber = this.chamber(period);
+    const own = chamber.people.get(pid);
+    const days = [period.firstDay, period.lastDay];
+    return {
+      interruptions: {
+        ...this.personRate(chamber, pid, own?.interruptions || 0, chamber.interruptionRates),
+        favorites: this.favoriteLines("pid = ? AND date BETWEEN ? AND ?", [pid, ...days], "IFNULL(pid, -1) != ? AND date BETWEEN ? AND ?", [pid, ...days]),
+      },
+      applause: this.hasApplause
+        ? {
+            ...this.personRate(chamber, pid, own?.applause || 0, chamber.applauseRates),
+            moments: this.applauseMoments("r.pid = ?", [pid], period, false),
+          }
+        : null,
+      wording: this.wordingView(
+        own?.style || this.emptyStyle(),
+        this.styleSums("global_style_month", "month BETWEEN ? AND ?", [period.from, period.to]),
+        subject,
+        chamber.wordingPools,
+      ),
+      named: this.namedPeople(pid, period),
+    };
+  }
+
+  private partyFlavor(party: string, period: Period) {
+    if (!this.hasFlavor) {
+      return null;
+    }
+    const chamber = this.chamber(period);
+    const days = [period.firstDay, period.lastDay];
+    return {
+      interruptions: {
+        ...this.groupRate(chamber, party, "interruptions"),
+        favorites: this.favoriteLines("party = ? AND date BETWEEN ? AND ?", [party, ...days], "party != ? AND date BETWEEN ? AND ?", [party, ...days]),
+      },
+      applause: this.hasApplause
+        ? {
+            ...this.groupRate(chamber, party, "applause"),
+            moments: this.applauseMoments("r.party = ?", [party], period, true),
+          }
+        : null,
+      wording: this.wordingView(
+        this.styleSums("party_style_month", "party = ? AND month BETWEEN ? AND ?", [party, period.from, period.to]),
+        this.styleSums("global_style_month", "month BETWEEN ? AND ?", [period.from, period.to]),
+        "groupe",
+        null,
+      ),
+    };
+  }
+
+  private rising(period: Period) {
+    const firstMonth = (this.meta.firstDate || period.from).slice(0, 7);
+    const window = previousWindow(period.from, period.to, firstMonth);
+    if (!window) {
+      return { available: false, previous: null, phrases: [] as Array<{ ngram: string; now: number; previous: number; lift: number }> };
+    }
+    const totalOf = (from: string, to: string) =>
+      Number(
+        (this.db.prepare("SELECT COALESCE(SUM(total), 0) AS n FROM global_totals WHERE n = 2 AND month BETWEEN ? AND ?").get(from, to) as { n: number }).n,
+      );
+    const rows = this.db
+      .prepare(
+        `SELECT ng.text AS ngram,
+                SUM(CASE WHEN g.month BETWEEN ? AND ? THEN g.count ELSE 0 END) AS now,
+                SUM(CASE WHEN g.month BETWEEN ? AND ? THEN g.count ELSE 0 END) AS previous
+         FROM ngrams ng JOIN global_ngram_month g ON g.gid = ng.gid
+         WHERE ng.n = 2 AND g.month BETWEEN ? AND ?
+         GROUP BY ng.gid
+         HAVING now >= ?`,
+      )
+      .all(period.from, period.to, window.from, window.to, window.from, period.to, MIN_RISE_COUNT) as Array<{ ngram: string; now: number; previous: number }>;
+    return {
+      available: true,
+      previous: window,
+      phrases: risingPhrases(
+        rows.map((row) => ({ ngram: row.ngram, now: Number(row.now), previous: Number(row.previous) })),
+        totalOf(period.from, period.to),
+        totalOf(window.from, window.to),
+      ),
+    };
   }
 }
 

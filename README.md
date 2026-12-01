@@ -12,6 +12,9 @@ ignored by git.
 
 - Debates (comptes rendus): https://data.assemblee-nationale.fr/travaux-parlementaires/debats
 - Actors, mandates and organs (AMO), public votes (scrutins) and legislative files (dossiers).
+- Agenda (réunions): public sittings and committee meetings, their order of
+  business and committee attendance. Kept as `data/raw/opendata/agenda.json.zip`,
+  not extracted.
 
 ## Rebuild Pipeline
 
@@ -26,11 +29,13 @@ uv run python analyze_stances.py
 uv run python build_analytics_db.py
 uv run python dashboard/build_dashboard_data.py
 uv run python scripts/build_communes.py
+uv run python build_agenda_db.py
 ```
 
 - `extract_speeches.py` writes the dated speech index
   `extracted_texts/project_full/speeches.jsonl` (agenda item, bill number,
-  article, `acteur_id`) and one file per speaker.
+  article, `acteur_id`) and one file per speaker. Interruptions and stage
+  directions are kept out of that text and written to `asides.jsonl`.
 - `analyze_themes.py` attributes speeches to the curated themes of
   `themes/lexicon.json`: first by the bill being debated and its committee,
   then by keyword density (never a single keyword). Output:
@@ -47,6 +52,15 @@ uv run python scripts/build_communes.py
   the number of distinct sittings: a distinctive phrase must come from at
   least 3 sittings, and its "×N" ratio is only shown with at least 10 uses by
   the speaker and 20 by everyone else (otherwise the raw counts are shown).
+  The same file stores interruptions, applause and protests (`reactions.kind`
+  is `applaudissement` or `protestation`: protests, exclamations and boos aimed
+  at the speaker, with the reacting groups and how many camps other than the
+  speaker's they span; camps are the June 2024 alliances, see `asides.CAMPS`),
+  wording rates (negation, obligation, possibility, pronouns) and named
+  colleagues, read from `asides.jsonl` when that file sits next to the speech
+  index. A database built before applause carried camps still serves, without
+  the applause section; one built before protests were read serves without the
+  « chahutés » ranking.
 - `dashboard/build_dashboard_data.py` writes the small first-load bundle
   `dashboard/data/dashboard-data.json` (people, groups, style markers, and
   each deputy's constituency from AMO).
@@ -55,8 +69,35 @@ uv run python scripts/build_communes.py
   (INSEE, La Poste, and the 2024 polling stations for the arrondissements of
   Paris, Lyon and Marseille; sources cached under `data/raw/geo/`). It ends
   with a coverage check against the open seats.
+- `build_agenda_db.py` writes `analysis_outputs/agenda.sqlite`
+  (`agenda_schema.sql`) from the Agenda archive, in a few seconds: every
+  sitting and committee meeting of the legislature, past and announced, with
+  its state (confirmed, possible, cancelled, removed), the items of the order
+  of business and the legislative dossier each item is about, and, for
+  committee meetings, every member marked present, excused or absent. The
+  dataset also announces Senate sittings (`organ_type = 'SENAT'`); an Assembly
+  sitting's `report_ref` is the `session_uid` of its speeches in
+  `analytics.sqlite`. For each dossier on the agenda, the `dossiers` table
+  stores what the agenda page shows next to it: Government or Members' bill,
+  the chamber where it was first deposited, the first author and his or her
+  group, the committee in charge and the lexicon themes its title names
+  (`analyze_themes.title_themes`). Organ names, authors and groups come from
+  AMO and dossiers from the dossiers download; a name or title missing from
+  them is left empty (information missions, for instance, are not all in AMO,
+  and publish no attendance). It only needs
+  `download_open_data.py --only amo dossiers agenda`, so it can run on its own.
 
 `uv run --extra topics --with pytest pytest -q` runs the Python tests.
+
+### Daily agenda refresh
+
+`.github/workflows/refresh-agenda.yml` rebuilds `agenda.sqlite` every day at
+05:30 UTC (or by hand from the Actions tab) and publishes it on the `data`
+release as `agenda.sqlite.gz`, next to the weekly `analytics.sqlite.gz`. It
+refuses to publish a database smaller than the current legislature
+(800 sittings, 5,000 committee meetings, 4,000 agenda items, 100,000
+attendance rows) or one with an unexpected attendance status. These floors
+only hold within one legislature: lower them after a dissolution.
 
 ## Serve Dashboard
 
@@ -78,6 +119,12 @@ On Windows Command Prompt the same two commands apply. `npm start` alone fails w
 
 Open http://127.0.0.1:8000.
 
+- `/` is the home page (`dashboard/accueil.html`): what the tool does, a
+  deputy search and a few figures filled in by the server. The dashboard
+  lives at `/hemicycle`; `/` still opens it directly when the link carries
+  dashboard parameters (`?depute=`, `?suivre=`, `?verifie=`...), so shared
+  and emailed links keep working. Campaign tags (`utm_*`) alone land on the
+  home page.
 - The first screen is free. Each analysis a visitor asks for (a deputy, a
   group, a theme or the Assembly, for a period) counts once, whatever the
   number of requests behind it; seeing it again is free.
@@ -104,6 +151,16 @@ Open http://127.0.0.1:8000.
   so only 30 days without a visit sign a person out.
 - `/conditions` states the terms and retention; `/methode` explains how themes,
   distinctive phrases, votes and estimated stances are computed.
+- `/agenda` lists the public sittings announced by the Assembly, item by item,
+  then, for each text on the programme, who deposited it, the committee in
+  charge, its theme and what Polititia already holds on it in public session
+  (speeches, public votes, key votes), and the committee meetings of the next
+  seven days. It is rendered by the server from `agenda.sqlite` and is free:
+  it is not an analysis. The home page shows the texts of the next seven days.
+  In production the server downloads `agenda.sqlite.gz` from the `data`
+  release at start (when its copy is more than three hours old) and every
+  three hours, into `DATA_DIR`; a download that does not read back as an
+  agenda database leaves the current file in place.
 - `GET /api/communes?q=` (free, same origin, 120 per minute and per IP)
   searches communes by name or postal code; without `communes.json` it
   answers 503 and the dashboard hides the finder.
@@ -267,7 +324,7 @@ Environment (`server/.env`):
 | --- | --- |
 | `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` | Session signing and public URL (https in production) |
 | `HOST`, `PORT`, `TRUST_PROXY` | Bind address; `TRUST_PROXY` = number of reverse proxies, or `cloudflare` (see above) |
-| `FREE_REQUEST_LIMIT` | Free analyses before the email (default 10) |
+| `FREE_REQUEST_LIMIT` | Analyses without an account before the email (default 10) |
 | `ACCOUNT_REQUESTS_PER_MINUTE`, `ACCOUNT_REQUESTS_PER_DAY` | Ceilings for signed-in accounts, administrators excepted (default 120 and 2000 analysis requests) |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Magic-link mailer, required in production |
 | `EMAIL_DAILY_LIMIT` | Sign-in links sent per 24 hours, all addresses together (default 200) |
@@ -278,6 +335,8 @@ Environment (`server/.env`):
 | `ANALYTICS_DB_PATH` | Defaults to `analysis_outputs/analytics.sqlite` |
 | `DASHBOARD_DATA_PATH`, `DATA_DIR` | First-load bundle and server data directory |
 | `COMMUNES_PATH` | Commune table for « Trouver mon député » (default `dashboard/data/communes.json`) |
+| `AGENDA_DB_URL` | Where the server downloads `agenda.sqlite.gz` (https). Production defaults to the `data` release of this repository; `off` disables the download. Unset elsewhere |
+| `AGENDA_DB_PATH` | The agenda database (default `DATA_DIR/agenda.sqlite` when downloading, else `analysis_outputs/agenda.sqlite`) |
 | `AUTH_TRUSTED_ORIGINS`, `ALLOW_INSECURE_HTTP` | Extra allowed origins; plain HTTP outside production |
 | `STANCE_LLM_URL`, `STANCE_LLM_MODEL`, `STANCE_LLM_KEY` | Optional LLM classifier for `analyze_stances.py` |
 
@@ -301,10 +360,36 @@ cd server && npm test
 
 ## Dashboard
 
-Four tabs: **Thèmes**, **Député**, **Groupe**, **Assemblée** (plus **Style**
-in the detailed mode). The period selector (whole legislature, last 12 or 3
+Five tabs: **Thèmes**, **Député**, **Groupe**, **Assemblée**, **Votes** (plus
+**Style** in the detailed mode). The period selector (whole legislature, last 12 or 3
 months, parliamentary sessions, custom months) applies everywhere, including
 seat sizes, and the state is kept in the URL so any view can be shared.
+
+Every deputy keeps one place in the hemicycle on every screen: the layout is
+computed once from everyone the chamber can show, groups in sectors from left
+to right and, inside a group, the official seat number of the latest public
+vote (`politician_seats` in `analytics.sqlite`, `place` in the bundle). Filters,
+searches, themes, periods and votes dim seats; they never move them.
+
+**Votes** (« Qui vote quoi ») lists the public votes, newest first, filtered by
+the theme of the toolbar, key votes only (default) or words of the title
+(`GET /api/votes?theme=&cles=1&q=&offset=`). Choosing one
+(`/hemicycle?onglet=votes&scrutin=8280`, `GET /api/vote/8280`) colours each
+seat by the deputy's vote: pour, contre, abstention, non-votant, or « n'a pas
+pris part au vote » for a deputy the vote does not list while he or she sat
+(between the first and the last vote that lists him or her: `votedFrom`,
+`votedUntil` in the bundle). The card gives the result, the tallies and each
+group's position. Both routes read public records: they are free (not
+metered), same origin, 120 per minute and per IP. Every vote row elsewhere in
+the dashboard links to it (« Qui a voté quoi »).
+
+The **Assemblée** tab ends with a « Palmarès de l'hémicycle » (`palmares` in
+`/api/assembly`, ordered in `server/src/palmares.ts`): the deputies who
+interrupt the most, the most applauded by another camp (camp by camp), the
+most protested at by another camp (« chahutés »), the most applauded by their
+own camp only, and the groups by the share of their applause given to another
+camp. Deputies present in at least 10 sittings, as deputies (a spell in the
+government is not counted), are ranked per sitting or in all.
 
 The search box also takes a commune or a postal code and lists the deputies
 of its constituencies (the welcome card and the deputy picker have the same

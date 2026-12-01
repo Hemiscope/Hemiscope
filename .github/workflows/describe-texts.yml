@@ -1,0 +1,99 @@
+# Writes the text descriptions (describe_texts.py, roadmap R5) every evening, in a
+# batch of its own, and keeps them on the "data" release. Refresh data (Monday)
+# then builds them into the database the site reads.
+# Since 1 December 2026 the site shows them without a human read, labelled as
+# AI-written; themes/texts_review.json "rejected" takes a faulty one down.
+#
+# Decision of 1 December 2026: DeepSeek V4.1 Flash writes, through OpenRouter's
+# global endpoint (only public debates are sent); Claude Sonnet 5.5 judges. The
+# OPENROUTER_API_KEY secret is read from the "production" environment.
+
+name: Describe texts
+
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Texts to describe in this run"
+        required: false
+        default: "20"
+  schedule:
+    - cron: "0 21 * * *"   # 22:00 in Paris in winter, 23:00 in summer
+
+concurrency:
+  # Same group as Refresh data: both write the same release assets.
+  group: refresh-data
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  describe:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 180
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      OPENROUTER_BASE_URL: https://openrouter.ai/api/v1
+      TEXTS_MODEL: deepseek/deepseek-v4.1-flash-1017
+      TEXTS_JUDGE: anthropic/claude-sonnet-5.5
+      TEXTS_MAX_PER_RUN: ${{ inputs.limit || '20' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Download the Assemblée nationale archives
+        run: |
+          set -euo pipefail
+          uv run python scripts/download_assemblee_data.py
+          uv run python scripts/download_open_data.py
+
+      - name: Extract speeches
+        run: uv run python extract_speeches.py "data/raw/xml/compteRendu/*.xml" extracted_texts/project_full
+
+      - name: Describe the texts not yet described
+        run: |
+          set -euo pipefail
+          mkdir -p analysis_outputs/texts
+          # A cache that exists must be read: starting from nothing would write every text again.
+          assets="$(gh release view data --json assets --jq '.assets[].name')"
+          for name in descriptions rejected; do
+            if grep -qx "text-$name.jsonl.gz" <<< "$assets"; then
+              gh release download data --pattern "text-$name.jsonl.gz" --dir analysis_outputs/texts --clobber
+              gunzip -f "analysis_outputs/texts/text-$name.jsonl.gz"
+              mv "analysis_outputs/texts/text-$name.jsonl" "analysis_outputs/texts/$name.jsonl"
+            fi
+          done
+          uv run python describe_texts.py
+
+      - name: Keep the descriptions on the data release
+        run: |
+          set -euo pipefail
+          for name in descriptions rejected; do
+            if [ -s "analysis_outputs/texts/$name.jsonl" ]; then
+              gzip -c "analysis_outputs/texts/$name.jsonl" > "text-$name.jsonl.gz"
+              gzip -t "text-$name.jsonl.gz"
+              gh release upload data "text-$name.jsonl.gz" --clobber
+            fi
+          done
+
+      # What a person should read before approving descriptions (themes/texts_review.json).
+      - name: Keep the review sample
+        uses: actions/upload-artifact@v4
+        with:
+          name: texts-review
+          path: |
+            analysis_outputs/texts/review-sample.md
+            analysis_outputs/texts/evaluation.json
+            analysis_outputs/texts/checks.jsonl
+          if-no-files-found: ignore

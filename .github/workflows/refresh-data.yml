@@ -1,0 +1,192 @@
+# Rebuilds the analysis database on a GitHub-hosted runner (16 GB of RAM) and
+# publishes it on the "data" release. The Render build downloads that release;
+# this service has 512 MB and cannot run the pipeline itself.
+#
+# Monday 04:00 UTC, or by hand from the Actions tab. The job only runs on main.
+# After the release is updated, a commit of .github/data-stamp makes Render
+# redeploy. Set the RENDER_DEPLOY_HOOK_URL secret of the "production"
+# environment to deploy without that commit.
+
+name: Refresh data
+
+on:
+  workflow_dispatch:
+    inputs:
+      describe_limit:
+        description: "Texts to describe in this run (default 0: the evening workflow writes them)"
+        required: false
+        default: ""
+  schedule:
+    - cron: "0 4 * * 1"
+
+concurrency:
+  group: refresh-data
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 180
+    steps:
+      - name: Stay on main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "This workflow publishes the production database and only runs from main."
+          exit 1
+
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --frozen --extra topics
+
+      - name: Download the Assemblée nationale archives
+        run: |
+          set -euo pipefail
+          uv run python scripts/download_assemblee_data.py
+          uv run python scripts/download_open_data.py
+
+      - name: Extract speeches and asides
+        run: |
+          set -euo pipefail
+          uv run python extract_speeches.py "data/raw/xml/compteRendu/*.xml" extracted_texts/project_full
+          test -s extracted_texts/project_full/asides.jsonl
+
+      # Descriptions of the texts debated (describe_texts.py). They are written every evening by
+      # the "Describe texts" workflow and kept on the "data" release; this step only reads that
+      # cache and republishes it, unless describe_limit asks for more in a manual run.
+      - name: Describe the texts debated
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENROUTER_BASE_URL: https://openrouter.ai/api/v1
+          TEXTS_MODEL: deepseek/deepseek-v4.1-flash-1017
+          TEXTS_JUDGE: anthropic/claude-sonnet-5.5
+          TEXTS_MAX_PER_RUN: ${{ inputs.describe_limit || '0' }}
+        run: |
+          set -euo pipefail
+          mkdir -p analysis_outputs/texts
+          # A cache that exists must be read: starting from nothing would write every text again.
+          assets="$(gh release view data --json assets --jq '.assets[].name')"
+          for name in descriptions rejected; do
+            if grep -qx "text-$name.jsonl.gz" <<< "$assets"; then
+              gh release download data --pattern "text-$name.jsonl.gz" --dir analysis_outputs/texts --clobber
+              gunzip -f "analysis_outputs/texts/text-$name.jsonl.gz"
+              mv "analysis_outputs/texts/text-$name.jsonl" "analysis_outputs/texts/$name.jsonl"
+            else
+              echo "No cached $name yet."
+            fi
+          done
+          uv run python describe_texts.py
+
+      - name: Themes, stances and the analytics database
+        run: |
+          set -euo pipefail
+          uv run python analyze_themes.py
+          uv run python analyze_stances.py
+          uv run python build_analytics_db.py
+          uv run python dashboard/build_dashboard_data.py
+
+      - name: Refuse a database that is too small to publish
+        run: |
+          set -euo pipefail
+          cat > /tmp/check_release.py << 'PY'
+          import sqlite3
+          import sys
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          con = sqlite3.connect("analysis_outputs/analytics.sqlite")
+          def count(table):
+              return con.execute(f"select count(*) from {table}").fetchone()[0]
+
+          checks = {
+              "speeches": (count("speeches"), 50000),
+              "politicians": (count("politicians"), 600),
+              "votes": (count("votes"), 5000),
+              "interruptions": (count("interruptions"), 1000),
+              "reactions": (count("reactions"), 100),
+              "texts": (count("texts"), 150),
+          }
+          lines = [f"refreshed_at: {datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')}"]
+          failed = False
+          for name, (got, minimum) in checks.items():
+              print(f"{name}: {got} (minimum {minimum})")
+              lines.append(f"{name}: {got}")
+              if got < minimum:
+                  failed = True
+          Path(".github/data-stamp").write_text("\n".join(lines) + "\n", encoding="utf-8")
+          if failed:
+              sys.exit("Refusing to publish: the new database is smaller than the current corpus.")
+          PY
+          uv run python /tmp/check_release.py
+
+      - name: Pack the release assets
+        run: |
+          set -euo pipefail
+          gzip -c analysis_outputs/analytics.sqlite > analytics.sqlite.gz
+          gzip -c dashboard/data/dashboard-data.json > dashboard-data.json.gz
+          gzip -t analytics.sqlite.gz dashboard-data.json.gz
+          for name in descriptions rejected; do
+            if [ -s "analysis_outputs/texts/$name.jsonl" ]; then
+              gzip -c "analysis_outputs/texts/$name.jsonl" > "text-$name.jsonl.gz"
+              gzip -t "text-$name.jsonl.gz"
+            fi
+          done
+
+      - name: Publish the data release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release upload data analytics.sqlite.gz dashboard-data.json.gz --clobber
+          for file in text-descriptions.jsonl.gz text-rejected.jsonl.gz; do
+            if [ -f "$file" ]; then gh release upload data "$file" --clobber; fi
+          done
+          curl -fL --retry 5 --retry-delay 5 -o /dev/null -r 0-1023 \
+            "https://github.com/${{ github.repository }}/releases/download/data/analytics.sqlite.gz"
+
+      # What a person should read before approving descriptions (themes/texts_review.json).
+      - name: Keep the review sample
+        uses: actions/upload-artifact@v4
+        with:
+          name: texts-review
+          path: |
+            analysis_outputs/texts/review-sample.md
+            analysis_outputs/texts/evaluation.json
+          if-no-files-found: ignore
+
+      - name: Ask Render to deploy
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          set -euo pipefail
+          if [ -n "$RENDER_DEPLOY_HOOK_URL" ]; then
+            curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          stamp="$(mktemp)"
+          cp .github/data-stamp "$stamp"
+          for attempt in 1 2 3 4 5; do
+            git fetch --depth=1 origin main
+            git reset --hard FETCH_HEAD
+            cp "$stamp" .github/data-stamp
+            git add .github/data-stamp
+            git commit -m "Publie la base d'analyse reconstruite."
+            if git push origin HEAD:main; then
+              exit 0
+            fi
+            sleep $((attempt * 5))
+          done
+          echo "Could not push .github/data-stamp to main." >&2
+          exit 1

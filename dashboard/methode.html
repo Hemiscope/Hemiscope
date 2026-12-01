@@ -4,19 +4,19 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Méthode · La parole des députés</title>
-    <link rel="stylesheet" href="styles.css?v=pages-4" />
+    <link rel="stylesheet" href="styles.css?v=pages-5" />
   </head>
   <body class="page-body">
     <header class="page-header">
       <a class="brand-logo page-logo" href="/">
         <img src="/assets/logo-polititia-web.png" alt="Polititia, tous citoyens augmentés" width="640" height="144" />
       </a>
-      <a class="page-back" href="/">← Retour à l’hémicycle</a>
+      <a class="page-back" href="/hemicycle">← Retour à l’hémicycle</a>
       <p class="eyebrow">La parole des députés</p>
       <h1>Méthode</h1>
       <p class="page-lead">
-        Comment nous passons des comptes rendus de séance aux thèmes, aux expressions distinctives et aux votes
-        affichés dans l’outil, et ce que ces chiffres ne disent pas.
+        Comment nous passons des comptes rendus de séance aux thèmes, aux expressions distinctives, aux interruptions
+        et aux votes affichés dans l’outil, et ce que ces chiffres ne disent pas.
       </p>
     </header>
 
@@ -94,6 +94,17 @@
             auxquels il n’a pas pris part. Les motions de censure sont exclues : seuls les députés favorables
             votent, ne pas voter n’y est donc pas une absence.</li>
           <li><strong>Votes clés :</strong> votes sur l’ensemble d’un texte et motions de censure.</li>
+          <li><strong>Qui vote quoi :</strong> l’onglet Votes liste tous les scrutins publics, du plus récent au plus
+            ancien, par thème (les mêmes règles que pour les débats, appliquées au titre du scrutin et de son texte).
+            Pour un scrutin choisi, chaque député prend dans l’hémicycle la couleur de son vote, tel que le publie
+            l’Assemblée : pour, contre, abstention ou non-votant (inscrit comme ne prenant pas part au vote, comme la
+            présidence de séance). Un député qui n’y figure pas « n’a pas pris part au vote ». Celui qui n’apparaît
+            dans aucun scrutin à cette date (pas encore ou plus député, ou membre du gouvernement) n’est pas compté.</li>
+          <li><strong>Places dans l’hémicycle :</strong> chaque député garde la même place sur tous les écrans, quels
+            que soient la période, le filtre, le thème ou le scrutin. Les groupes occupent leurs secteurs de gauche à
+            droite ; à l’intérieur d’un groupe, l’ordre suit le numéro de siège officiel que l’Assemblée publie avec
+            chaque scrutin (le plus récent). Le dessin reste schématique : les rangs ne reproduisent pas le plan exact
+            de la salle.</li>
         </ul>
         <p>
           Ne pas voter peut avoir de nombreuses raisons (travail en commission, délégation, mission) : un taux
@@ -101,8 +112,117 @@
         </p>
       </section>
 
+      <section class="page-card" id="textes">
+        <h2>5. Les textes débattus</h2>
+        <ul>
+          <li><strong>Quels textes :</strong> ceux dont au moins un jour de débat en séance publique tombe dans la
+            période choisie. Un texte est un dossier législatif de l’Assemblée (projet ou proposition de loi,
+            budget…). Les interventions sont rattachées à leur dossier par le numéro du texte, à défaut par son
+            titre. Une discussion commune de plusieurs textes compte pour chacun d’eux. Les séances sans texte
+            (questions au gouvernement, motions de censure) n’y figurent pas. Les textes sont classés du plus discuté
+            au moins discuté (nombre de mots prononcés dans la période).</li>
+          <li><strong>Chiffres :</strong> jours de débat, interventions et scrutins publics de la période ;
+            le vote sur l’ensemble du texte est le dernier connu, même s’il est postérieur à la période.</li>
+          <li><strong>Descriptions rédigées automatiquement :</strong> pour les textes assez débattus, un modèle
+            d’IA rédige une fiche, une seule fois par texte, à partir des seuls débats en séance publique (la
+            présentation du texte par le Gouvernement ou le rapporteur, la discussion générale, les motions de
+            rejet). Elle comporte « Ce que prévoit le texte » (trois à six phrases, chacune appuyée par un passage
+            de la présentation, dont l’auteur est indiqué), « Positions des groupes » (la même grille pour chaque
+            groupe : thèse défendue, arguments factuels avancés, amendements ou mesures proposées, chaque rubrique
+            remplie de citations exactes ou marquée « non abordé ») et « Points de divergence » (une question
+            neutre, suivie de citations exactes de députés de groupes différents). Le modèle ne résume jamais la
+            position d’un groupe : seule la citation la porte.</li>
+          <li><strong>Méthode de lecture :</strong> le modèle lit chaque passage de la présentation et les
+            interventions de chaque groupe dans un appel séparé, puis choisit les phrases et fait ressortir les
+            divergences à partir de ce seul matériau déjà vérifié. Il travaille à température 0 et a pour consigne
+            de n’utiliser que le texte fourni et de laisser une rubrique vide plutôt que de la combler. Modèle
+            utilisé : DeepSeek V4.1 Flash (via OpenRouter, sur des débats publics), retenu après une comparaison sur
+            27 textes ; le contrôle est fait par un autre modèle (Claude Sonnet 5.5).</li>
+          <li><strong>Contrôles :</strong> chaque citation est comparée mot pour mot au discours ; chaque nombre cité
+            doit figurer dans le passage ; une liste publique de mots d’appréciation est interdite
+            (<a href="https://github.com/paulmerz/Polititia/blob/main/themes/forbidden_words.txt">liste</a>) ; un second
+            modèle juge si le passage cité établit bien chaque phrase, si chaque question est neutre et si chaque
+            citation relève bien de sa rubrique. Tout
+            ce qui échoue est écarté : un texte sans fiche valide n’affiche que ses chiffres.</li>
+          <li><strong>Pas de relecture humaine :</strong> Polititia est un outil, pas un journal. Les fiches sont
+            publiées sans être relues par l’équipe, et chacune l’indique en tête : générée par IA, elle peut contenir
+            des erreurs et n’engage pas le site ; seules les interventions citées font foi. Le bouton « Signaler une
+            erreur » nous l’envoie ; une fiche fautive est retirée (liste <code>rejected</code> de
+            <a href="https://github.com/paulmerz/Polititia/blob/main/themes/texts_review.json">texts_review.json</a>).
+            L’encadré indique le modèle et la date d’écriture. Les fiches ne sont pas réécrites à la volée, ni
+            modifiées sans trace.</li>
+          <li><strong>Calendrier :</strong> aucune nouvelle fonction rédigée par IA n’est ajoutée dans les huit semaines
+            qui précèdent un scrutin national.</li>
+        </ul>
+        <p>
+          Ce que prévoit un texte est ici décrit d’après la présentation faite en séance, pas d’après le texte de
+          loi lui-même, qui peut avoir changé depuis. La fiche officielle du dossier est liée sous chaque texte.
+        </p>
+      </section>
+
+      <section class="page-card" id="salle">
+        <h2>6. La salle et la manière</h2>
+        <p>
+          Les interruptions — les apartés marqués comme tels dans le compte rendu — ne sont pas mêlées aux discours.
+          Leur nombre est rapporté aux séances où la personne a parlé ou interrompu : la présence elle-même n’est
+          pas publique. Ce taux est comparé à celui des autres députés présents dans au moins 10 séances sur la
+          période (« plus que 97 % des députés »), avec la médiane de l’hémicycle. Pour un groupe, il est ramené au
+          membre et comparé aux autres groupes. Une interruption collective (« un député du groupe ») sans nom n’est
+          pas mise sur une fiche personnelle.
+        </p>
+        <p>
+          Une <strong>réplique fétiche</strong> est une réplique courte d’un député nommé, hors formules de procédure
+          (« je demande la parole »), reprise au moins 3 fois dans 3 séances différentes, et plus souvent chez lui que
+          dans le reste de l’hémicycle. Le mot désigne les plus reprises, pas un jugement sur leur esprit.
+        </p>
+        <p>
+          <strong>Applaudi au-delà de son camp</strong> compte les applaudissements que le compte rendu attribue à des
+          groupes d’un autre camp que celui de l’orateur, rattachés à la phrase qui les précède. Les camps sont les
+          alliances électorales de juin 2024 : le Nouveau Front populaire (LFI, socialistes, écologistes, GDR),
+          Ensemble (EPR, Démocrates, Horizons) et l’alliance RN-UDR ; DR, LIOT et les non-inscrits forment chacun le
+          leur. Des applaudissements « sur tous les bancs » ou « sur divers bancs » comptent ; ceux d’un député seul
+          (« M. X applaudit ») ne sont pas attribués à un groupe. Les membres du gouvernement ne sont pas comptés. Les
+          rires ne le sont pas non plus : le compte rendu ne dit pas si l’on rit avec l’orateur ou de lui. Les phrases
+          citées sont celles qui ont été applaudies par le plus de camps. Un député qui a été membre du gouvernement
+          n’est compté, pour ses interruptions, ses applaudissements et ses séances de présence, que lorsqu’il siégeait
+          comme député.
+        </p>
+        <p>
+          Le <strong>palmarès de l’hémicycle</strong> (onglet Assemblée) classe les députés présents dans au moins
+          10 séances sur la période, soit par séance de présence, soit au total : un député très présent peut être
+          premier au total sans l’être par séance. Il retient ceux qui interrompent le plus ; les plus applaudis par
+          un autre camp, camp par camp, car un groupe seul dans son camp (DR, LIOT) est applaudi « par un autre camp »
+          dès qu’un autre groupe l’applaudit ; les plus <strong>chahutés</strong>, c’est-à-dire visés par des
+          protestations, exclamations ou huées venues d’un groupe d’un autre camp juste après une de leurs phrases
+          (celles adressées à quelqu’un d’autre, « à l’adresse des députés du groupe… », ne comptent pas) ; et les plus
+          applaudis par leur seul camp, qui mesure le soutien d’un camp aux siens plus que l’accueil fait à l’orateur.
+          Les huées seules sont trop rares au compte rendu (quelques dizaines sur la législature) pour un classement.
+          Les groupes, enfin, sont classés par la part de leurs applaudissements adressés à des députés d’un autre camp.
+        </p>
+        <p>
+          <strong>Qui il nomme</strong> compte un autre député désigné par « monsieur » ou « madame » et son nom, ou par
+          son prénom et son nom, au moins 3 fois dans 3 séances. La civilité doit être la sienne : « M. Le Pen » n’est
+          pas Marine Le Pen. Un nom porté par deux élus n’est compté qu’avec le prénom. La citation montre la phrase
+          où le nom apparaît, raccourcie autour du nom si elle est longue ; le nombre de fois porte sur la période,
+          la citation est le dernier exemple.
+        </p>
+        <p>
+          La formulation compte, pour 1 000 mots, les négations (« ne…pas »), les obligations (« doit », « il faut »)
+          et les possibilités (« peut »), ainsi que « je », « nous » et « vous ». Un taux n’est affiché que s’il est
+          parmi les 10 % les plus hauts ou les plus bas des députés ayant prononcé au moins 1 000 mots sur la période
+          (pour un groupe : s’il s’écarte d’un quart de celui de l’hémicycle). Ce n’est pas une mesure d’optimisme ou
+          de pessimisme.
+        </p>
+        <p>
+          <strong>Le mot qui monte</strong> est une expression de deux mots dont la fréquence, sur la période choisie,
+          vaut au moins 1,5 fois celle de la période précédente de même longueur, avec au moins 15 emplois. La période
+          précédente doit être entièrement couverte par le corpus. Sur toute la législature, il n’y a pas de période
+          précédente : le bloc n’apparaît pas.
+        </p>
+      </section>
+
       <section class="page-card" id="positions">
-        <h2>5. Les positions estimées</h2>
+        <h2>7. Les positions estimées</h2>
         <p>
           Quand un député annonce explicitement son vote sur un texte (« nous voterons contre ce texte », « je
           m’abstiendrai »), notamment lors des explications de vote, nous en déduisons une position : favorable,
@@ -125,8 +245,34 @@
         </p>
       </section>
 
+      <section class="page-card" id="agenda">
+        <h2>8. L’agenda</h2>
+        <p>
+          La page <a href="/agenda">Agenda</a> reprend l’ordre du jour publié par l’Assemblée nationale (données ouvertes
+          « Agenda »), mis à jour chaque jour. Il est fixé par la Conférence des présidents et peut changer jusqu’à la
+          séance : un point « éventuel » n’est pas encore confirmé, et les points retirés ou annulés ne sont pas affichés.
+          Les séances du Sénat, que le même jeu de données annonce, sont écartées.
+        </p>
+        <ul>
+          <li><strong>Le texte :</strong> son type (projet de loi du Gouvernement, proposition de loi ou de résolution),
+            son premier auteur et le groupe de celui-ci, la commission saisie au fond, d’après le dossier législatif
+            officiel. Pour un texte déposé avant cette législature, c’est le groupe actuel de l’auteur qui est
+            indiqué.</li>
+          <li><strong>Le thème :</strong> lu dans le titre du texte avec les mêmes règles que pour les débats (§ 2). Un
+            titre qui ne nomme aucun thème n’en reçoit pas.</li>
+          <li><strong>Déjà en séance :</strong> les interventions et les scrutins que Polititia a déjà rattachés à ce
+            texte, d’après son titre. Une intervention qui n’a été rattachée à aucun thème n’y figure pas : le compte peut
+            donc être inférieur à la réalité. Les votes clés listés sont des votes sur l’ensemble d’un texte ; les motions
+            de censure n’en font pas partie.</li>
+          <li><strong>En commission :</strong> les réunions confirmées des sept prochains jours des commissions, commissions
+            d’enquête, missions d’information et délégations, et leur ordre du jour tel que l’Assemblée le publie. Les
+            groupes d’amitié et d’études, et les délégations aux assemblées internationales, n’y figurent pas.</li>
+        </ul>
+        <p>Rien sur cette page ne classe ni ne qualifie un texte : elle rapporte ce que les données officielles disent.</p>
+      </section>
+
       <section class="page-card" id="limites">
-        <h2>6. Les limites</h2>
+        <h2>9. Les limites</h2>
         <ul>
           <li>Seule la parole en séance publique est analysée : les travaux en commission, les questions écrites et
             les amendements ne sont pas pris en compte.</li>
@@ -136,12 +282,17 @@
             entre députés doivent en tenir compte.</li>
           <li>Les attributions automatiques restent faillibles. En cas de doute, le compte rendu officiel fait
             foi.</li>
+          <li>Une interruption mal attribuée dans le compte rendu le reste ici. Le président de séance n’est pas
+            compté : ses rappels à l’ordre ne sont pas des répliques.</li>
+          <li>Un débat où un mot revient sans cesse peut le faire monter d’une période à l’autre.</li>
+          <li>Il n’y a pas de score de sentiment, ni d’étiquette « optimiste » ou « pessimiste ». Le sujet du débat et
+            les formules de politesse pèsent plus que le ton.</li>
         </ul>
       </section>
     </main>
 
     <footer class="page-footer">
-      <a href="/">Hémicycle</a> · <a href="/methode">Méthode</a> · <a href="/a-propos">Qui sommes-nous</a> ·
+      <a href="/">Accueil</a> · <a href="/hemicycle">Hémicycle</a> · <a href="/agenda">Agenda</a> · <a href="/methode">Méthode</a> · <a href="/a-propos">Qui sommes-nous</a> ·
       <a href="/conditions">Conditions et confidentialité</a>
     </footer>
   </body>

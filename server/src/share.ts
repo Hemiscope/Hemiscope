@@ -7,6 +7,7 @@ import type { Analytics } from "./analytics.ts";
 import type { DashboardBundle } from "./data.ts";
 import { fitText, FontMetrics } from "./font.ts";
 import { escapeHtml } from "./mailer.ts";
+import { SEATS } from "./landing.ts";
 
 // Share cards: the Open Graph tags of the dashboard page and the 1200×630 PNG
 // that WhatsApp, X, LinkedIn or Bluesky show next to a shared link. Crawlers
@@ -178,14 +179,14 @@ function personOf(bundle: DashboardBundle | null, id: string): Person | null {
 }
 
 function homeCard(bundle: DashboardBundle | null): Card {
-  const meta = (bundle?.meta || {}) as { deputies?: number; totalSpeeches?: number };
+  const meta = (bundle?.meta || {}) as { totalSpeeches?: number };
   return {
     accent: COLORS.accent,
     kicker: TAGLINE,
     title: "Ce que votre député dit vraiment.",
     lead: "Et s'il vote comme il parle. Ses sujets, ses expressions, ses votes : chaque intervention en séance, analysée à partir des comptes rendus officiels.",
     stats: [
-      meta.deputies ? plural(meta.deputies, "député", "députés") : "",
+      plural(SEATS, "député", "députés"),
       meta.totalSpeeches ? plural(meta.totalSpeeches, "intervention analysée", "interventions analysées") : "",
     ].filter(Boolean),
   };
@@ -207,7 +208,8 @@ function politicianCard(analytics: Analytics | null, bundle: DashboardBundle | n
       ? "Membre du Gouvernement"
       : "Intervenant à l'Assemblée"
     : `${seat && !seat.current ? (feminine ? "Ancienne " : "Ancien ") : ""}${feminine ? "Députée" : "Député"}`;
-  const phrase = signaturePhrase(view?.words?.distinctive as Record<string, PhraseRow[]> | undefined);
+  const favorite = view?.flavor?.interruptions?.favorites?.[0];
+  const phrase = favorite ? null : signaturePhrase(view?.words?.distinctive as Record<string, PhraseRow[]> | undefined);
   const speeches = view?.activity.speeches ?? person?.speechCount ?? 0;
   const votes = view?.votes;
   const stats = [plural(speeches, "intervention en séance", "interventions en séance")];
@@ -219,14 +221,20 @@ function politicianCard(analytics: Analytics | null, bundle: DashboardBundle | n
     kicker: role,
     title: withoutCivility(name),
     tag: party ? { label: party.label, color: party.color || COLORS.muted, detail: seatLine(seat) } : undefined,
-    quote: phrase
+    quote: favorite
+      ? {
+          label: feminine ? "L'interruption qu'elle reprend le plus" : "L'interruption qu'il reprend le plus",
+          text: quoted(favorite.quote),
+          note: `${plural(favorite.count, "fois", "fois")}, sur ${plural(favorite.sittings, "séance", "séances")}`,
+        }
+      : phrase
       ? {
           label: feminine ? "L'expression qui la distingue" : "L'expression qui le distingue",
           text: quoted(phrase.ngram),
           note: phraseNote(phrase),
         }
       : undefined,
-    lead: phrase ? undefined : "Ses sujets, ses expressions, ses votes et ses annonces de vote, à partir des comptes rendus officiels.",
+    lead: favorite || phrase ? undefined : "Ses sujets, ses expressions, ses votes et ses annonces de vote, à partir des comptes rendus officiels.",
     stats,
   };
 }

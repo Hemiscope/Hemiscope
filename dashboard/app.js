@@ -48,9 +48,12 @@ const dialog = $("politicianDialog");
 const dialogTitle = $("dialogTitle");
 const dialogContent = $("dialogContent");
 
-const TABS = ["themes", "depute", "groupe", "assemblee", "style"];
+const TABS = ["themes", "depute", "groupe", "assemblee", "votes", "textes", "style"];
 const OTHER_PARTIES = new Set(["GOUV", "UNLABELED"]);
 const METHOD_URL = "/methode";
+// Fixed by the electoral code (art. LO 119); data.meta.deputies counts every
+// deputy who spoke, former ones included.
+const SEATS = 577;
 const ABROAD_DEPT = "099";
 const COMMUNE_SEARCH_DELAY_MS = 200;
 // Above this, a commune (Paris, Marseille…) asks for an arrondissement or a postcode.
@@ -70,9 +73,17 @@ const state = {
   showOthers: false,
   seatMetric: "words",
   ngram: "auto",
+  palmaresOrder: "perSitting",
   markerCategory: null,
   languageMetric: "LD",
   period: { preset: "all", from: "", to: "" },
+  // « Votes » tab: the public vote shown in the hemicycle (its number), else the list.
+  voteNumber: null,
+  voteKeyOnly: true,
+  voteQuery: "",
+  // « Textes » tab: words searched in the titles, and how many texts are shown.
+  textQuery: "",
+  textsShown: 20,
 };
 
 let data = null;
@@ -110,9 +121,23 @@ function fmtCompact(value) {
   return Intl.NumberFormat("fr-FR", { notation: "compact", maximumFractionDigits: 1 }).format(Number(value || 0));
 }
 
+// 99,65 % is not "100 %" and 0,3 % is not "0 %": a share that is not whole
+// keeps up to two more decimals rather than look whole (as server/src/percent.ts).
 function fmtPct(value, digits = 0) {
   const pct = Number(value || 0) * 100;
-  return `${pct.toLocaleString("fr-FR", { maximumFractionDigits: digits, minimumFractionDigits: 0 })}\u202f%`;
+  const round = (number, places) => Math.round(number * 10 ** places) / 10 ** places;
+  const looksWhole = (shown) => (pct < 100 && shown >= 100) || (pct > 0 && shown <= 0);
+  let places = digits;
+  while (places < digits + 2 && looksWhole(round(pct, places))) {
+    places += 1;
+  }
+  let shown = round(pct, places);
+  if (pct < 100 && shown >= 100) {
+    shown = 100 - 10 ** -places;
+  } else if (pct > 0 && shown <= 0) {
+    shown = 10 ** -places;
+  }
+  return `${shown.toLocaleString("fr-FR", { maximumFractionDigits: places, minimumFractionDigits: 0 })}\u202f%`;
 }
 
 function fmtDate(iso) {
@@ -471,12 +496,15 @@ function shareMessage(kind, id) {
     const pronoun = isFeminine(person) ? "elle" : "il";
     const sheIf = pronoun === "elle" ? "si elle" : "s'il";
     const view = views.get(politicianPath(id));
-    // The phrase must match the share card, which covers the whole corpus.
-    const phrase = view && isAllPeriod() && !state.themeId ? signatureRow(view.words?.distinctive) : null;
+    // The line must match the share card, which covers the whole corpus.
+    const favorite = view && isAllPeriod() && !state.themeId ? view.flavor?.interruptions?.favorites?.[0] : null;
+    const phrase = !favorite && view && isAllPeriod() && !state.themeId ? signatureRow(view.words?.distinctive) : null;
     const title = `Ce que dit ${name} à l'Assemblée nationale`;
-    const text = phrase
-      ? `« ${phrase.ngram} » : l'expression qui distingue ${name} à l'Assemblée. Ce qu'${pronoun} dit vraiment, et ${sheIf} vote comme ${pronoun} parle :`
-      : `Ce que ${name} dit vraiment à l'Assemblée, et ${sheIf} vote comme ${pronoun} parle :`;
+    const text = favorite
+      ? `« ${favorite.quote} » : l'interruption que ${name} reprend le plus à l'Assemblée. Ce qu'${pronoun} dit vraiment, et ${sheIf} vote comme ${pronoun} parle :`
+      : phrase
+        ? `« ${phrase.ngram} » : l'expression qui distingue ${name} à l'Assemblée. Ce qu'${pronoun} dit vraiment, et ${sheIf} vote comme ${pronoun} parle :`
+        : `Ce que ${name} dit vraiment à l'Assemblée, et ${sheIf} vote comme ${pronoun} parle :`;
     return { title, text };
   }
   if (kind === "groupe") {
@@ -597,6 +625,12 @@ function reportTarget(fromDialog) {
   }
   if (state.tab === "assemblee") {
     return { subject: "assemblee", label: "L'Assemblée, vue d'ensemble" };
+  }
+  if (state.tab === "votes" && state.voteNumber) {
+    return { subject: `scrutin:${state.voteNumber}`, label: `Le scrutin n° ${state.voteNumber}` };
+  }
+  if (state.tab === "textes") {
+    return { subject: "textes", label: "La liste des textes débattus" };
   }
   if (state.tab === "style") {
     return { subject: "style", label: "Les styles de parole" };
@@ -823,9 +857,9 @@ function statusBlock(path) {
   if (status === "locked") {
     return `
       <div class="locked-card">
-        <p><strong>Vos analyses gratuites sont épuisées.</strong></p>
-        <p>La suite reste gratuite : confirmez simplement votre adresse email pour continuer sans limite.</p>
-        <button class="gate-submit" type="button" data-open-gate="true">Continuer gratuitement</button>
+        <p><strong>Vous avez atteint les ${fmtInt(Gate.state.quota?.limit || 10)} analyses sans inscription.</strong></p>
+        <p>Tout reste gratuit : confirmez votre adresse email pour continuer sans limite.</p>
+        <button class="gate-submit" type="button" data-open-gate="true">Confirmer mon email</button>
       </div>`;
   }
   if (status === "missing") {
@@ -856,6 +890,9 @@ function writeUrl() {
   if (state.themeId) {
     params.set("theme", state.themeId);
   }
+  if (state.tab === "votes" && state.voteNumber) {
+    params.set("scrutin", String(state.voteNumber));
+  }
   if (state.period.preset !== "all") {
     params.set("periode", state.period.preset);
     if (state.period.preset === "custom") {
@@ -868,7 +905,8 @@ function writeUrl() {
     params.set("mode", "detaille");
   }
   const query = params.toString();
-  window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
+  // "/" without a query is the home page: the dashboard keeps its own address.
+  window.history.replaceState(null, "", `/hemicycle${query ? `?${query}` : ""}`);
   document.title = `${pageTitle()} · Polititia`;
 }
 
@@ -883,6 +921,12 @@ function pageTitle() {
   }
   if (state.tab === "themes" && state.themeId) {
     return `${themeLabel(state.themeId)} : qui en parle à l'Assemblée et comment votent les groupes`;
+  }
+  if (state.tab === "votes") {
+    return state.voteNumber ? `Qui a voté quoi au scrutin n° ${state.voteNumber}` : "Qui vote quoi à l'Assemblée nationale";
+  }
+  if (state.tab === "textes") {
+    return "Les textes débattus à l'Assemblée nationale";
   }
   return "La parole des députés : ce que votre député dit vraiment";
 }
@@ -913,6 +957,13 @@ function readUrl() {
   if (theme && themeMap.has(theme)) {
     state.themeId = theme;
   }
+  const scrutin = Number(params.get("scrutin"));
+  if (Number.isInteger(scrutin) && scrutin > 0) {
+    state.voteNumber = scrutin;
+    if (!tab) {
+      state.tab = "votes";
+    }
+  }
   const preset = params.get("periode");
   if (preset && periodPresets().some((option) => option.id === preset)) {
     state.period.preset = preset;
@@ -927,6 +978,8 @@ function readUrl() {
   if (selected && isOtherParty(selected.party)) {
     state.showOthers = true;
   }
+  // The search box of the home page.
+  state.search = (params.get("q") || "").trim().slice(0, 80);
 }
 
 // One user action: update the state, then render and fetch.
@@ -934,6 +987,8 @@ function commit() {
   writeUrl();
   render();
   load();
+  loadVotes();
+  loadTexts();
 }
 
 // ---------------------------------------------------------------- controls
@@ -1081,7 +1136,7 @@ function renderSummary() {
         ["Scrutins", fmtInt(assembly.totals.votes)],
       ]
     : [
-        ["Députés", fmtInt(data.meta.deputies)],
+        ["Députés", fmtInt(SEATS)],
         ["Interventions", fmtCompact(data.meta.totalSpeeches)],
         ["Mots prononcés", fmtCompact(data.meta.totalWords)],
         ["Groupes", fmtInt(data.parties.filter((party) => party.politicianCount > 0 && !isOtherParty(party.id)).length)],
@@ -1266,27 +1321,50 @@ function seatTooltip(person) {
   return `${person.name} – ${partyLabel(person.party)} – ${plural(stats.speeches, "intervention", "interventions")} · ${fmtCompact(stats.words)} mots`;
 }
 
+// Fills a group's sector left to right in the order of `people`: the first
+// person takes the leftmost place, whatever the row.
 function layoutPartySeats(people, sector) {
   const rowCounts = distributeRowCounts(people.length, SEAT_ROW_RADII);
   const gap = Math.min(2.4, sector.width / 7);
   const start = sector.start - gap;
   const end = sector.end + gap;
-  const seats = [];
-  let cursor = 0;
-  for (let rowIndex = rowCounts.length - 1; rowIndex >= 0; rowIndex -= 1) {
-    const count = rowCounts[rowIndex];
-    if (!count) {
-      continue;
-    }
-    const group = people.slice(cursor, cursor + count);
-    cursor += count;
+  const slots = [];
+  rowCounts.forEach((count, rowIndex) => {
     const stagger = count > 1 && rowIndex % 2 === 1 ? 0.4 : 0;
-    group.forEach((person, index) => {
+    for (let index = 0; index < count; index += 1) {
       const theta = start + (end - start) * ((index + 0.5 + stagger) / count);
-      seats.push({ person, ...polarPoint(500, 585, SEAT_ROW_RADII[rowIndex], theta) });
-    });
+      slots.push({ theta, rowIndex, ...polarPoint(500, 585, SEAT_ROW_RADII[rowIndex], theta) });
+    }
+  });
+  slots.sort((a, b) => b.theta - a.theta || b.rowIndex - a.rowIndex);
+  return people.map((person, index) => ({ person, x: slots[index].x, y: slots[index].y }));
+}
+
+// The seats are laid out once, from everyone the chamber can show: a filter, a
+// search, a theme, a period or a vote never moves anyone. Inside a group,
+// deputies follow their official seat number (published with every public
+// vote), highest on the left as in the Assembly; people without one come last.
+let chamberLayoutCache = null;
+
+function chamberLayout() {
+  const key = `${data.politicians.length}:${state.showOthers}`;
+  if (chamberLayoutCache?.key === key) {
+    return chamberLayoutCache;
   }
-  return seats;
+  const people = data.politicians.filter((person) => partyVisible(person.party));
+  const sectors = buildSectors(people);
+  const seats = [];
+  data.partyOrder.forEach((party) => {
+    const sector = sectors.get(party);
+    const members = people
+      .filter((person) => person.party === party)
+      .sort((a, b) => (b.place || 0) - (a.place || 0) || a.name.localeCompare(b.name, "fr"));
+    if (sector && members.length) {
+      seats.push(...layoutPartySeats(members, sector));
+    }
+  });
+  chamberLayoutCache = { key, sectors, seats };
+  return chamberLayoutCache;
 }
 
 function seatLabelPoint(x, y, extra) {
@@ -1297,15 +1375,17 @@ function seatLabelPoint(x, y, extra) {
 }
 
 function renderChamber() {
+  const layout = chamberLayout();
   const visible = getVisiblePoliticians();
-  const sectors = buildSectors(visible);
+  const shown = new Set(visible.map((person) => person.id));
+  const vote = currentVote();
   const showSeatNames = state.partyFilter !== "ALL";
   chamberSvg.replaceChildren();
 
   SEAT_ROW_RADII.forEach((radius) => {
     chamberSvg.appendChild(svgEl("path", { d: arcPath(500, 585, radius, 160, 20), class: "grid-arc" }));
   });
-  sectors.forEach((sector) => {
+  layout.sectors.forEach((sector) => {
     chamberSvg.appendChild(
       svgEl("path", {
         d: arcPath(500, 585, 520, sector.start - 1, sector.end + 1, 28),
@@ -1326,14 +1406,6 @@ function renderChamber() {
   tribuneText.textContent = "Présidence";
   chamberSvg.appendChild(tribuneText);
 
-  if (!visible.length) {
-    const empty = svgEl("text", { x: 500, y: 300, class: "empty-label" });
-    empty.textContent = "Aucune correspondance";
-    chamberSvg.appendChild(empty);
-    renderLegend(new Map());
-    return;
-  }
-
   const byParty = new Map();
   visible.forEach((person) => {
     if (!byParty.has(person.party)) {
@@ -1342,58 +1414,66 @@ function renderChamber() {
     byParty.get(person.party).push(person);
   });
 
-  const seats = [];
-  data.partyOrder.forEach((party) => {
-    const people = byParty.get(party);
-    const sector = sectors.get(party);
-    if (people && sector) {
-      people.sort((a, b) => (b.speechCount || 0) - (a.speechCount || 0) || a.name.localeCompare(b.name, "fr"));
-      seats.push(...layoutPartySeats(people, sector));
-    }
-  });
-
   const scale = seatScale();
-  const scores = themeScores();
+  const scores = vote ? null : themeScores();
   const dots = svgEl("g");
   const names = svgEl("g", { class: "seat-names", "aria-hidden": "true" });
   const nameSize = visible.length > 90 ? 6.8 : visible.length > 50 ? 7.6 : visible.length > 28 ? 8.6 : 10;
+  const tally = new Map();
 
-  seats.forEach(({ person, x, y }) => {
-    const stats = seatStats(person);
-    const score = scores?.[person.id] || null;
-    const muted = (scores && !score) || !stats.spoke;
-    const share = Number(score?.share || 0);
-    let radius = seatRadiusForValue(seatMetricValue(person), scale);
-    if (scores) {
-      radius *= score ? 1 + Math.min(0.7, share) : 0.72;
-    }
-    if (score) {
-      dots.appendChild(
-        svgEl("circle", {
-          cx: x.toFixed(1),
-          cy: y.toFixed(1),
-          r: (radius + 3.2).toFixed(2),
-          fill: partyColor(person.party),
-          opacity: 0.22 + Math.min(0.35, share),
-          class: "seat-halo",
-        }),
-      );
-    }
-    let label = seatTooltip(person);
-    if (scores) {
-      label += score
-        ? ` – sur ce thème : ${plural(score.speechCount, "intervention", "interventions")} (${fmtPct(share)} de sa parole)`
-        : " – n'a pas abordé ce thème";
-    } else if (!stats.spoke) {
-      label += " – aucune intervention sur la période";
+  layout.seats.forEach(({ person, x, y }) => {
+    const filtered = !shown.has(person.id);
+    let radius;
+    let fill;
+    let label;
+    let muted = false;
+    if (vote) {
+      const status = voteStatusOf(person, vote);
+      if (!filtered) {
+        tally.set(status, (tally.get(status) || 0) + 1);
+      }
+      radius = status === "hors-mandat" ? VOTE_SEAT_RADIUS * 0.45 : VOTE_SEAT_RADIUS;
+      fill = VOTE_COLORS[status];
+      const group = vote.groupsAtVote?.[person.id] || person.party;
+      label = `${person.name} – ${partyLabel(group)} – ${VOTE_STATUS_LABELS[status]}`;
+    } else {
+      const stats = seatStats(person);
+      const score = scores?.[person.id] || null;
+      muted = (scores && !score) || !stats.spoke;
+      const share = Number(score?.share || 0);
+      radius = seatRadiusForValue(seatMetricValue(person), scale);
+      if (scores) {
+        radius *= score ? 1 + Math.min(0.7, share) : 0.72;
+      }
+      if (score && !filtered) {
+        dots.appendChild(
+          svgEl("circle", {
+            cx: x.toFixed(1),
+            cy: y.toFixed(1),
+            r: (radius + 3.2).toFixed(2),
+            fill: partyColor(person.party),
+            opacity: 0.22 + Math.min(0.35, share),
+            class: "seat-halo",
+          }),
+        );
+      }
+      fill = partyColor(person.party);
+      label = seatTooltip(person);
+      if (scores) {
+        label += score
+          ? ` – sur ce thème : ${plural(score.speechCount, "intervention", "interventions")} (${fmtPct(share)} de sa parole)`
+          : " – n'a pas abordé ce thème";
+      } else if (!stats.spoke) {
+        label += " – aucune intervention sur la période";
+      }
     }
     const dot = svgEl("circle", {
       cx: x.toFixed(1),
       cy: y.toFixed(1),
       r: radius.toFixed(2),
-      fill: partyColor(person.party),
-      class: `seat-dot${person.id === state.selectedId ? " is-selected" : ""}${muted ? " is-muted" : ""}`,
-      tabindex: 0,
+      fill,
+      class: `seat-dot${person.id === state.selectedId ? " is-selected" : ""}${muted ? " is-muted" : ""}${filtered ? " is-filtered" : ""}`,
+      tabindex: filtered ? -1 : 0,
       role: "button",
       "aria-label": label,
       "data-politician-id": person.id,
@@ -1402,7 +1482,7 @@ function renderChamber() {
     title.textContent = label;
     dot.appendChild(title);
     dots.appendChild(dot);
-    if (showSeatNames) {
+    if (showSeatNames && !filtered) {
       const point = seatLabelPoint(x, y, 7 + radius);
       const text = svgEl("text", { x: point.x.toFixed(1), y: point.y.toFixed(1), class: "seat-name", "font-size": String(nameSize) });
       text.textContent = shortPoliticianName(person.name);
@@ -1412,6 +1492,24 @@ function renderChamber() {
   chamberSvg.appendChild(dots);
   if (showSeatNames) {
     chamberSvg.appendChild(names);
+  }
+  if (!visible.length) {
+    const empty = svgEl("text", { x: 500, y: 300, class: "empty-label" });
+    empty.textContent = "Aucune correspondance";
+    chamberSvg.appendChild(empty);
+  }
+  if (vote) {
+    renderVoteLegend(tally);
+    // The card gives the Assembly's tallies; deputies who never spoke in a
+    // sitting are not in Polititia's corpus, so the seats can count fewer.
+    const official = vote.total ? vote.total.pour + vote.total.contre + vote.total.abstention : 0;
+    const drawn = layout.seats.filter(({ person }) => ["pour", "contre", "abstention"].includes(vote.positions?.[person.id])).length;
+    const missing = Math.max(0, official - drawn);
+    const gap = missing
+      ? ` ${missing > 1 ? `${fmtInt(missing)} votants n'apparaissent pas : ils n'ont jamais pris la parole en séance, Polititia ne les connaît donc pas` : "Un votant n'apparaît pas : il n'a jamais pris la parole en séance, Polititia ne le connaît donc pas"}. Les décomptes de la carte sont ceux de l'Assemblée.`
+      : "";
+    seatScaleNote.innerHTML = `<span>Chaque cercle est un député, toujours à la même place ; sa couleur suit son vote au scrutin n° ${vote.number}.${escapeHtml(gap)}</span>`;
+    return;
   }
   renderLegend(byParty);
   renderSeatScaleNote(scale);
@@ -1659,7 +1757,10 @@ function voteRow(vote, { person = false, group = false, groups = false } = {}) {
       ${groups ? groupChips(vote.groups) : ""}
       <p class="vote-foot">
         <span>${escapeHtml(total)}</span>
-        ${vote.url ? `<a href="${escapeHtml(vote.url)}" target="_blank" rel="noopener">Scrutin n° ${fmtInt(vote.number)} ↗</a>` : ""}
+        <span class="vote-links">
+          <button type="button" class="link-button" data-select-vote="${vote.number}">Qui a voté quoi</button>
+          ${vote.url ? `<a href="${escapeHtml(vote.url)}" target="_blank" rel="noopener">Scrutin n° ${vote.number} ↗</a>` : ""}
+        </span>
       </p>
     </article>`;
 }
@@ -1855,8 +1956,15 @@ function votesBlock(person, view) {
     state.themeId && votes.themeVotes !== null && votes.themeVotes !== undefined
       ? note(`Dont ${plural(votes.themeVotes, "vote", "votes")} sur des textes du thème « ${themeLabel(state.themeId)} ».`)
       : "";
+  const apart = loyalty !== null ? votes.comparable - votes.withGroup : 0;
+  const apartLine = apart
+    ? note(
+        `A voté autrement que son groupe ${plural(apart, "fois", "fois")} sur ${plural(votes.comparable, "vote", "votes")} où le groupe avait une position majoritaire.`,
+      )
+    : "";
   return `
     ${statGrid(items)}
+    ${apartLine}
     ${themeLine}
     ${
       votes.keyVotesHeld && !isMinister
@@ -1969,6 +2077,198 @@ function renderDeputyPicker() {
     </div>`;
 }
 
+function fmtFixed(value, digits = 1) {
+  return Number(value || 0).toLocaleString("fr-FR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+
+function asideQuotes(rows, meta) {
+  if (!rows?.length) {
+    return "";
+  }
+  return `<div class="quote-stack">${rows
+    .map(
+      (row) => `
+        <blockquote class="stance-quote">
+          <p>« ${escapeHtml(row.quote)} »${row.detail ? ` <span class="aside-detail">(${escapeHtml(row.detail)})</span>` : ""}</p>
+          <footer>
+            ${row.id ? `<button class="excerpt-speaker" type="button" data-select-politician="${escapeHtml(row.id)}">${escapeHtml(row.name)}</button>` : ""}
+            <span>${escapeHtml(meta(row))}</span>
+            ${row.url ? `<a href="${escapeHtml(row.url)}" target="_blank" rel="noopener">Compte rendu ↗</a>` : ""}
+          </footer>
+        </blockquote>`,
+    )
+    .join("")}</div>`;
+}
+
+const debateSuffix = (row) => (row.debate ? ` · débat « ${row.debate} »` : "");
+const repeatedMeta = (row) =>
+  `${plural(row.count, "fois", "fois")} en ${plural(row.sittings, "séance", "séances")}, la dernière le ${fmtDate(row.date)}${debateSuffix(row)}`;
+const namedMeta = (row) => `${plural(row.count, "fois", "fois")} en ${plural(row.sittings, "séance", "séances")} · dernier exemple le ${fmtDate(row.date)}`;
+const momentMeta = (row) => `${fmtDate(row.date)}${debateSuffix(row)}`;
+
+// "plus que 97 % des députés" or, below the middle, "moins que 87 % des députés".
+function rankShare(rank, more, less) {
+  if (!rank?.pool) {
+    return "";
+  }
+  return rank.lower >= rank.higher
+    ? `${more} <strong>${fmtPct(rank.lower / rank.pool)}</strong> des députés`
+    : `${less} <strong>${fmtPct(rank.higher / rank.pool)}</strong> des députés`;
+}
+
+function groupPlace(rank, first) {
+  if (!rank?.pool) {
+    return "";
+  }
+  return rank.higher === 0 ? first : `${rank.higher + 1}<sup>e</sup> groupe sur ${rank.pool}`;
+}
+
+// French keeps the singular below 2: "1,5 interruption".
+function unitOf(value, singular, pluralForm) {
+  return Number(value) >= 2 ? pluralForm : singular;
+}
+
+// "0,8" but "236": a decimal says nothing on a large number.
+function fmtRate(value) {
+  return Number(value) >= 10 ? fmtInt(Math.round(Number(value))) : fmtFixed(value);
+}
+
+function interruptionSentence(interruptions, who) {
+  if (who === "groupe") {
+    if (interruptions.perMember == null) {
+      return "";
+    }
+    const place = groupPlace(interruptions.rank, "le groupe qui interrompt le plus");
+    return `<strong>${fmtRate(interruptions.perMember)}</strong> ${unitOf(interruptions.perMember, "interruption", "interruptions")} par membre${place ? ` : ${place}` : ""}.`;
+  }
+  if (!interruptions.sittings) {
+    return "";
+  }
+  const rate = `<strong>${fmtRate(interruptions.perSitting)}</strong> ${unitOf(interruptions.perSitting, "interruption", "interruptions")} par séance`;
+  const rank = rankShare(interruptions.rank, "plus que", "moins que");
+  if (!rank) {
+    return `${rate} (${escapeHtml(plural(interruptions.count, "interruption", "interruptions"))} en ${escapeHtml(plural(interruptions.sittings, "séance", "séances"))}).`;
+  }
+  return `${rate} : ${rank}${interruptions.median != null ? ` (médiane : ${fmtFixed(interruptions.median)})` : ""}.`;
+}
+
+function applauseSentence(applause, who) {
+  if (who === "groupe") {
+    if (applause.perMember == null) {
+      return "";
+    }
+    const place = groupPlace(applause.rank, "le groupe le plus applaudi au-delà de son camp");
+    return `<strong>${escapeHtml(plural(applause.count, "fois", "fois"))}</strong>, soit ${fmtRate(applause.perMember)} par membre${place ? ` : ${place}` : ""}.`;
+  }
+  if (!applause.sittings) {
+    return "";
+  }
+  if (!applause.count) {
+    const alike = applause.rank?.pool ? `, comme ${fmtPct((applause.rank.pool - applause.rank.higher) / applause.rank.pool)} des députés` : "";
+    return `Aucun applaudissement venu d'un autre camp sur la période${alike}.`;
+  }
+  // The rank compares rates per sitting; the sentence keeps the plain count.
+  const rank = rankShare(applause.rank, "plus souvent que", "moins souvent que");
+  return `<strong>${escapeHtml(plural(applause.count, "fois", "fois"))}</strong> sur la période${rank ? ` : ${rank}` : ""}.`;
+}
+
+const WORDING_LABELS = {
+  negation: "Négations (« ne … pas »)",
+  obligation: "Obligations (« doit », « il faut »)",
+  possibility: "Possibilités (« peut »)",
+  je: "« je »",
+  nous: "« nous »",
+  vous: "« vous »",
+};
+
+function wordingNote(wording, who) {
+  const standouts = wording?.standouts || [];
+  if (!wording || (!wording.sentence && !standouts.length)) {
+    return "";
+  }
+  const items = standouts.map((row) => {
+    const more = row.ratio > 1;
+    const compare =
+      who === "groupe"
+        ? `${fmtFixed(more ? row.ratio : 1 / row.ratio)} fois ${more ? "plus" : "moins"} que l'hémicycle`
+        : `parmi les 10 % de députés qui en emploient le ${more ? "plus" : "moins"}`;
+    return `<li><strong>${escapeHtml(WORDING_LABELS[row.key] || row.key)}</strong> : ${fmtFixed(row.rate)} pour 1 000 mots, ${compare} (hémicycle : ${fmtFixed(row.chamber)}).</li>`;
+  });
+  return `
+    ${wording.sentence ? `<p class="lead-sentence">${escapeHtml(wording.sentence)}</p>` : ""}
+    ${items.length ? `<ul class="wording-list">${items.join("")}</ul>` : ""}`;
+}
+
+const SESSION_HELP =
+  "Interruptions : les apartés notés comme tels au compte rendu, rapportés aux séances où la personne a parlé ou interrompu (la présence elle-même n'est pas publique) et comparés aux députés présents dans au moins 10 séances. Une réplique fétiche revient au moins 3 fois, dans 3 séances, et plus souvent que dans le reste de l'hémicycle. Applaudissements : ceux que le compte rendu attribue à des groupes d'un autre camp, comparés de la même façon ; seules les phrases d'au moins six mots sont citées. Les camps sont les alliances électorales de juin 2024 (NFP : LFI, socialistes, écologistes, GDR ; Ensemble : EPR, Démocrates, Horizons ; RN et UDR), DR, LIOT et les non-inscrits formant chacun le leur. « Qui il nomme » : « monsieur », « madame » ou le prénom, suivis du nom d'un autre député. Formulation : taux pour 1 000 mots, affichés quand ils sont parmi les 10 % les plus hauts ou les plus bas des députés ; ils décrivent une façon de parler, pas un caractère.";
+
+function sessionBlock(view, who) {
+  const flavor = view?.flavor;
+  if (!flavor) {
+    return "";
+  }
+  const interruptions = flavor.interruptions || {};
+  const favorites = interruptions.favorites || [];
+  const applause = flavor.applause;
+  const moments = applause?.moments || [];
+  const named = flavor.named || [];
+  const wording = wordingNote(flavor.wording, who);
+  const interruptionLine = interruptionSentence(interruptions, who);
+  const applauseLine = applause ? applauseSentence(applause, who) : "";
+  if (!interruptionLine && !favorites.length && !applauseLine && !named.length && !wording) {
+    return "";
+  }
+  const namesTitle = who === "elle" ? "Qui elle nomme" : who === "groupe" ? "Qui le groupe nomme" : "Qui il nomme";
+  const formTitle = who === "elle" ? "Comment elle formule" : who === "groupe" ? "Comment le groupe formule" : "Comment il formule";
+  const applauseTitle = who === "elle" ? "Applaudie au-delà de son camp" : "Applaudi au-delà de son camp";
+  return block(
+    "En séance",
+    `
+      ${
+        interruptionLine || favorites.length
+          ? `<h4 class="sub-title">Ses interruptions</h4>
+             ${interruptionLine ? `<p class="rank-sentence">${interruptionLine}</p>` : ""}
+             ${favorites.length ? asideQuotes(favorites, repeatedMeta) : note("Pas de réplique fétiche sur la période.")}`
+          : ""
+      }
+      ${
+        applauseLine || moments.length
+          ? `<h4 class="sub-title">${applauseTitle}</h4>
+             ${applauseLine ? `<p class="rank-sentence">${applauseLine}</p>` : ""}
+             ${asideQuotes(moments, momentMeta)}`
+          : ""
+      }
+      ${named.length ? `<h4 class="sub-title">${namesTitle}</h4>${asideQuotes(named, namedMeta)}` : ""}
+      ${wording ? `<h4 class="sub-title">${formTitle}</h4>${wording}` : ""}`,
+    { help: SESSION_HELP },
+  );
+}
+
+function risingBlock(rising) {
+  if (!rising?.available) {
+    return "";
+  }
+  const previous = rising.previous || {};
+  const span = previous.from === previous.to ? fmtMonth(previous.from) : `${fmtMonth(previous.from)} – ${fmtMonth(previous.to)}`;
+  return block(
+    "Le mot qui monte",
+    `
+      ${note(`Expressions de deux mots plus fréquentes que sur la période précédente (${span}).`)}
+      ${barList(
+        (rising.phrases || []).map((row) => ({
+          label: row.ngram,
+          value: row.now,
+          badge: fmtRatio(row.lift),
+          title: `${fmtInt(row.now)} fois sur la période, ${fmtInt(row.previous)} fois sur la période précédente`,
+        })),
+        { empty: "Aucune expression ne monte nettement sur cette période." },
+      )}`,
+    {
+      help: "La fréquence est comparée à la période précédente de même longueur, à condition que cette période soit entièrement dans le corpus. Une expression est retenue à partir de 15 emplois et d'un rapport d'au moins 1,5. Un débat où le mot revient sans cesse peut suffire à le faire monter.",
+    },
+  );
+}
+
 function renderPoliticianDetail(personId) {
   const person = politiciansById.get(personId);
   if (!person) {
@@ -2039,6 +2339,7 @@ function renderPoliticianDetail(personId) {
       ${block("En bref", brief)}
       ${block("Ses positions", positions, { help: "Ce que la personne a annoncé en séance et ce qu'elle a réellement voté. Les votes viennent des scrutins publics de l'Assemblée." })}
       ${block("Ses mots", wordsBlock(view.words, { distinctive: "le ou la distingue", common: "" }))}
+      ${sessionBlock(view, isFeminine(person) ? "elle" : "il")}
       ${block(state.themeId ? `Ses interventions sur « ${themeLabel(state.themeId)} »` : "Ses interventions", renderExcerptList(view.excerpts, { showSpeaker: false }), {
         help: "Paragraphes entiers tirés du compte rendu officiel, avec le débat d'origine. Un extrait n'est rattaché à un thème que si le débat, le texte examiné ou plusieurs mots-clés concordent.",
       })}
@@ -2132,6 +2433,7 @@ function renderPartyPanel() {
         help: "Position majoritaire du groupe, calculée à partir des votes de ses membres.",
       })}
       ${block("Ses mots", wordsBlock(view.words, { distinctive: "distingue le groupe", common: "du groupe" }))}
+      ${sessionBlock(view, "groupe")}
       ${block("Ses principaux orateurs", speakers)}
       ${isScientific() ? block("Profil de langage", renderPartyLanguageProfile(languageRow)) : ""}
     </div>`;
@@ -2151,7 +2453,7 @@ function renderThemeList() {
         <li><strong>Choisissez un thème</strong> ci-dessous pour voir qui en parle, comment votent les groupes et ce qu'ils en disent.</li>
         <li><strong>Changez la période</strong> en haut de la page pour comparer une session, les derniers mois ou des dates précises.</li>
       </ul>
-      <p class="source-note">Les ${fmtInt(Gate.state.quota?.limit || 10)} premières analyses sont libres. Au-delà, l'accès reste gratuit après confirmation d'un email, pour tenir les robots à distance. <a href="${METHOD_URL}">Méthode et limites</a></p>
+      <p class="source-note">Polititia est gratuit. Les ${fmtInt(Gate.state.quota?.limit || 10)} premières analyses se font sans inscription ; ensuite, une simple confirmation d'email suffit (pour tenir les robots à distance). <a href="${METHOD_URL}">Méthode et limites</a></p>
     </div>`;
   const domains = catalogDomains()
     .map((domain) => {
@@ -2188,7 +2490,7 @@ function renderSeriesChart(view, parties) {
     return note("Période trop courte pour afficher une évolution mois par mois.");
   }
   const lines = parties.map((party) => {
-    const byMonth = new Map((view.series?.[party] || []).map((row) => [row.month, row.speechCount]));
+    const byMonth = new Map((view.series?.[party] || []).map((row) => [row.month, row.share]));
     return { party, values: months.map((month) => Number(byMonth.get(month) || 0)) };
   });
   const width = 640;
@@ -2196,15 +2498,16 @@ function renderSeriesChart(view, parties) {
   const pad = { top: 14, right: 12, bottom: 34, left: 44 };
   const innerW = width - pad.left - pad.right;
   const innerH = height - pad.top - pad.bottom;
-  const max = Math.max(1, ...lines.flatMap((line) => line.values));
+  const max = Math.max(0.01, ...lines.flatMap((line) => line.values));
+  const axisDigits = max < 0.1 ? 1 : 0;
   const xAt = (index) => pad.left + (index / (months.length - 1)) * innerW;
   const yAt = (value) => pad.top + innerH - (value / max) * innerH;
   const grid = [0, 0.5, 1]
     .map((fraction) => {
-      const value = Math.round(max * fraction);
+      const value = max * fraction;
       const y = yAt(value);
       return `<line class="topic-chart-grid" x1="${pad.left}" x2="${width - pad.right}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}"></line>
-        <text class="topic-chart-axis" x="6" y="${(y + 4).toFixed(1)}">${fmtInt(value)}</text>`;
+        <text class="topic-chart-axis" x="6" y="${(y + 4).toFixed(1)}">${fmtPct(value, axisDigits)}</text>`;
     })
     .join("");
   const step = Math.ceil(months.length / 6);
@@ -2222,7 +2525,7 @@ function renderSeriesChart(view, parties) {
     })
     .join("");
   return `
-    <svg class="topic-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Interventions par mois et par groupe">${grid}${paths}${labels}</svg>
+    <svg class="topic-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Part des interventions de chaque groupe consacrées à ce thème, mois par mois">${grid}${paths}${labels}</svg>
     <div class="topic-legend">
       ${lines.map((line) => `<span class="topic-legend-item"><span class="swatch" data-style="background:${partyColor(line.party)}"></span>${escapeHtml(partyLabel(line.party))}</span>`).join("")}
     </div>`;
@@ -2251,7 +2554,7 @@ function renderThemePanel() {
   }
   const stats = view.stats || {};
   const ownership = (view.ownership || []).filter((row) => partyVisible(row.party));
-  const chartParties = [...ownership].sort((a, b) => b.speechCount - a.speechCount).slice(0, 5).map((row) => row.party);
+  const chartParties = [...ownership].sort((a, b) => b.share - a.share).slice(0, 5).map((row) => row.party);
   const stances = (view.stances || []).filter((stance) => partyVisible(stance.party));
   return `
     <div class="detail-body fiche">
@@ -2278,7 +2581,7 @@ function renderThemePanel() {
         ),
         { help: "Part des interventions de chaque groupe consacrées à ce thème. Le badge ×N indique que le groupe y consacre N fois plus de temps de parole que la moyenne de l'Assemblée." },
       )}
-      ${block("Évolution mois par mois", renderSeriesChart(view, chartParties), { help: "Nombre d'interventions sur ce thème chaque mois, pour les groupes qui en parlent le plus." })}
+      ${block("Évolution mois par mois", renderSeriesChart(view, chartParties), { help: "Chaque mois, part des interventions du groupe consacrées à ce thème, pour les cinq groupes qui en parlent le plus." })}
       ${block("Comment les groupes ont voté", voteList(view.keyVotes, { groups: true, empty: "Aucun vote clé sur ce thème pendant la période." }, 4), {
         help: "Votes clés liés aux textes de ce thème, avec la position majoritaire de chaque groupe (calculée à partir des votes de ses membres).",
       })}
@@ -2346,8 +2649,118 @@ function renderAssemblyPanel() {
         { help: "Le gouvernement et les présidents de séance apparaissent si la case « Afficher le gouvernement et les autres intervenants » est cochée." },
       )}
       ${block("Les thèmes les plus débattus", barList(themeRows(view.themes), { limit: 12 }), { help: "Nombre d'interventions rattachées à chaque thème. Cliquez pour ouvrir le thème." })}
+      ${palmaresBlock(view.palmares)}
+      ${risingBlock(view.rising)}
       ${block("Les mots de l'hémicycle", `<div class="panel-control">${ngramSelect()}</div>${barList(phraseRows(rowsForNgram(view.words?.common), false))}`)}
     </div>`;
+}
+
+// ---------------------------------------------------------------- palmarès
+
+const CAMP_LABELS = {
+  NFP: "Nouveau Front populaire",
+  LIOT: "LIOT",
+  Ensemble: "Ensemble",
+  DR: "Droite républicaine",
+  "RN-UDR": "RN et UDR",
+};
+const PALMARES_ORDERS = [
+  ["perSitting", "Par séance"],
+  ["total", "Au total"],
+];
+const PALMARES_HELP =
+  "Les députés présents dans au moins 10 séances sur la période, en tant que députés : ce qu'ils ont dit ou fait comme membres du gouvernement n'est pas compté. Une séance de présence est une séance où ils ont parlé ou interrompu (la présence elle-même n'est pas publique). « Par séance » rapporte chaque nombre à ces séances, « Au total » le prend tel quel : un député très présent peut être premier au total sans l'être par séance.";
+const CAMP_HELP =
+  "Les camps sont les alliances électorales de juin 2024 (NFP : LFI, socialistes, écologistes, GDR ; Ensemble : EPR, Démocrates, Horizons ; RN et UDR) ; DR et LIOT forment chacun le leur, les non-inscrits ne sont pas classés.";
+
+function palmaresRows(list, singular, pluralForm) {
+  const byTotal = state.palmaresOrder === "total";
+  return (list?.[byTotal ? "total" : "perSitting"] || []).map((row, index) => ({
+    label: `${index + 1}. ${row.name}`,
+    detail: partyLabel(row.party),
+    value: byTotal ? row.count : row.perSitting,
+    // "0,14" and "0,09" would both read "0,1".
+    display: byTotal ? fmtInt(row.count) : `${row.perSitting < 1 ? fmtFixed(row.perSitting, 2) : fmtRate(row.perSitting)} / séance`,
+    title: `${row.name} : ${plural(row.count, singular, pluralForm)} en ${plural(row.sittings, "séance", "séances")}`,
+    color: partyColor(row.party),
+    data: { "select-politician": row.id },
+  }));
+}
+
+function palmaresList(title, help, rows, empty = "Personne sur cette période.") {
+  return `<h4 class="sub-title">${escapeHtml(title)}${infoTip(help)}</h4>${barList(rows, { empty })}`;
+}
+
+function palmaresBlock(palmares) {
+  if (!palmares) {
+    return "";
+  }
+  const toggle = `
+    <div class="segmented palmares-order" role="group" aria-label="Classer les députés">
+      ${PALMARES_ORDERS.map(([value, label]) => {
+        const active = state.palmaresOrder === value;
+        return `<button type="button" data-palmares-order="${value}" class="${active ? "is-active" : ""}" aria-pressed="${active}">${escapeHtml(label)}</button>`;
+      }).join("")}
+    </div>`;
+  const camps = (palmares.crossCamp || [])
+    .map(
+      (camp) => `
+        <p class="palmares-camp">${escapeHtml(CAMP_LABELS[camp.camp] || camp.camp)}</p>
+        ${barList(palmaresRows(camp, "applaudissement", "applaudissements"), { empty: "Aucun applaudissement venu d'un autre camp." })}`,
+    )
+    .join("");
+  const givers = (palmares.givers || []).map((row) => ({
+    label: partyLabel(row.party),
+    detail: `${fmtInt(row.toOtherCamps)} sur ${fmtInt(row.given)}`,
+    value: row.share,
+    display: fmtPct(row.share),
+    title: `${partyLabel(row.party)} : ${plural(row.given, "applaudissement", "applaudissements")} à des députés, dont ${fmtInt(row.toOtherCamps)} à un autre camp et ${fmtInt(row.toOtherGroups)} à un autre groupe, alliés compris`,
+    color: partyColor(row.party),
+    data: { "select-party": row.party },
+  }));
+  const body = `
+    <div class="palmares-head">
+      ${toggle}
+      ${note(`${plural(palmares.deputies, "député classé", "députés classés")} : ceux présents dans au moins ${palmares.minSittings} séances.`)}
+    </div>
+    ${palmaresList(
+      "Ceux qui interrompent le plus",
+      "Les interruptions notées comme telles au compte rendu, lancées depuis les bancs pendant qu'un autre orateur a la parole.",
+      palmaresRows(palmares.interruptions, "interruption", "interruptions"),
+    )}
+    ${
+      palmares.crossCamp
+        ? `<h4 class="sub-title">Les plus applaudis par un autre camp${infoTip(
+            `Les applaudissements que le compte rendu attribue à au moins un groupe d'un autre camp que celui de l'orateur. ${CAMP_HELP} Un groupe seul dans son camp est applaudi « par un autre camp » dès qu'un autre groupe l'applaudit : c'est pourquoi le classement est donné camp par camp.`,
+          )}</h4>${camps}`
+        : ""
+    }
+    ${
+      palmares.protests
+        ? palmaresList(
+            "Les plus chahutés par un autre camp",
+            "Les protestations, exclamations et huées que le compte rendu attribue à au moins un groupe d'un autre camp, juste après une phrase du député. Celles qui visent quelqu'un d'autre (« à l'adresse des députés du groupe… ») ne sont pas comptées.",
+            palmaresRows(palmares.protests, "protestation", "protestations"),
+          )
+        : ""
+    }
+    ${
+      palmares.ownCamp
+        ? palmaresList(
+            "Les plus applaudis par leur seul camp",
+            "Les applaudissements venus uniquement de groupes du camp de l'orateur (son groupe et ses alliés de juin 2024). Ils mesurent le soutien d'un camp aux siens en séance plus que l'accueil fait à l'orateur au-delà.",
+            palmaresRows(palmares.ownCamp, "applaudissement", "applaudissements"),
+          )
+        : ""
+    }
+    ${
+      palmares.givers
+        ? `<h4 class="sub-title">Les groupes qui applaudissent le plus les autres camps${infoTip(
+            `Part des applaudissements d'un groupe adressés à des députés d'un autre camp (ce classement ne dépend pas du choix « Par séance » ou « Au total »). ${CAMP_HELP} DR et LIOT, seuls dans leur camp, comptent donc tous leurs applaudissements aux autres groupes. Le survol d'une barre donne aussi la part adressée à un autre groupe, alliés compris.`,
+          )}</h4>${barList(givers, { empty: "Trop peu d'applaudissements sur cette période." })}`
+        : ""
+    }`;
+  return block("Palmarès de l'hémicycle", body, { help: PALMARES_HELP, id: "palmares" });
 }
 
 // ---------------------------------------------------------------- language style (detailed mode)
@@ -2504,18 +2917,519 @@ function renderStylePanel() {
 
 // ---------------------------------------------------------------- render
 
+// ---------------------------------------------------------------- votes
+
+// « Qui vote quoi » reads public records: the server does not meter it.
+const VOTE_SEAT_RADIUS = 6.4;
+const VOTE_PAGE = 30;
+const VOTE_COLORS = {
+  pour: "#2f8f5b",
+  contre: "#c8344b",
+  abstention: "#8794ab",
+  "non-votant": "#c9bfa9",
+  "sans-vote": "#e3ddd0",
+  "hors-mandat": "#ece8df",
+};
+const VOTE_STATUS_LABELS = {
+  pour: "Pour",
+  contre: "Contre",
+  abstention: "Abstention",
+  "non-votant": "Non-votant",
+  "sans-vote": "N'a pas pris part au vote",
+  "hors-mandat": "Pas député à cette date",
+};
+const voteLists = new Map();
+const voteDetails = new Map();
+const voteStatus = new Map();
+let voteSearchTimer = null;
+
+function voteListKey(offset = 0) {
+  const params = new URLSearchParams();
+  if (state.themeId) {
+    params.set("theme", state.themeId);
+  }
+  if (state.voteKeyOnly) {
+    params.set("cles", "1");
+  }
+  if (state.voteQuery.trim()) {
+    params.set("q", state.voteQuery.trim());
+  }
+  if (offset) {
+    params.set("offset", String(offset));
+  }
+  return `/api/votes?${params}`;
+}
+
+function currentVote() {
+  return state.tab === "votes" && state.voteNumber ? voteDetails.get(state.voteNumber) || null : null;
+}
+
+// A deputy the vote does not list did not take part in it, if he or she sat
+// then: between the first and the last public vote that lists him or her.
+function voteStatusOf(person, vote) {
+  const position = vote.positions?.[person.id];
+  if (position) {
+    return position;
+  }
+  if (person.votedFrom && person.votedFrom <= vote.date && vote.date <= person.votedUntil) {
+    return "sans-vote";
+  }
+  return "hors-mandat";
+}
+
+async function fetchVoteJson(path) {
+  const response = await fetch(path, { credentials: "include", headers: { Accept: "application/json" } });
+  if (!response.ok) {
+    const error = new Error(`HTTP ${response.status}`);
+    error.status = response.status;
+    throw error;
+  }
+  return response.json();
+}
+
+async function loadVotes() {
+  if (state.tab !== "votes") {
+    return;
+  }
+  const tasks = [];
+  if (state.voteNumber && !voteDetails.has(state.voteNumber) && voteStatus.get(state.voteNumber) !== "loading") {
+    const number = state.voteNumber;
+    voteStatus.set(number, "loading");
+    tasks.push(
+      fetchVoteJson(`/api/vote/${number}`)
+        .then((vote) => {
+          voteDetails.set(number, vote);
+          voteStatus.delete(number);
+        })
+        .catch((error) => voteStatus.set(number, error.status === 404 ? "missing" : "error")),
+    );
+  }
+  const key = voteListKey();
+  if (!state.voteNumber && !voteLists.has(key) && voteStatus.get(key) !== "loading") {
+    voteStatus.set(key, "loading");
+    tasks.push(
+      fetchVoteJson(key)
+        .then((page) => {
+          voteLists.set(key, { total: page.total, votes: page.votes });
+          voteStatus.delete(key);
+        })
+        .catch(() => voteStatus.set(key, "error")),
+    );
+  }
+  if (tasks.length) {
+    render();
+    await Promise.all(tasks);
+    render();
+  }
+}
+
+async function loadMoreVotes() {
+  const key = voteListKey();
+  const list = voteLists.get(key);
+  if (!list || voteStatus.get(`${key}:more`) === "loading") {
+    return;
+  }
+  voteStatus.set(`${key}:more`, "loading");
+  try {
+    const page = await fetchVoteJson(voteListKey(list.votes.length));
+    list.votes.push(...page.votes);
+  } finally {
+    voteStatus.delete(`${key}:more`);
+    render();
+  }
+}
+
+function selectVote(number) {
+  state.voteNumber = number;
+  state.tab = "votes";
+  commit();
+  const panel = analysisContent.closest(".analysis-panel");
+  panel.scrollTop = 0;
+}
+
+function renderVoteLegend(tally) {
+  $("partyLegend").innerHTML = Object.keys(VOTE_STATUS_LABELS)
+    .filter((status) => tally.get(status) && status !== "hors-mandat")
+    .map(
+      (status) => `
+        <span class="legend-item">
+          <span class="swatch" data-style="background:${VOTE_COLORS[status]}"></span>
+          <span>${escapeHtml(VOTE_STATUS_LABELS[status])} ${fmtInt(tally.get(status))}</span>
+        </span>`,
+    )
+    .join("");
+}
+
+function voteGroupGrid(vote) {
+  const parties = data.partyOrder.filter((party) => vote.counts?.[party] && party !== "_total");
+  if (!parties.length) {
+    return "";
+  }
+  return `
+    <div class="vote-group-grid" aria-label="Position de chaque groupe">
+      ${parties
+        .map((party) => {
+          const counts = vote.counts[party];
+          const position = vote.groups?.[party] || "";
+          const detail = `${partyMap.get(party)?.name || partyLabel(party)} : ${fmtInt(counts.pour)} pour, ${fmtInt(counts.contre)} contre, ${fmtInt(counts.abstention)} abstentions${counts.members ? ` sur ${fmtInt(counts.members)} membres` : ""}`;
+          return `
+            <span class="vote-group-cell pos-${escapeHtml(position || "none")}" title="${escapeHtml(detail)}">
+              <span class="swatch" data-style="background:${partyColor(party)}"></span>
+              <span class="vote-group-name">${escapeHtml(partyLabel(party))}</span>
+              <span class="vote-group-pos">${escapeHtml(POSITION_LABELS[position] || "Partagé")}</span>
+            </span>`;
+        })
+        .join("")}
+    </div>`;
+}
+
+function voteCard(vote) {
+  const total = vote.total || { pour: 0, contre: 0, abstention: 0 };
+  const sum = Math.max(1, total.pour + total.contre + total.abstention);
+  const title = vote.dossier || capitalize(voteTitle(vote));
+  const themes = (vote.themes || [])
+    .map((theme) => `<button type="button" class="link-button" data-vote-theme="${escapeHtml(theme.id)}">${escapeHtml(theme.label)}</button>`)
+    .join(" · ");
+  return `
+    <article class="vote-card">
+      <div class="vote-head">
+        <span class="vote-date">${escapeHtml(fmtDate(vote.date))}</span>
+        ${vote.adopted ? `<span class="vote-result is-adopted">Adopté</span>` : `<span class="vote-result is-rejected">Rejeté</span>`}
+        ${vote.isKey ? `<span class="vote-key">Vote clé</span>` : ""}
+      </div>
+      <h3 class="vote-card-title">${escapeHtml(title)}</h3>
+      ${vote.dossier ? `<p class="vote-card-object">${escapeHtml(capitalize(voteTitle(vote)))}</p>` : ""}
+      <div class="vote-tally">
+        <span class="tally-pour"><strong>${fmtInt(total.pour)}</strong> pour</span>
+        <span class="tally-contre"><strong>${fmtInt(total.contre)}</strong> contre</span>
+        <span class="tally-abstention"><strong>${fmtInt(total.abstention)}</strong> ${total.abstention > 1 ? "abstentions" : "abstention"}</span>
+      </div>
+      <div class="vote-bar" aria-hidden="true">
+        <span data-style="width:${((total.pour / sum) * 100).toFixed(2)}%;background:${VOTE_COLORS.pour}"></span>
+        <span data-style="width:${((total.contre / sum) * 100).toFixed(2)}%;background:${VOTE_COLORS.contre}"></span>
+        <span data-style="width:${((total.abstention / sum) * 100).toFixed(2)}%;background:${VOTE_COLORS.abstention}"></span>
+      </div>
+      ${sectionTitle("Position de chaque groupe", "La position majoritaire parmi les membres du groupe qui ont voté ; « Partagé » quand aucune ne l'emporte. Survolez un groupe pour son décompte.")}
+      ${voteGroupGrid(vote)}
+      ${themes ? `<p class="source-note">Thème : ${themes}</p>` : ""}
+      <p class="vote-foot">
+        <span>Ne pas voter peut avoir de nombreuses raisons (commission, délégation, mission) : voir la méthode.</span>
+        <a href="${escapeHtml(vote.url)}" target="_blank" rel="noopener">Scrutin n° ${vote.number} ↗</a>
+      </p>
+    </article>`;
+}
+
+function voteListRow(vote) {
+  const total = vote.total ? `${fmtInt(vote.total.pour)} pour, ${fmtInt(vote.total.contre)} contre` : "";
+  return `
+    <button type="button" class="vote-pick" data-select-vote="${vote.number}">
+      <span class="vote-head">
+        <span class="vote-date">${escapeHtml(fmtDate(vote.date))}</span>
+        ${vote.adopted ? `<span class="vote-result is-adopted">Adopté</span>` : `<span class="vote-result is-rejected">Rejeté</span>`}
+        ${vote.isKey ? `<span class="vote-key">Vote clé</span>` : ""}
+      </span>
+      <span class="vote-pick-title">${escapeHtml(vote.dossier || capitalize(voteTitle(vote)))}</span>
+      ${vote.dossier ? `<span class="vote-pick-object">${escapeHtml(capitalize(voteTitle(vote)))}</span>` : ""}
+      <span class="vote-pick-total">${escapeHtml(total)}</span>
+    </button>`;
+}
+
+function renderVotesPanel() {
+  const header = `<h2>Qui vote quoi</h2>`;
+  if (state.voteNumber) {
+    const vote = voteDetails.get(state.voteNumber);
+    const status = voteStatus.get(state.voteNumber);
+    const back = `<button type="button" class="link-button vote-back" data-vote-back="true">← Tous les scrutins</button>`;
+    let body = `<p class="source-note loading-note">Chargement du scrutin…</p>`;
+    if (vote) {
+      body = voteCard(vote);
+    } else if (status === "missing") {
+      body = note("Ce scrutin n'existe pas dans nos données.");
+    } else if (status === "error") {
+      body = `${note("Ce scrutin n'a pas pu être chargé.")}<button class="gate-secondary" type="button" data-vote-retry="true">Réessayer</button>`;
+    }
+    return `<div class="detail-body">${back}${header}${body}</div>`;
+  }
+  const key = voteListKey();
+  const list = voteLists.get(key);
+  const status = voteStatus.get(key);
+  const themeNote = state.themeId
+    ? `<p class="source-note">Thème : <strong>${escapeHtml(themeLabel(state.themeId))}</strong> (changez-le dans la barre de l'hémicycle).</p>`
+    : `<p class="source-note">Choisissez un thème dans la barre de l'hémicycle pour n'en voir que les scrutins.</p>`;
+  const controls = `
+    <div class="vote-controls">
+      <label class="field">
+        <span>Chercher un texte</span>
+        <input type="search" data-vote-search value="${escapeHtml(state.voteQuery)}" autocomplete="off" placeholder="Retraites, aide à mourir, budget…" maxlength="80" />
+      </label>
+      <label class="toggle-field">
+        <input type="checkbox" data-vote-key ${state.voteKeyOnly ? "checked" : ""} />
+        <span>Votes clés seulement (ensemble d'un texte, motions de censure)</span>
+      </label>
+    </div>`;
+  let body = `<p class="source-note loading-note">Chargement des scrutins…</p>`;
+  if (list) {
+    const more =
+      list.votes.length < list.total
+        ? `<button type="button" class="gate-secondary" data-vote-more="true">Afficher plus (${fmtInt(list.total - list.votes.length)} restants)</button>`
+        : "";
+    body = list.votes.length
+      ? `<p class="source-note">${plural(list.total, "scrutin", "scrutins")}, du plus récent au plus ancien. Choisissez-en un pour voir le vote de chaque député dans l'hémicycle.</p>
+         <div class="vote-picks">${list.votes.map(voteListRow).join("")}</div>${more}`
+      : note("Aucun scrutin ne correspond.");
+  } else if (status === "error") {
+    body = `${note("La liste des scrutins n'a pas pu être chargée.")}<button class="gate-secondary" type="button" data-vote-retry="true">Réessayer</button>`;
+  }
+  return `<div class="detail-body">${header}${themeNote}${controls}${body}</div>`;
+}
+
+// ---------------------------------------------------------------- texts debated
+
+const textLists = new Map();
+const textStatus = new Map();
+const openTexts = new Set();
+let textSearchTimer = null;
+const TEXTS_PAGE = 20;
+
+const textsPath = () => apiPath("/api/texts");
+
+async function loadTexts() {
+  if (state.tab !== "textes") {
+    return;
+  }
+  const path = textsPath();
+  if (textLists.has(path) || textStatus.get(path) === "loading") {
+    return;
+  }
+  textStatus.set(path, "loading");
+  render();
+  try {
+    textLists.set(path, await fetchVoteJson(path));
+    textStatus.delete(path);
+  } catch (error) {
+    textStatus.set(path, "error");
+  }
+  render();
+}
+
+function textMatches(text, query) {
+  const words = foldText(query).split(/\s+/).filter((word) => word.length >= 2);
+  const haystack = foldText(`${text.title} ${text.billNumbers.join(" ")} ${text.domain?.label || ""}`);
+  return words.every((word) => haystack.includes(word));
+}
+
+function foldText(value) {
+  return String(value || "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase();
+}
+
+function textFigures(text) {
+  const period = text.inPeriod;
+  const parts = [plural(period.days, "jour de débat", "jours de débat"), plural(period.speeches, "intervention", "interventions")];
+  if (period.votes) {
+    parts.push(plural(period.votes, "scrutin public", "scrutins publics"));
+  }
+  return parts.join(" · ");
+}
+
+function textOrigin(item) {
+  const who = item.role ? `${item.author}, ${item.role}` : item.author;
+  return `${who}, le ${fmtDate(item.date)}`;
+}
+
+function textFinalVote(text) {
+  const vote = text.finalVote;
+  if (!vote) {
+    return "";
+  }
+  const cells = data.partyOrder
+    .filter((party) => vote.groups?.[party])
+    .map((party) => {
+      const position = vote.groups[party];
+      return `
+        <span class="vote-group-cell pos-${escapeHtml(position)}">
+          <span class="swatch" data-style="background:${partyColor(party)}"></span>
+          <span class="vote-group-name">${escapeHtml(partyLabel(party))}</span>
+          <span class="vote-group-pos">${escapeHtml(POSITION_LABELS[position] || "Partagé")}</span>
+        </span>`;
+    })
+    .join("");
+  return `
+    <div class="text-final-vote">
+      ${sectionTitle("Vote sur l'ensemble du texte", "La position majoritaire parmi les membres de chaque groupe qui ont voté ; « Partagé » quand aucune ne l'emporte.", "h4")}
+      <p class="vote-head">
+        <span class="vote-date">${escapeHtml(fmtDate(vote.date))}</span>
+        ${vote.adopted ? `<span class="vote-result is-adopted">Adopté</span>` : `<span class="vote-result is-rejected">Rejeté</span>`}
+      </p>
+      <div class="vote-group-grid" aria-label="Position de chaque groupe">${cells}</div>
+      <button type="button" class="link-button" data-select-vote="${vote.number}">Voir qui a voté quoi, député par député</button>
+    </div>`;
+}
+
+function textDescription(text) {
+  const description = text.description;
+  if (!description) {
+    return note("Pas de description automatique pour ce texte.");
+  }
+  const provides = (description.provides || [])
+    .map(
+      (item) => `
+        <li>
+          <span>${escapeHtml(item.text)}</span>
+          <span class="text-origin">D'après la présentation de ${escapeHtml(textOrigin(item))}</span>
+        </li>`,
+    )
+    .join("");
+  const questions = (description.questions || [])
+    .map(
+      (item) => `
+        <li class="text-question">
+          <p class="text-question-title">${escapeHtml(item.question)}</p>
+          ${item.positions
+            .map(
+              (position) => `
+                <blockquote class="text-quote">
+                  <p>« ${escapeHtml(position.quote)} »</p>
+                  <footer>
+                    <span class="swatch" data-style="background:${partyColor(position.group)}"></span>
+                    ${escapeHtml(partyLabel(position.group))} · ${escapeHtml(textOrigin(position))}
+                  </footer>
+                </blockquote>`,
+            )
+            .join("")}
+        </li>`,
+    )
+    .join("");
+  // Same three headings for every group, in the same order; an empty heading says so instead of being hidden.
+  const headings = [
+    ["these", "Thèse défendue"],
+    ["arguments", "Arguments factuels avancés"],
+    ["mesures", "Amendements ou mesures proposées"],
+  ];
+  const groups = (description.groups || [])
+    .map(
+      (group) => `
+        <li class="text-group">
+          <p class="text-question-title">
+            <span class="swatch" data-style="background:${partyColor(group.group)}"></span>
+            ${escapeHtml(partyLabel(group.group))}
+          </p>
+          ${headings
+            .map(([key, label]) => {
+              const quotes = group[key] || [];
+              const body = quotes.length
+                ? quotes
+                    .map(
+                      (item) => `
+                        <blockquote class="text-quote">
+                          <p>« ${escapeHtml(item.quote)} »</p>
+                          <footer>${escapeHtml(textOrigin(item))}</footer>
+                        </blockquote>`,
+                    )
+                    .join("")
+                : `<p class="source-note">Non abordé dans les interventions retenues.</p>`;
+              return `<div class="text-group-heading"><h5>${label}</h5>${body}</div>`;
+            })
+            .join("")}
+        </li>`,
+    )
+    .join("");
+  const status = description.reviewed
+    ? "Relue par une personne de l'équipe."
+    : "Elle n'a pas été relue par l'équipe.";
+  return `
+    <p class="text-ai-notice"><strong>Fiche générée par IA, sans relecture humaine.</strong> Elle peut contenir des erreurs et n'engage pas Polititia. Les citations sont vérifiées mot pour mot ; seules les interventions sources font foi.</p>
+    ${provides ? `${sectionTitle("Ce que prévoit le texte", "Chaque phrase s'appuie sur la présentation du texte faite en séance par le Gouvernement ou le rapporteur.", "h4")}<ul class="text-provides">${provides}</ul>` : ""}
+    ${groups ? `${sectionTitle("Positions des groupes", "La même grille pour chaque groupe, remplie uniquement de citations exactes. Nous ne résumons pas leurs positions.", "h4")}<ul class="text-questions text-groups">${groups}</ul>` : ""}
+    ${questions ? `${sectionTitle("Points de divergence", "Chaque question est suivie de citations exactes de députés de groupes différents. Nous ne résumons pas leurs positions.", "h4")}<ul class="text-questions">${questions}</ul>` : ""}
+    <p class="source-note text-auto">Rédigé automatiquement le ${escapeHtml(fmtDate(description.generatedOn))} à partir des débats en séance publique (${escapeHtml(description.model)}, version ${escapeHtml(description.promptVersion)}). ${status} Une erreur ? Utilisez « Signaler une erreur ». <a href="${METHOD_URL}#textes">Voir la méthode</a></p>`;
+}
+
+function textCard(text) {
+  const open = openTexts.has(text.uid);
+  const link = text.url
+    ? `<a href="${escapeHtml(text.url)}" target="_blank" rel="noopener">Fiche du dossier sur assemblee-nationale.fr ↗</a>`
+    : "";
+  const meta = [text.procedure, text.domain?.label].filter(Boolean).join(" · ");
+  return `
+    <article class="vote-card text-card ${open ? "is-open" : ""}">
+      <button type="button" class="text-toggle" data-text-toggle="${escapeHtml(text.uid)}" aria-expanded="${open ? "true" : "false"}">
+        <span class="vote-head">
+          <span class="vote-date">${escapeHtml(`${fmtDate(text.inPeriod.from)} → ${fmtDate(text.inPeriod.to)}`)}</span>
+          ${text.finalVote ? (text.finalVote.adopted ? `<span class="vote-result is-adopted">Adopté</span>` : `<span class="vote-result is-rejected">Rejeté</span>`) : ""}
+          ${text.description ? `<span class="vote-key">Fiche</span>` : ""}
+        </span>
+        <span class="vote-pick-title">${escapeHtml(text.title)}</span>
+        ${meta ? `<span class="vote-pick-object">${escapeHtml(meta)}</span>` : ""}
+        <span class="vote-pick-total">${escapeHtml(textFigures(text))}</span>
+      </button>
+      ${
+        open
+          ? `<div class="text-body">
+              ${textDescription(text)}
+              ${textFinalVote(text)}
+              <p class="vote-foot"><span>${text.billNumbers.length ? `Texte n° ${escapeHtml(text.billNumbers.join(", "))}` : ""}</span>${link}</p>
+            </div>`
+          : ""
+      }
+    </article>`;
+}
+
+function renderTextsPanel() {
+  const header = `<h2>Textes débattus</h2>`;
+  const path = textsPath();
+  const payload = textLists.get(path);
+  const status = textStatus.get(path);
+  if (!payload) {
+    const body =
+      status === "error"
+        ? `${note("La liste des textes n'a pas pu être chargée.")}<button class="gate-secondary" type="button" data-text-retry="true">Réessayer</button>`
+        : `<p class="source-note loading-note">Chargement des textes…</p>`;
+    return `<div class="detail-body">${header}${body}</div>`;
+  }
+  if (!payload.available) {
+    return `<div class="detail-body">${header}${note("La liste des textes sera disponible à la prochaine mise à jour des données.")}</div>`;
+  }
+  const range = periodRange();
+  const matching = payload.texts.filter((text) => !state.textQuery.trim() || textMatches(text, state.textQuery));
+  const shown = matching.slice(0, state.textsShown);
+  const more =
+    shown.length < matching.length
+      ? `<button type="button" class="gate-secondary" data-text-more="true">Afficher plus (${fmtInt(matching.length - shown.length)} restants)</button>`
+      : "";
+  const intro = `<p class="source-note">${plural(payload.total, "texte débattu", "textes débattus")} en séance publique entre ${escapeHtml(fmtMonth(range.from))} et ${escapeHtml(fmtMonth(range.to))}, du plus discuté au moins discuté. Choisissez-en un pour voir ce qu'il prévoit et les questions qui ont divisé les groupes.</p>`;
+  const controls = `
+    <div class="vote-controls">
+      <label class="field">
+        <span>Chercher un texte</span>
+        <input type="search" data-text-search value="${escapeHtml(state.textQuery)}" autocomplete="off" placeholder="Budget, fin de vie, immigration…" maxlength="80" />
+      </label>
+    </div>`;
+  const list = shown.length
+    ? `<div class="text-list">${shown.map(textCard).join("")}</div>${more}`
+    : note("Aucun texte ne correspond.");
+  return `<div class="detail-body">${header}${intro}${controls}${list}</div>`;
+}
+
 function renderAnalysis() {
   const renderers = {
     themes: renderThemePanel,
     depute: () => renderPoliticianDetail(state.selectedId),
     groupe: renderPartyPanel,
     assemblee: renderAssemblyPanel,
+    votes: renderVotesPanel,
+    textes: renderTextsPanel,
     style: renderStylePanel,
   };
-  const searchFocused = document.activeElement?.matches("[data-deputy-search]") && analysisContent.contains(document.activeElement);
+  // A re-render must not take the cursor out of a search box being typed in.
+  const focusedSearch = ["[data-deputy-search]", "[data-vote-search]", "[data-text-search]"].find(
+    (selector) => document.activeElement?.matches(selector) && analysisContent.contains(document.activeElement),
+  );
   analysisContent.innerHTML = (renderers[state.tab] || renderThemePanel)() + reportLine();
-  if (searchFocused) {
-    const input = analysisContent.querySelector("[data-deputy-search]");
+  if (focusedSearch) {
+    const input = analysisContent.querySelector(focusedSearch);
     input?.focus();
     input?.setSelectionRange(input.value.length, input.value.length);
   }
@@ -2665,6 +3579,57 @@ document.body.addEventListener("click", (event) => {
     commit();
     return;
   }
+  const votePick = target.closest("[data-select-vote]");
+  if (votePick) {
+    selectVote(Number(votePick.dataset.selectVote));
+    return;
+  }
+  const textToggle = target.closest("[data-text-toggle]");
+  if (textToggle) {
+    const uid = textToggle.dataset.textToggle;
+    if (openTexts.has(uid)) {
+      openTexts.delete(uid);
+    } else {
+      openTexts.add(uid);
+    }
+    render();
+    return;
+  }
+  if (target.closest("[data-text-more]")) {
+    state.textsShown += TEXTS_PAGE;
+    render();
+    return;
+  }
+  if (target.closest("[data-text-retry]")) {
+    textStatus.clear();
+    loadTexts();
+    return;
+  }
+  if (target.closest("[data-vote-back]")) {
+    state.voteNumber = null;
+    commit();
+    return;
+  }
+  if (target.closest("[data-vote-more]")) {
+    loadMoreVotes();
+    return;
+  }
+  if (target.closest("[data-vote-retry]")) {
+    for (const [key, value] of voteStatus) {
+      if (value === "error") {
+        voteStatus.delete(key);
+      }
+    }
+    loadVotes();
+    return;
+  }
+  const voteTheme = target.closest("[data-vote-theme]");
+  if (voteTheme && themeMap.has(voteTheme.dataset.voteTheme)) {
+    state.themeId = voteTheme.dataset.voteTheme;
+    state.voteNumber = null;
+    commit();
+    return;
+  }
   if (target.closest("[data-open-gate]")) {
     Gate.show();
     return;
@@ -2733,6 +3698,12 @@ document.body.addEventListener("click", (event) => {
   const partyButton = target.closest("[data-select-party]");
   if (partyButton) {
     selectParty(partyButton.dataset.selectParty);
+    return;
+  }
+  const palmaresButton = target.closest("[data-palmares-order]");
+  if (palmaresButton) {
+    state.palmaresOrder = palmaresButton.dataset.palmaresOrder === "total" ? "total" : "perSitting";
+    render();
     return;
   }
   const seatButton = target.closest("[data-seat-metric]");
@@ -2854,7 +3825,27 @@ function handlePanelChange(event) {
 analysisContent.addEventListener("change", handlePanelChange);
 dialogContent.addEventListener("change", handlePanelChange);
 
+analysisContent.addEventListener("change", (event) => {
+  if (event.target.matches("[data-vote-key]")) {
+    state.voteKeyOnly = event.target.checked;
+    commit();
+  }
+});
+
 analysisContent.addEventListener("input", (event) => {
+  if (event.target.matches("[data-vote-search]")) {
+    state.voteQuery = event.target.value.slice(0, 80);
+    clearTimeout(voteSearchTimer);
+    voteSearchTimer = setTimeout(commit, 300);
+    return;
+  }
+  if (event.target.matches("[data-text-search]")) {
+    state.textQuery = event.target.value.slice(0, 80);
+    state.textsShown = TEXTS_PAGE;
+    clearTimeout(textSearchTimer);
+    textSearchTimer = setTimeout(render, 150);
+    return;
+  }
   if (event.target.matches("[data-commune-search]")) {
     queueCommuneSearch("panel", event.target.value, refreshCommuneFinder);
     refreshCommuneFinder();
@@ -2915,6 +3906,13 @@ async function boot() {
   const pendingFollow = new URLSearchParams(window.location.search).get("suivre");
   readUrl();
   commit();
+  if (state.search) {
+    queueCommuneSearch("top", state.search, () => {
+      renderSearchResults();
+      renderChamber();
+    });
+    searchInput.focus();
+  }
   await loadFollows();
   // Back from the emailed link of « Suivre » (?suivre=ID): finish the follow.
   if (pendingFollow && Gate.state.session && politiciansById.has(pendingFollow) && !follows.ids.has(pendingFollow)) {

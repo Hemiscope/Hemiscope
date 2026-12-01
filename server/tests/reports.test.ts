@@ -34,6 +34,9 @@ test("a report needs a real message, and the page link is optional", () => {
   assert.deepEqual(parseReport({ message: "faux" }), { error: "invalid_message" });
   assert.deepEqual(parseReport({ message: MESSAGE, email: "pas-une-adresse" }), { error: "invalid_email" });
   assert.deepEqual(parseReport({ subject: "admin:1", message: MESSAGE }), { error: "invalid_subject" });
+  for (const subject of ["scrutin:101", "textes"]) {
+    assert.equal("error" in parseReport({ subject, message: MESSAGE }), false, subject);
+  }
 });
 
 test("anyone can report an error, the admins are emailed and close it from /admin", async (t) => {
