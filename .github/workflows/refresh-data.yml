@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       describe_limit:
-        description: "Texts to describe in this run (default 40; the first run can take more)"
+        description: "Texts to describe in this run (default 0: the evening workflow writes them)"
         required: false
         default: ""
   schedule:
@@ -60,14 +60,17 @@ jobs:
           uv run python extract_speeches.py "data/raw/xml/compteRendu/*.xml" extracted_texts/project_full
           test -s extracted_texts/project_full/asides.jsonl
 
-      # Descriptions of the texts debated (describe_texts.py). Each text is written once and
-      # kept: the cache lives on the "data" release. Without the ANTHROPIC_API_KEY secret the
-      # step only republishes what is already there.
+      # Descriptions of the texts debated (describe_texts.py). They are written every evening by
+      # the "Describe texts" workflow and kept on the "data" release; this step only reads that
+      # cache and republishes it, unless describe_limit asks for more in a manual run.
       - name: Describe the texts debated
         env:
           GH_TOKEN: ${{ github.token }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          TEXTS_MAX_PER_RUN: ${{ inputs.describe_limit || '40' }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENROUTER_BASE_URL: https://openrouter.ai/api/v1
+          TEXTS_MODEL: deepseek/deepseek-v4.1-flash-1017
+          TEXTS_JUDGE: anthropic/claude-sonnet-5.5
+          TEXTS_MAX_PER_RUN: ${{ inputs.describe_limit || '0' }}
         run: |
           set -euo pipefail
           mkdir -p analysis_outputs/texts

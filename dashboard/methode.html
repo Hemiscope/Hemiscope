@@ -127,17 +127,30 @@
             d’IA rédige une fiche, une seule fois par texte, à partir des seuls débats en séance publique (la
             présentation du texte par le Gouvernement ou le rapporteur, la discussion générale, les motions de
             rejet). Elle comporte « Ce que prévoit le texte » (trois à six phrases, chacune appuyée par un passage
-            de la présentation, dont l’auteur est indiqué) et « Questions en débat » (une question neutre, suivie de
-            citations exactes de députés de groupes différents). Le modèle ne résume jamais la position d’un groupe :
-            seule la citation la porte.</li>
+            de la présentation, dont l’auteur est indiqué), « Positions des groupes » (la même grille pour chaque
+            groupe : thèse défendue, arguments factuels avancés, amendements ou mesures proposées, chaque rubrique
+            remplie de citations exactes ou marquée « non abordé ») et « Points de divergence » (une question
+            neutre, suivie de citations exactes de députés de groupes différents). Le modèle ne résume jamais la
+            position d’un groupe : seule la citation la porte.</li>
+          <li><strong>Méthode de lecture :</strong> le modèle lit chaque passage de la présentation et les
+            interventions de chaque groupe dans un appel séparé, puis choisit les phrases et fait ressortir les
+            divergences à partir de ce seul matériau déjà vérifié. Il travaille à température 0 et a pour consigne
+            de n’utiliser que le texte fourni et de laisser une rubrique vide plutôt que de la combler. Modèle
+            utilisé : DeepSeek V4.1 Flash (via OpenRouter, sur des débats publics), retenu après une comparaison sur
+            27 textes ; le contrôle est fait par un autre modèle (Claude Sonnet 5.5).</li>
           <li><strong>Contrôles :</strong> chaque citation est comparée mot pour mot au discours ; chaque nombre cité
             doit figurer dans le passage ; une liste publique de mots d’appréciation est interdite
             (<a href="https://github.com/paulmerz/Polititia/blob/main/themes/forbidden_words.txt">liste</a>) ; un second
-            appel au modèle juge si le passage cité établit bien chaque phrase et si chaque question est neutre. Tout
+            modèle juge si le passage cité établit bien chaque phrase, si chaque question est neutre et si chaque
+            citation relève bien de sa rubrique. Tout
             ce qui échoue est écarté : un texte sans fiche valide n’affiche que ses chiffres.</li>
-          <li><strong>Relecture :</strong> une personne relit un échantillon de chaque mise à jour, et la totalité
-            avant la première publication ; l’encadré de chaque fiche indique si elle a été relue, par quel modèle et
-            à quelle date elle a été écrite. Les fiches ne sont pas réécrites à la volée, ni modifiées sans trace.</li>
+          <li><strong>Pas de relecture humaine :</strong> Polititia est un outil, pas un journal. Les fiches sont
+            publiées sans être relues par l’équipe, et chacune l’indique en tête : générée par IA, elle peut contenir
+            des erreurs et n’engage pas le site ; seules les interventions citées font foi. Le bouton « Signaler une
+            erreur » nous l’envoie ; une fiche fautive est retirée (liste <code>rejected</code> de
+            <a href="https://github.com/paulmerz/Polititia/blob/main/themes/texts_review.json">texts_review.json</a>).
+            L’encadré indique le modèle et la date d’écriture. Les fiches ne sont pas réécrites à la volée, ni
+            modifiées sans trace.</li>
           <li><strong>Calendrier :</strong> aucune nouvelle fonction rédigée par IA n’est ajoutée dans les huit semaines
             qui précèdent un scrutin national.</li>
         </ul>

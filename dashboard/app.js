@@ -3302,11 +3302,49 @@ function textDescription(text) {
         </li>`,
     )
     .join("");
-  const status = description.reviewed ? "Relu par une personne de l'équipe." : "Pas encore relu par une personne.";
+  // Same three headings for every group, in the same order; an empty heading says so instead of being hidden.
+  const headings = [
+    ["these", "Thèse défendue"],
+    ["arguments", "Arguments factuels avancés"],
+    ["mesures", "Amendements ou mesures proposées"],
+  ];
+  const groups = (description.groups || [])
+    .map(
+      (group) => `
+        <li class="text-group">
+          <p class="text-question-title">
+            <span class="swatch" data-style="background:${partyColor(group.group)}"></span>
+            ${escapeHtml(partyLabel(group.group))}
+          </p>
+          ${headings
+            .map(([key, label]) => {
+              const quotes = group[key] || [];
+              const body = quotes.length
+                ? quotes
+                    .map(
+                      (item) => `
+                        <blockquote class="text-quote">
+                          <p>« ${escapeHtml(item.quote)} »</p>
+                          <footer>${escapeHtml(textOrigin(item))}</footer>
+                        </blockquote>`,
+                    )
+                    .join("")
+                : `<p class="source-note">Non abordé dans les interventions retenues.</p>`;
+              return `<div class="text-group-heading"><h5>${label}</h5>${body}</div>`;
+            })
+            .join("")}
+        </li>`,
+    )
+    .join("");
+  const status = description.reviewed
+    ? "Relue par une personne de l'équipe."
+    : "Elle n'a pas été relue par l'équipe.";
   return `
+    <p class="text-ai-notice"><strong>Fiche générée par IA, sans relecture humaine.</strong> Elle peut contenir des erreurs et n'engage pas Polititia. Les citations sont vérifiées mot pour mot ; seules les interventions sources font foi.</p>
     ${provides ? `${sectionTitle("Ce que prévoit le texte", "Chaque phrase s'appuie sur la présentation du texte faite en séance par le Gouvernement ou le rapporteur.", "h4")}<ul class="text-provides">${provides}</ul>` : ""}
-    ${questions ? `${sectionTitle("Questions en débat", "Chaque question est suivie de citations exactes de députés de groupes différents. Nous ne résumons pas leurs positions.", "h4")}<ul class="text-questions">${questions}</ul>` : ""}
-    <p class="source-note text-auto">Rédigé automatiquement le ${escapeHtml(fmtDate(description.generatedOn))} à partir des débats en séance publique (${escapeHtml(description.model)}, version ${escapeHtml(description.promptVersion)}). ${status} <a href="${METHOD_URL}#textes">Voir la méthode</a></p>`;
+    ${groups ? `${sectionTitle("Positions des groupes", "La même grille pour chaque groupe, remplie uniquement de citations exactes. Nous ne résumons pas leurs positions.", "h4")}<ul class="text-questions text-groups">${groups}</ul>` : ""}
+    ${questions ? `${sectionTitle("Points de divergence", "Chaque question est suivie de citations exactes de députés de groupes différents. Nous ne résumons pas leurs positions.", "h4")}<ul class="text-questions">${questions}</ul>` : ""}
+    <p class="source-note text-auto">Rédigé automatiquement le ${escapeHtml(fmtDate(description.generatedOn))} à partir des débats en séance publique (${escapeHtml(description.model)}, version ${escapeHtml(description.promptVersion)}). ${status} Une erreur ? Utilisez « Signaler une erreur ». <a href="${METHOD_URL}#textes">Voir la méthode</a></p>`;
 }
 
 function textCard(text) {

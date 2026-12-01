@@ -153,6 +153,7 @@ export class Analytics {
   // Databases built before « Textes » have no texts tables, and none of descriptions before describe_texts.py.
   private readonly hasTexts: boolean;
   private readonly hasDescriptions: boolean;
+  private readonly hasGroupPositions: boolean;
   private cache = new Map<string, unknown>();
   private voteGroups = new Map<number, { majority: Record<string, string>; counts: Record<string, GroupCounts> }>();
 
@@ -186,6 +187,10 @@ export class Analytics {
       (this.db.prepare("PRAGMA table_info(reactions)").all() as Array<{ name: string }>).some((column) => column.name === "other_camps");
     this.hasTexts = ["texts", "text_days", "text_votes"].every((name) => tables.has(name));
     this.hasDescriptions = this.hasTexts && tables.has("text_descriptions");
+    // Prompt v2 adds the same three headings for every group; older databases have no such column.
+    this.hasGroupPositions =
+      this.hasDescriptions &&
+      (this.db.prepare("PRAGMA table_info(text_descriptions)").all() as Array<{ name: string }>).some((column) => column.name === "groups");
     this.hasProtests = this.hasApplause && Boolean(this.db.prepare(`SELECT 1 FROM reactions WHERE ${PROTEST} LIMIT 1`).get());
   }
 
@@ -480,14 +485,15 @@ export class Analytics {
     );
     const describe = this.hasDescriptions
       ? this.db.prepare(
-          `SELECT provides, questions, model, prompt_version AS promptVersion, generated_on AS generatedOn, review
+          `SELECT provides, questions, ${this.hasGroupPositions ? "groups" : "'[]' AS groups"}, model,
+                  prompt_version AS promptVersion, generated_on AS generatedOn, review
            FROM text_descriptions WHERE tid = ?`,
         )
       : null;
     let described = 0;
     const texts = rows.map((row) => {
       const found = describe?.get(row.tid) as
-        | { provides: string; questions: string; model: string; promptVersion: string; generatedOn: string; review: string }
+        | { provides: string; questions: string; groups: string; model: string; promptVersion: string; generatedOn: string; review: string }
         | undefined;
       const visible = found && (found.review === "approved" || options.showUnreviewed);
       if (visible) {
@@ -521,6 +527,7 @@ export class Analytics {
             ? {
                 provides: parseJson<unknown[]>(found.provides, []),
                 questions: parseJson<unknown[]>(found.questions, []),
+                groups: parseJson<unknown[]>(found.groups, []),
                 model: found.model,
                 promptVersion: found.promptVersion,
                 generatedOn: found.generatedOn,

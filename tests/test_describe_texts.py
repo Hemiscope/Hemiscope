@@ -115,6 +115,10 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(dt.forbidden_in("Un texte Important et SCANDALEUX.", FORBIDDEN), ["important", "scandaleux"])
         self.assertEqual(dt.forbidden_in("Un texte sur l'importation.", FORBIDDEN), [])
 
+    def test_legal_terms_are_not_appreciations(self) -> None:
+        self.assertEqual(dt.forbidden_in("Il distingue les entités essentielles et les entités importantes.", FORBIDDEN), [])
+        self.assertEqual(dt.forbidden_in("Une réforme importante pour les entités importantes.", FORBIDDEN), ["importante"])
+
     def test_forbidden_words_cover_feminine_plural_and_adverb(self) -> None:
         self.assertEqual(dt.forbidden_in("Une réforme importante", FORBIDDEN), ["importante"])
         self.assertEqual(dt.forbidden_in("Des mesures actives et scandaleuses", FORBIDDEN), ["actives", "scandaleuses"])
@@ -130,76 +134,107 @@ class CheckTests(unittest.TestCase):
         self.assertTrue(dt.question_problems("Les communes paient trop.", FORBIDDEN))
 
 
-def canned(writer: dict, verdicts: list[dict]):
-    answers = [json.dumps(writer), json.dumps(verdicts)]
-    calls = []
+def scripted(provides: list[dict], groups: dict[str, dict], questions: list[dict], verdicts, keep=None):
+    """A fake model that answers each step of the map-reduce by its system prompt."""
+    calls: list[tuple[str, str, str]] = []
 
     def ask(system, user, model, api_key, max_tokens=4000):
-        calls.append(system)
-        return answers[len(calls) - 1]
+        calls.append((system, model, api_key))
+        if system == dt.PROVIDES_MAP_SYSTEM:
+            return json.dumps({"provides": provides})
+        if system == dt.PROVIDES_REDUCE_SYSTEM:
+            return json.dumps({"keep": keep or []})
+        if system == dt.GROUP_MAP_SYSTEM:
+            party = next(party for party in groups if f'groupe="{party}"' in user)
+            return json.dumps(groups[party])
+        if system == dt.DIVERGENCE_SYSTEM:
+            return json.dumps({"questions": questions})
+        if system == dt.VERIFIER_SYSTEM:
+            return json.dumps(verdicts(user) if callable(verdicts) else verdicts)
+        raise AssertionError("unexpected system prompt")
 
     ask.calls = calls
     return ask
 
 
+def all_ok(user: str) -> list[dict]:
+    import re as _re
+    return [{"id": found, "verdict": "ok"} for found in _re.findall(r'<element id="(\w+)">', user)]
+
+
+RN_QUOTE = "il fait peser sur les communes rurales une charge qu'elles ne peuvent pas supporter"
+LFI_QUOTE = "il donne enfin aux communes les moyens de recycler"
+GROUPS = {
+    "RN": {"these": [{"quote": "nous demandons qu'il soit retiré avant tout examen sérieux", "source": "E3"}],
+           "arguments": [{"quote": RN_QUOTE, "source": "E3"}], "mesures": []},
+    "LFI_NFP": {"these": [{"quote": "Nous voterons ce texte parce qu'il donne enfin aux communes", "source": "E2"}],
+                "arguments": [{"quote": "phrase inventée par le modèle qui ne figure nulle part", "source": "E2"}],
+                "mesures": [{"quote": LFI_QUOTE, "source": "E3"}]},
+    "SOC": {"these": [], "arguments": [], "mesures": []},
+}
+
+
 class DescribeTests(unittest.TestCase):
-    def writer(self) -> dict:
-        return {
-            "provides": [
-                {"text": "Le texte supprime la taxe sur les emballages.", "source": "E1"},
-                {"text": "Il crée un fonds de 120 millions d'euros pour le recyclage.", "source": "E1"},
-                {"text": "Il crée un fonds de 300 millions d'euros.", "source": "E1"},
-                {"text": "Cette réforme importante change tout.", "source": "E1"},
-                {"text": "Il fixe un délai de six mois.", "source": "E9"},
-            ],
-            "questions": [
-                {"question": "Faut-il faire porter le recyclage par les communes ?", "positions": [
-                    {"group": "RN", "quote": "il fait peser sur les communes rurales une charge qu'elles ne peuvent pas supporter",
-                     "source": "E3"},
-                    {"group": "LFI_NFP", "quote": "il donne enfin aux communes les moyens de recycler", "source": "E2"},
-                    {"group": "LFI_NFP", "quote": "c'est une exigence écologique que nous portons", "source": "E2"},
-                ]},
-                {"question": "Le texte va-t-il passer ?", "positions": [
-                    {"group": "RN", "quote": "Ce texte va trop loin, car il fait peser sur les communes rurales", "source": "E3"},
-                    {"group": "LFI_NFP", "quote": "phrase inventée par le modèle qui ne figure nulle part", "source": "E2"},
-                ]},
-            ],
-        }
+    provides = [
+        {"text": "Le texte supprime la taxe sur les emballages.", "source": "E1"},
+        {"text": "Il crée un fonds de 120 millions d'euros pour le recyclage.", "source": "E1"},
+        {"text": "Il crée un fonds de 300 millions d'euros.", "source": "E1"},
+        {"text": "Cette réforme importante change tout.", "source": "E1"},
+    ]
 
     def test_only_checked_material_survives(self) -> None:
-        ask = canned(self.writer(), [
-            {"id": "p0", "verdict": "ok"}, {"id": "p1", "verdict": "non", "reason": "plus fort que l'extrait"},
-            {"id": "q0", "verdict": "ok"},
-        ])
+        questions = [
+            {"question": "Faut-il faire porter le recyclage par les communes ?", "quotes": ["Q1", "Q2", "Q3"]},
+            {"question": "Le texte va-t-il passer ?", "quotes": ["Q1", "Q99"]},
+        ]
+
+        def verdicts(user: str) -> list[dict]:
+            return [{"id": i, "verdict": "non" if i == "p1" else "ok", "reason": "plus fort que l'extrait"}
+                    for i in __import__("re").findall(r'<element id="(\w+)">', user)]
+
+        ask = scripted(self.provides, GROUPS, questions, verdicts)
         outcome = dt.describe(corpus(), "model", "key", FORBIDDEN, ask=ask)
         self.assertEqual([p["text"] for p in outcome["provides"]], ["Le texte supprime la taxe sur les emballages."])
+        by_group = {g["group"]: g for g in outcome["groups"]}
+        self.assertEqual(sorted(by_group), ["LFI_NFP", "RN"], "a group with nothing to cite is left out")
+        self.assertEqual(by_group["LFI_NFP"]["arguments"], [], "an invented quote never survives")
+        self.assertEqual(by_group["LFI_NFP"]["mesures"], [], "a quote from another group's speech is refused")
+        self.assertEqual(by_group["RN"]["arguments"][0]["quote"], RN_QUOTE)
         self.assertEqual([q["question"] for q in outcome["questions"]], ["Faut-il faire porter le recyclage par les communes ?"])
-        self.assertEqual([p["group"] for p in outcome["questions"][0]["positions"]], ["RN", "LFI_NFP"],
-                         "one quote per group")
+        self.assertEqual([p["group"] for p in outcome["questions"][0]["positions"]], ["LFI_NFP", "RN"], "one quote per group")
         reasons = " | ".join(" ; ".join(item["problems"]) for item in outcome["dropped"])
-        for expected in ("chiffres absents", "mots interdits", "source inconnue", "citation absente",
+        for expected in ("chiffres absents", "mots interdits", "citation absente", "le groupe ne correspond pas",
                          "moins de deux groupes", "non appuyée"):
             self.assertIn(expected, reasons)
-        self.assertEqual(len(ask.calls), 2, "one call to write, one to verify")
+        systems = [system for system, _, _ in ask.calls]
+        self.assertEqual(systems.count(dt.GROUP_MAP_SYSTEM), 3, "one call per group: the map")
+        self.assertEqual(systems.count(dt.DIVERGENCE_SYSTEM), 1)
+        self.assertEqual(systems[-1], dt.VERIFIER_SYSTEM, "the judge reads last")
         self.assertFalse(dt.usable(outcome), "a single sentence is not a description")
 
-    def test_a_description_needs_two_supported_sentences(self) -> None:
-        writer = {"provides": [
-            {"text": "Le texte supprime la taxe sur les emballages.", "source": "E1"},
-            {"text": "Il fixe un délai de six mois.", "source": "E1"},
-        ], "questions": []}
-        outcome = dt.describe(corpus(), "model", "key", FORBIDDEN,
-                              ask=canned(writer, [{"id": "p0", "verdict": "ok"}, {"id": "p1", "verdict": "ok"}]))
+    def test_every_group_gets_the_same_frame_in_the_record(self) -> None:
+        provides = self.provides[:1] + [{"text": "Il fixe un délai de six mois.", "source": "E1"}]
+        outcome = dt.describe(corpus(), "model", "key", FORBIDDEN, ask=scripted(provides, GROUPS, [], all_ok))
         self.assertTrue(dt.usable(outcome))
         record = dt.finish("DLR5L17N1", corpus(), outcome, "model")
         self.assertEqual(record["review"], "pending")
         self.assertEqual(record["provides"][0]["author"], "Mme Ministre")
-        self.assertEqual(record["provides"][0]["speech_id"], "p1")
+        for group in record["groups"]:
+            self.assertEqual(set(group) - {"group"}, {"these", "arguments", "mesures"})
+        rn = next(g for g in record["groups"] if g["group"] == "RN")
+        self.assertEqual((rn["these"][0]["author"], rn["these"][0]["speech_id"]), ("M. Durand", "g1"))
+
+    def test_the_reduce_only_chooses(self) -> None:
+        many = [{"text": text, "source": "E1"} for text in ("Il crée un fonds.", "Il fixe un délai.", "Il supprime la taxe.")]
+        with mock.patch.object(dt, "MAX_PROVIDES", 2):
+            outcome = dt.describe(corpus(), "model", "key", FORBIDDEN,
+                                  ask=scripted(many, GROUPS, [], all_ok, keep=[2, 0, 7]))
+        self.assertEqual([p["text"] for p in outcome["provides"]], ["Il supprime la taxe.", "Il crée un fonds."])
 
     def test_missing_verdict_means_dropped(self) -> None:
-        writer = {"provides": [{"text": "Le texte supprime la taxe sur les emballages.", "source": "E1"}], "questions": []}
-        outcome = dt.describe(corpus(), "model", "key", FORBIDDEN, ask=canned(writer, []))
+        outcome = dt.describe(corpus(), "model", "key", FORBIDDEN, ask=scripted(self.provides[:1], GROUPS, [], []))
         self.assertEqual(outcome["provides"], [])
+        self.assertEqual(outcome["groups"], [])
 
     def test_unreadable_answer_is_an_error(self) -> None:
         with self.assertRaises(dt.DescribeError):
@@ -241,7 +276,13 @@ class ApiTests(unittest.TestCase):
                 length = int(self.headers["Content-Length"])
                 seen.append({"headers": {k.lower(): v for k, v in self.headers.items()}, "body": json.loads(self.rfile.read(length))})
                 status = statuses[min(len(seen) - 1, len(statuses) - 1)]
-                payload = json.dumps({"content": [{"type": "text", "text": "bonjour"}]} if status == 200 else {"error": "x"})
+                if status != 200:
+                    payload = json.dumps({"error": "x"})
+                elif self.path.endswith("/chat/completions"):
+                    payload = json.dumps({"choices": [{"message": {"role": "assistant", "content": "bonjour"}}],
+                                          "usage": {"prompt_tokens": 1200, "completion_tokens": 300, "cost": 0.0004}})
+                else:
+                    payload = json.dumps({"content": [{"type": "text", "text": "bonjour"}]})
                 self.send_response(status)
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()
@@ -254,7 +295,8 @@ class ApiTests(unittest.TestCase):
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
-        return f"http://127.0.0.1:{server.server_port}/v1/messages", seen
+        self.base = f"http://127.0.0.1:{server.server_port}"
+        return f"{self.base}/v1/messages", seen
 
     def test_request_shape_and_retry_on_overload(self) -> None:
         url, seen = self.serve([529, 200])
@@ -283,6 +325,40 @@ class ApiTests(unittest.TestCase):
                 dt.call_model("s", "u", "m", "bad")
         self.assertEqual(len(seen), 1)
 
+    def test_a_slash_in_the_model_goes_through_openrouter(self) -> None:
+        _, seen = self.serve([200])
+        usage = dt.Usage()
+        with mock.patch.object(dt, "OPENROUTER_URL", f"{self.base}/api/v1/chat/completions"), \
+                mock.patch.object(dt, "USAGE", usage), mock.patch.dict(dt.os.environ, {"TEXTS_REASONING_EFFORT": "low"}):
+            answer = dt.call_model("système", "utilisateur", "deepseek/deepseek-v4.1-flash-1017", "or-key")
+        self.assertEqual(answer, "bonjour")
+        request = seen[-1]
+        self.assertEqual(request["headers"]["authorization"], "Bearer or-key")
+        self.assertTrue(request["headers"]["user-agent"].startswith("Polititia/"), "not urllib's default agent")
+        self.assertEqual(request["body"]["messages"][0], {"role": "system", "content": "système"})
+        self.assertEqual(request["body"]["temperature"], 0)
+        self.assertGreaterEqual(request["body"]["max_tokens"], dt.OPENROUTER_MIN_TOKENS)
+        self.assertEqual(request["body"]["reasoning"], {"effort": "low", "exclude": True})
+        spent = usage.by_model["deepseek/deepseek-v4.1-flash-1017"]
+        self.assertEqual((spent["calls"], spent["input_tokens"], spent["output_tokens"]), (1, 1200, 300))
+        self.assertAlmostEqual(spent["cost_usd"], 0.0004)
+
+    def test_no_provider_may_keep_the_prompts(self) -> None:
+        body = json.loads(dt.build_request("s", "u", "deepseek/x", "k", 100).data)
+        self.assertEqual(body["provider"], {"data_collection": "deny", "zdr": True})
+
+    def test_each_model_reads_its_own_key(self) -> None:
+        with mock.patch.dict(dt.os.environ, {"OPENROUTER_API_KEY": "o", "ANTHROPIC_API_KEY": "a"}):
+            self.assertEqual(dt.key_for("mistralai/mistral-large-4-0"), ("OPENROUTER_API_KEY", "o"))
+            self.assertEqual(dt.key_for("claude-sonnet-5-5"), ("ANTHROPIC_API_KEY", "a"))
+
+
+class JudgeTests(unittest.TestCase):
+    def test_another_model_can_judge(self) -> None:
+        ask = scripted(DescribeTests.provides[:1], GROUPS, [], all_ok)
+        dt.describe(corpus(), "writer/model", "wk", FORBIDDEN, ask=ask, judge="judge/model", judge_key="jk")
+        used = {(system == dt.VERIFIER_SYSTEM, model, key) for system, model, key in ask.calls}
+        self.assertEqual(used, {(False, "writer/model", "wk"), (True, "judge/model", "jk")})
 
 if __name__ == "__main__":
     unittest.main()

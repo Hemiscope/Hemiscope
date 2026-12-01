@@ -142,10 +142,11 @@ CREATE INDEX text_days_date ON text_days (date);
 CREATE TABLE text_votes (tid INTEGER NOT NULL, vid INTEGER NOT NULL, PRIMARY KEY (tid, vid)) WITHOUT ROWID;
 -- What the text provides and the questions it raises, written by describe_texts.py
 -- from the debates only. provides is a JSON list of sentences; questions a JSON
--- list of {question, positions: [{group, argument, quote, speech_id}]}.
+-- list of {question, positions: [{group, quote, speech_id, ...}]}; groups (prompt v2) a
+-- JSON list of {group, these, arguments, mesures}, each heading a list of exact quotes.
 -- review is "pending" until a person has read it, "approved" afterwards.
 CREATE TABLE text_descriptions (
   tid INTEGER PRIMARY KEY, provides TEXT NOT NULL, questions TEXT NOT NULL,
   model TEXT NOT NULL, prompt_version TEXT NOT NULL, source_hash TEXT NOT NULL,
-  generated_on TEXT NOT NULL, review TEXT NOT NULL
+  generated_on TEXT NOT NULL, review TEXT NOT NULL, groups TEXT NOT NULL DEFAULT '[]'
 );

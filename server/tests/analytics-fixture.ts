@@ -262,11 +262,19 @@ export function buildAnalyticsFixture(): string {
         ],
       },
     ]),
-    "claude-sonnet-5-5", "v1", "abc", "2025-04-01", review,
+    "deepseek/deepseek-v4.1-flash-1017", "v2", "abc", "2025-04-01", review,
+    JSON.stringify([
+      {
+        group: "RN",
+        these: [{ quote: "une clause de conscience pour les soignants", ...origin, speech_id: "S16" }],
+        arguments: [],
+        mesures: [],
+      },
+    ]),
   ];
-  const insertDescription = db.prepare("INSERT INTO text_descriptions VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-  insertDescription.run(1, ...(description("approved") as [string, string, string, string, string, string, string]));
-  insertDescription.run(2, ...(description("pending") as [string, string, string, string, string, string, string]));
+  const insertDescription = db.prepare("INSERT INTO text_descriptions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+  insertDescription.run(1, ...(description("approved") as [string, string, string, string, string, string, string, string]));
+  insertDescription.run(2, ...(description("pending") as [string, string, string, string, string, string, string, string]));
 
   db.prepare("INSERT INTO stances VALUES (?, ?, ?, ?, ?, ?)").run(
     13,

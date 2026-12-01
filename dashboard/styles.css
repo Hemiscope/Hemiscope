@@ -3602,6 +3602,22 @@ button.party-pill {
   gap: 6px;
 }
 
+.text-ai-notice {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-left: 3px solid var(--accent);
+  background: var(--panel-soft);
+  font-size: 0.9em;
+}
+
 .text-auto {
   margin: 8px 0 0;
+}
+
+/* Positions des groupes (fiche texte, prompt v2): one card per group, same three headings. */
+.text-group-heading h5 {
+  margin: 0.6rem 0 0.25rem;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
 }

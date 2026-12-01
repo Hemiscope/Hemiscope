@@ -1,0 +1,14 @@
+# Expressions juridiques ou techniques qui contiennent un mot de themes/forbidden_words.txt
+# sans porter d'appréciation. Elles sont retirées de la phrase avant le contrôle des mots
+# interdits. Une expression par ligne, sans accents ni majuscules. Liste publique.
+entite importante
+entites importantes
+entite essentielle
+entites essentielles
+service essentiel
+services essentiels
+operateur d importance vitale
+operateurs d importance vitale
+monument historique
+monuments historiques
+centre historique

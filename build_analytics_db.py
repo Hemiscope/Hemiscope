@@ -412,8 +412,9 @@ class Builder:
                 json.dumps(item.get("questions") or [], ensure_ascii=False),
                 item.get("model") or "", item.get("prompt_version") or "", item.get("source_hash") or "",
                 item.get("generated_on") or "", item.get("review") or "pending",
+                json.dumps(item.get("groups") or [], ensure_ascii=False),
             ))
-        self.db.executemany("INSERT INTO text_descriptions VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows)
+        self.db.executemany("INSERT INTO text_descriptions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", rows)
         return len(rows)
 
     def add_stances(self, stances: list[dict]) -> None:

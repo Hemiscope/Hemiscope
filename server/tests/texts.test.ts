@@ -10,7 +10,7 @@ type TextRow = {
   url: string;
   inPeriod: { from: string; to: string; days: number; speeches: number; words: number; votes: number };
   finalVote: { number: number; adopted: boolean; groups: Record<string, string> } | null;
-  description: { provides: Array<{ text: string }>; questions: unknown[]; reviewed: boolean } | null;
+  description: { provides: Array<{ text: string }>; questions: unknown[]; groups: unknown[]; reviewed: boolean } | null;
 };
 
 test("the texts of a period are the ones debated in it, with their figures", async () => {
@@ -47,19 +47,23 @@ test("the final vote of a text shows each group's position", async () => {
   assert.equal(transport.url, "");
 });
 
-test("a description nobody has read stays hidden unless the server is told to show it", async () => {
-  const hidden = await startTestApp();
+test("descriptions are published without a human read, unless the server is told to hide them", async () => {
+  const hidden = await startTestApp({}, { TEXTS_SHOW_UNREVIEWED: "0" });
   const body = await (await hidden.request("/api/texts")).json();
   const rows = body.texts as TextRow[];
   assert.equal(rows.find((text) => text.uid === "DLR5L17N1")!.description?.reviewed, true);
   assert.equal(rows.find((text) => text.uid === "DLR5L17N2")!.description, null);
   assert.equal(body.described, 1);
 
-  const open = await startTestApp({}, { TEXTS_SHOW_UNREVIEWED: "1" });
+  const open = await startTestApp();
   const shown = await (await open.request("/api/texts")).json();
   const pending = (shown.texts as TextRow[]).find((text) => text.uid === "DLR5L17N2")!;
   assert.equal(pending.description?.reviewed, false);
   assert.equal(pending.description?.provides[0].text, "Le texte crée un droit à l'aide à mourir.");
+  assert.deepEqual(
+    (pending.description?.groups as Array<{ group: string; these: Array<{ quote: string }> }>).map((g) => [g.group, g.these[0].quote]),
+    [["RN", "une clause de conscience pour les soignants"]],
+  );
   assert.equal(shown.described, 2);
 });
 
