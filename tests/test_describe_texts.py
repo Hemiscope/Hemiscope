@@ -414,6 +414,30 @@ class SpendCapTests(unittest.TestCase):
             self.assertIn("Monthly cap of $50 reached: 2 texts left for next month.", out.getvalue())
             self.assertEqual(json.loads((directory / "spend.json").read_text())[month], 50.0)
 
+    def test_a_crash_in_the_pool_still_saves_the_ledger(self) -> None:
+        def crash(*args, **kwargs):
+            dt.LEDGER.add(0.5)
+            raise RuntimeError("boom")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            groups = {"G1": TextGroup(uid="G1", title="t", bill_numbers=set())}
+            groups["G1"].speeches = [{"date": "2026-11-01"}] * dt.MIN_SPEECHES
+            built = corpus()
+            argv = ["describe_texts.py", "--dir", tmp, "--workers", "1", "--sample", "0", "--limit", "5"]
+            with mock.patch.object(dt.sys, "argv", argv), \
+                    mock.patch.dict(dt.os.environ, {"OPENROUTER_API_KEY": "k"}), \
+                    mock.patch.object(dt, "ReferenceData"), mock.patch.object(dt, "SpeakerResolver"), \
+                    mock.patch.object(dt, "load_jsonl", return_value=[]), \
+                    mock.patch.object(dt, "group_speeches", return_value=groups), \
+                    mock.patch.object(dt, "build_corpus", side_effect=lambda group, resolver: built), \
+                    mock.patch.object(dt, "describe", side_effect=crash), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                with self.assertRaises(RuntimeError):
+                    dt.main()
+            saved = json.loads((directory / "spend.json").read_text())
+            self.assertAlmostEqual(saved[dt.current_month()], 0.5)
+
     def test_the_cap_comes_from_the_environment(self) -> None:
         with mock.patch.dict(dt.os.environ, {"TEXTS_MONTHLY_CAP_USD": "12.5"}), \
                 mock.patch.object(dt.sys, "argv", ["describe_texts.py"]):

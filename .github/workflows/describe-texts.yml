@@ -92,6 +92,12 @@ jobs:
               gh release upload data "text-$name.jsonl.gz" --clobber
             fi
           done
+
+      # Even when the batch failed or timed out: what was spent must count against the monthly cap.
+      - name: Keep the monthly spending on the data release
+        if: ${{ always() }}
+        run: |
+          set -euo pipefail
           if [ -s analysis_outputs/texts/spend.json ]; then
             gzip -c analysis_outputs/texts/spend.json > text-spend.json.gz
             gzip -t text-spend.json.gz

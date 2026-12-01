@@ -35,6 +35,9 @@ uv run python scripts/build_communes.py
 uv run python build_agenda_db.py
 ```
 
+- `describe_texts.py` (AI text descriptions, run nightly by its own workflow) stops writing once the
+  month's OpenRouter spending reaches `--monthly-cap-usd` (variable `TEXTS_MONTHLY_CAP_USD`, default 50);
+  the spending is kept in `analysis_outputs/texts/spend.json`.
 - `extract_speeches.py` writes the dated speech index
   `extracted_texts/project_full/speeches.jsonl` (agenda item, bill number,
   article, `acteur_id`) and one file per speaker. Interruptions and stage

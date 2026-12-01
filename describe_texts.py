@@ -848,38 +848,41 @@ def main() -> None:
             except DescribeError as error:
                 return corpus, None, str(error)
 
-        with ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool, \
-                cache_path.open("a", encoding="utf-8") as out, \
-                (args.dir / "rejected.jsonl").open("a", encoding="utf-8") as rejected, \
-                (args.dir / "checks.jsonl").open("a", encoding="utf-8") as checks:
-            for corpus, outcome, error in pool.map(work, jobs):
-                uid = corpus.group.uid
-                if error == CAP_REACHED:
-                    continue
-                if outcome is None:
-                    print(f"[skip] {uid}: {error}", file=sys.stderr)
-                    checks.write(json.dumps({"uid": uid, "model": args.model, "error": error}, ensure_ascii=False) + "\n")
-                    continue
-                # Every check that failed, kept or not, so that models can be compared on the same texts.
-                checks.write(json.dumps({"uid": uid, "model": args.model, "judge": judge, "written": outcome["written"],
-                                         "kept": len(outcome["provides"]) + len(outcome["questions"]) + sum(
-                                             len(g[field]) for g in outcome.get("groups", []) for field in GROUP_FIELDS),
-                                         "dropped": outcome["dropped"]}, ensure_ascii=False) + "\n")
-                stats["texts"] += 1
-                stats["written"] += outcome["written"]
-                stats["kept"] += len(outcome["provides"]) + len(outcome["questions"]) + sum(
-                    len(g[field]) for g in outcome.get("groups", []) for field in GROUP_FIELDS)
-                if usable(outcome):
-                    record = finish(uid, corpus, outcome, args.model)
-                    out.write(json.dumps(record, ensure_ascii=False) + "\n")
-                    out.flush()
-                    cache[uid] = record
-                    new_records.append(record)
-                    stats["described"] += 1
-                else:
-                    rejected.write(json.dumps({"uid": uid, "title": corpus.group.title, "prompt_version": PROMPT_VERSION,
-                                               "dropped": outcome["dropped"]}, ensure_ascii=False) + "\n")
-        LEDGER.save()
+        try:
+            with ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool, \
+                    cache_path.open("a", encoding="utf-8") as out, \
+                    (args.dir / "rejected.jsonl").open("a", encoding="utf-8") as rejected, \
+                    (args.dir / "checks.jsonl").open("a", encoding="utf-8") as checks:
+                for corpus, outcome, error in pool.map(work, jobs):
+                    uid = corpus.group.uid
+                    if error == CAP_REACHED:
+                        continue
+                    if outcome is None:
+                        print(f"[skip] {uid}: {error}", file=sys.stderr)
+                        checks.write(json.dumps({"uid": uid, "model": args.model, "error": error}, ensure_ascii=False) + "\n")
+                        continue
+                    # Every check that failed, kept or not, so that models can be compared on the same texts.
+                    checks.write(json.dumps({"uid": uid, "model": args.model, "judge": judge, "written": outcome["written"],
+                                             "kept": len(outcome["provides"]) + len(outcome["questions"]) + sum(
+                                                 len(g[field]) for g in outcome.get("groups", []) for field in GROUP_FIELDS),
+                                             "dropped": outcome["dropped"]}, ensure_ascii=False) + "\n")
+                    stats["texts"] += 1
+                    stats["written"] += outcome["written"]
+                    stats["kept"] += len(outcome["provides"]) + len(outcome["questions"]) + sum(
+                        len(g[field]) for g in outcome.get("groups", []) for field in GROUP_FIELDS)
+                    if usable(outcome):
+                        record = finish(uid, corpus, outcome, args.model)
+                        out.write(json.dumps(record, ensure_ascii=False) + "\n")
+                        out.flush()
+                        cache[uid] = record
+                        new_records.append(record)
+                        stats["described"] += 1
+                    else:
+                        rejected.write(json.dumps({"uid": uid, "title": corpus.group.title, "prompt_version": PROMPT_VERSION,
+                                                   "dropped": outcome["dropped"]}, ensure_ascii=False) + "\n")
+        finally:
+            # Spending already incurred must survive a crash.
+            LEDGER.save()
         if capped:
             print(f"Monthly cap of ${args.monthly_cap_usd:g} reached: {len(capped)} texts left for next month.")
         if refused.is_set():
