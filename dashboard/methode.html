@@ -274,8 +274,9 @@
       <section class="page-card" id="limites">
         <h2>9. Les limites</h2>
         <ul>
-          <li>Seule la parole en séance publique est analysée : les travaux en commission, les questions écrites et
-            les amendements ne sont pas pris en compte.</li>
+          <li>Seule la parole en séance publique est analysée : les travaux en commission ne sont pas pris en compte.
+            Les amendements et les questions (écrites, orales, au gouvernement) entrent dans le périmètre des données
+            et sont reliés, quand c’est possible, à leur dossier, à leur auteur et à son groupe.</li>
           <li>Parler beaucoup d’un thème ne dit pas si l’on y est favorable ou opposé : c’est le rôle des votes et
             des positions estimées.</li>
           <li>Le temps de parole dépend des fonctions (rapporteur, président de groupe, ministre) : les comparaisons
@@ -288,6 +289,19 @@
           <li>Il n’y a pas de score de sentiment, ni d’étiquette « optimiste » ou « pessimiste ». Le sujet du débat et
             les formules de politesse pèsent plus que le ton.</li>
         </ul>
+        <h3>Couverture des jointures</h3>
+        <p>
+          Chaque lien entre deux jeux de données officiels n’aboutit pas toujours. Voici, pour chacun, la part des
+          lignes effectivement reliées, mesurée à la dernière construction de la base<span id="coverageDate"></span>.
+        </p>
+        <table class="terms-table">
+          <thead>
+            <tr><th>Jointure</th><th>Couverture</th><th>Lignes reliées</th></tr>
+          </thead>
+          <tbody id="coverageRows">
+            <tr><td colspan="3">Chargement…</td></tr>
+          </tbody>
+        </table>
       </section>
     </main>
 
@@ -295,5 +309,6 @@
       <a href="/">Accueil</a> · <a href="/hemicycle">Hémicycle</a> · <a href="/agenda">Agenda</a> · <a href="/methode">Méthode</a> · <a href="/a-propos">Qui sommes-nous</a> ·
       <a href="/conditions">Conditions et confidentialité</a>
     </footer>
+    <script src="pages.js?v=pages-3"></script>
   </body>
 </html>

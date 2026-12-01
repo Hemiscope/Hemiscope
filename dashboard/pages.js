@@ -53,3 +53,67 @@
 
   refresh();
 })();
+
+(function methodCoveragePage() {
+  const body = document.getElementById("coverageRows");
+  if (!body) {
+    return;
+  }
+  const LABELS = [
+    ["vote_dossier", "Scrutins reliés à leur dossier"],
+    ["speech_dossier", "Interventions sur un texte reliées à leur dossier"],
+    ["amendment_dossier", "Amendements reliés à leur dossier"],
+    ["amendment_author", "Amendements de député reliés à leur auteur"],
+    ["amendment_group", "Amendements de député reliés à un groupe"],
+    ["question_author", "Questions reliées à leur auteur"],
+  ];
+  const nf = new Intl.NumberFormat("fr-FR");
+
+  function cell(row, text) {
+    const td = document.createElement("td");
+    td.textContent = text;
+    row.appendChild(td);
+  }
+
+  function fill(rows) {
+    body.replaceChildren(...rows);
+  }
+
+  function message(text) {
+    const row = document.createElement("tr");
+    const td = document.createElement("td");
+    td.colSpan = 3;
+    td.textContent = text;
+    row.appendChild(td);
+    fill([row]);
+  }
+
+  async function load() {
+    try {
+      const response = await fetch("/api/method", { headers: { Accept: "application/json" } });
+      const payload = await response.json();
+      const coverage = payload.joinCoverage;
+      if (!coverage) {
+        message("Non mesurée sur cette version de la base.");
+        return;
+      }
+      const rows = LABELS.filter(([key]) => coverage[key]).map(([key, label]) => {
+        const { matched, total } = coverage[key];
+        const row = document.createElement("tr");
+        cell(row, label);
+        cell(row, total > 0 ? `${Math.round((matched / total) * 100)} %` : "—");
+        cell(row, `${nf.format(matched)} sur ${nf.format(total)}`);
+        return row;
+      });
+      fill(rows);
+      const dateNode = document.getElementById("coverageDate");
+      if (dateNode && payload.dataDate) {
+        dateNode.textContent = ` (données jusqu’au ${payload.dataDate})`;
+      }
+    } catch {
+      message("Impossible de charger la couverture pour le moment.");
+    }
+  }
+
+  load();
+})();

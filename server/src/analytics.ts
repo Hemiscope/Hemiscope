@@ -64,6 +64,8 @@ export type AnalyticsMeta = {
   corpusTotals: Record<string, number>;
   builtOn: string;
   themes: ThemeCatalogEntry[];
+  // Share of rows each join resolved, null for databases built before it was measured.
+  joinCoverage: Record<string, { matched: number; total: number }> | null;
 };
 
 export type Period = { from: string; to: string; firstDay: string; lastDay: string; isAll: boolean };
@@ -173,6 +175,7 @@ export class Analytics {
       corpusTotals: meta.corpusTotals || {},
       builtOn: meta.builtOn || "",
       themes: meta.themes || [],
+      joinCoverage: meta.joinCoverage || null,
     };
     this.themeIds = new Map(this.meta.themes.map((theme) => [theme.id, theme]));
     const columns = this.db.prepare("PRAGMA table_info(person_ngram_month)").all() as Array<{ name: string }>;

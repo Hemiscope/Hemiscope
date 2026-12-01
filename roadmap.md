@@ -407,7 +407,7 @@ Conditions de lancement : 30 textes de test dont autant de propositions que de p
 - **Mots interdits** : les expressions juridiques qui contiennent un mot de la liste sans porter d'appréciation (« entités importantes » de la directive NIS 2, « monument historique »…) sont sorties du contrôle, par une liste publique (`themes/allowed_expressions.txt`).
 - **Publication sans relecture humaine** (décision de Polo, 1er décembre 2026 : « c'est un outil, pas un journal ») : les fiches sont publiées dès qu'elles passent les contrôles automatiques et le juge. Chacune porte en tête la mention « Fiche générée par IA, sans relecture humaine. Elle peut contenir des erreurs et n'engage pas Polititia » ; seules les interventions citées font foi. Le bouton « Signaler une erreur » sert de relecture : une fiche fautive est retirée par la liste `rejected` de `themes/texts_review.json`. `TEXTS_SHOW_UNREVIEWED=0` cache toutes les fiches non approuvées d'un coup si besoin. Cela remplace, pour R5, la relecture ouverte de sept jours (règle 11) et la relecture d'échantillon. Limite à connaître : une mention ne retire pas la responsabilité d'éditeur du site sur ce qu'il publie ; le format en citations exactes, vérifiées mot pour mot, est ce qui réduit réellement le risque.
 - **Contexte autour du texte, en trois couches** (demande de Polo, 1er décembre 2026 : expliquer Sala, Salia, Lavender, Gospel, l'actualité, les enjeux). L'IA ne rédige jamais l'état de l'art elle-même (règle 10) ; elle repère et cite. (1) *Glossaire tiré des débats* : un terme technique repéré dans la fiche est suivi de la phrase d'un député qui le définit, avec son auteur ; à faire dans la version 3 du prompt, sans dépendance. (2) *Documents officiels du dossier* : rapport de commission, étude d'impact, avis du Conseil d'État, cités par extraits, jamais résumés ; dépend du chantier 0.4 (dossiers législatifs) et entre dans l'index FTS5 de R19. Beaucoup de ces documents sont des PDF : c'est la condition prévue pour rouvrir la question de RAGFlow. (3) *Ce qui sort du Parlement* (actualité, faits absents du débat) : relève de R17, panel de sources fixé à l'avance, lien et courte citation ; **publié sans relecture humaine, par une règle d'exhaustivité** (décision de Polo, 1er décembre 2026) : on ne choisit pas les articles, on interroge tout le panel et tout ce qui sort est inclus. Le choix restant est donc celui du panel lui-même, à publier avec ses critères, et l'ordre d'affichage, qui doit être mécanique (date, puis source) et donner le compte total des résultats. Mention IA et « Signaler une erreur » comme pour les fiches. À reprendre dans la décision 8 du § 10, qui prévoyait une sélection des affirmations.
-- Reste à faire : un plafond de dépense posé sur la clé OpenRouter, la coupure automatique n'étant pas encore codée ; l'équilibre entre propositions et projets reste à mesurer (le comparatif ne l'assurait pas).
+- Reste à faire : l'équilibre entre propositions et projets reste à mesurer (le comparatif ne l'assurait pas).
 
 **R7. Synthèse de l'activité d'un député.**
 Risques : un portrait est toujours un jugement ; longueurs inégales ; hallucination ; sensibilité en période électorale.
@@ -510,7 +510,8 @@ Conditions de lancement : un jeu de 200 questions de test avec leurs réponses a
 
 Prérequis de tout le reste.
 
-- [ ] **0.1 Amendements** (`loi/amendements_div_legis/Amendements.json.zip`, environ 365 Mo compressés) : auteur, cosignataires, groupe, texte et article visés, sort, date, premier paragraphe de l'exposé sommaire. Agréger dans `build_analytics_db.py` sans stocker les dispositifs complets : `analytics.sqlite` est reconstruite et publiée par la CI. **L**
+- [x] **0.1 Amendements** (`loi/amendements_div_legis/Amendements.json.zip`, environ 365 Mo compressés) : auteur, cosignataires, groupe, texte et article visés, sort, date, premier paragraphe de l'exposé sommaire. Agréger dans `build_analytics_db.py` sans stocker les dispositifs complets : `analytics.sqlite` est reconstruite et publiée par la CI. **L**
+  - Fait le 1er décembre 2026 : 154 557 amendements, dont 154 384 reliés à leur dossier (99,9 %). La couverture des auteurs et des groupes sera publiée sur la page Méthode après le premier rafraîchissement hebdomadaire.
 - [x] **0.2 Agenda** (`vp/reunions/Agenda.json.zip`, environ 9 Mo). Fait le 17 novembre 2026.
   - `build_agenda_db.py` écrit `analysis_outputs/agenda.sqlite` (schéma `agenda_schema.sql`) en quelques secondes, en lisant directement l'archive. La base contient les séances et réunions de commission avec leur état, les points de l'ordre du jour et le dossier visé par chacun, ainsi que les présences en commission (présent, excusé, absent).
   - Volume au 17 novembre 2026 : 8 367 réunions, 6 531 points, 3 298 liens vers un dossier, 193 148 présences. La base pèse 26 Mo, 4,4 Mo compressée.
@@ -524,11 +525,14 @@ Prérequis de tout le reste.
     - 71 organes, surtout des missions d'information, sont absents du référentiel AMO : leur nom reste vide.
     - La date de la Conférence des présidents n'est presque jamais publiée.
     - Le code de nature des points (`ODJPR`, `ODJAN`, `ODJSN`) est conservé tel quel, sans interprétation.
-- [ ] **0.3 Questions** (`questions/questions_ecrites`, `questions_gouvernement`, `questions_orales_sans_debat`) : auteur, ministère, dates de question et de réponse, statut. **M**
-- [ ] **0.4 Le dossier comme pivot** : table `dossiers` (uid, titre, projet ou proposition, auteurs et cosignataires, procédure accélérée, étapes datées, CMP, saisine et décision du Conseil constitutionnel, promulgation), reliée aux interventions (`speeches.bill_number`), aux scrutins (`votes.dossier_title` vers l'uid) et aux amendements. **M**
+- [x] **0.3 Questions** (`questions/questions_ecrites`, `questions_gouvernement`, `questions_orales_sans_debat`) : auteur, ministère, dates de question et de réponse, statut. **M**
+  - Fait le 1er décembre 2026 : 23 029 questions (20 171 écrites, 1 960 au gouvernement, 898 orales sans débat). La couverture des auteurs sera publiée sur la page Méthode après le premier rafraîchissement hebdomadaire.
+- [x] **0.4 Le dossier comme pivot** : table `dossiers` (uid, titre, projet ou proposition, auteurs et cosignataires, procédure accélérée, étapes datées, CMP, saisine et décision du Conseil constitutionnel, promulgation), reliée aux interventions (`speeches.bill_number`), aux scrutins (`votes.dossier_title` vers l'uid) et aux amendements. **M**
+  - Fait le 1er décembre 2026 : 3 458 dossiers.
 - [x] **0.5 Spike : présence en commission.** Fait le 17 novembre 2026. **Verdict : feu vert pour le volet commissions de R8**, dans le périmètre ci-dessous. Détail au § 6.1.
 - [x] **0.6 Spike : XVIe législature.** Fait le 17 novembre 2026. **Verdict : intégrer une mémoire légère, séparée de la base principale**, et non la XVIe entière. Détail au § 6.2.
-- [ ] **0.7 Documentation** : page Méthode (§ Limites : amendements et questions entrent dans le périmètre) et README (pipeline). **S**
+- [x] **0.7 Documentation** : page Méthode (§ Limites : amendements et questions entrent dans le périmètre) et README (pipeline). **S**
+  - Fait le 1er décembre 2026 : la page Méthode affiche un tableau « Couverture des jointures », lu par `GET /api/method` dans la clé `joinCoverage` de la base. Les taux d'auteur et de groupe apparaîtront après le premier rafraîchissement hebdomadaire.
 
 *Fait quand* : la base contient dossiers, amendements, agenda et questions ; des tests Python couvrent les jointures (un scrutin vers son dossier, un amendement vers son auteur et son groupe) ; le taux de couverture de chaque jointure est mesuré et publié sur la page Méthode.
 
@@ -687,7 +691,7 @@ Prérequis : charte IA publiée (§ 7), relecture ouverte en place (§ 7, règle
 
 **R5. Contexte et enjeux d'un texte.** **L**
 - Bloc « Contexte » de la fiche texte. Conditions de lancement du § 5.4.
-- **Plafond de 50 $ par mois** pour les synthèses de textes (décision du 30 novembre 2026), avec coupure automatique. Il couvre la première passe sur l'ensemble des textes (10 à 50 $ estimés) dès le premier mois, puis les nouveaux textes.
+- **Plafond de 50 $ par mois** pour les synthèses de textes (décision du 30 novembre 2026), avec coupure automatique (implémentée : coupure à 50 $, dépenses dans `spend.json` sur la release `data`). Il couvre la première passe sur l'ensemble des textes (10 à 50 $ estimés) dès le premier mois, puis les nouveaux textes.
 
 **R7. Synthèse de l'activité d'un député.** **M** (R7a), **L** (R7b)
 - R7a d'abord. R7b seulement si R7a ne suffit pas et si l'audit est concluant.
@@ -746,9 +750,9 @@ S'applique à R5, R7b, R19, à toute reformulation automatique et, pour R17, à 
 | Assemblée : AMO | Députés, groupes, organes, mandats | ✅ utilisé | Tout |
 | Assemblée : scrutins | Votes nominatifs, demandeur, délégations, mises au point | ✅ utilisé | R1, R8, R10, R12 |
 | Assemblée : dossiers législatifs | Étapes, documents, auteurs | ✅ en partie | R1, R2, R6 |
-| Assemblée : amendements | Auteur, sort, exposé sommaire | ⬜ à intégrer (0.1) | R6, R10, R16 |
+| Assemblée : amendements | Auteur, sort, exposé sommaire | ✅ intégré (0.1) | R6, R10, R16 |
 | Assemblée : agenda (réunions) | Ordre du jour, réunions de commission, présences en commission | ✅ intégré (0.2) : `agenda.sqlite`, rafraîchi chaque jour | R3, R8 |
-| Assemblée : questions écrites, au gouvernement, orales sans débat | Questions et réponses | ⬜ à intégrer (0.3) | R6, R9, R11 |
+| Assemblée : questions écrites, au gouvernement, orales sans débat | Questions et réponses | ✅ intégré (0.3) | R6, R9, R11 |
 | Assemblée : XVIe législature | Débats, scrutins et dossiers 2022-2024 | ⬜ mémoire légère recommandée (§ 6.2) | R3 |
 | Assemblée : registre des déports (dans AMO, dossier `deport/`) | Déports déclarés par les députés | ⬜ à intégrer | R15 |
 | Légifrance (API PISTE, DILA) | JORF, textes consolidés, échéanciers d'application, décisions du Conseil constitutionnel | ⬜ à intégrer | R2, 15 |
@@ -821,3 +825,4 @@ Les neuf décisions ouvertes au lancement ont été tranchées le 30 novembre 20
 | 2026-11-30 | Plafonds séparés : 20 $ par mois pour R19, 50 $ par mois pour R5 ; accès aux modèles par OpenRouter (§ 10, décision 3). |
 | 2026-12-01 | Routage européen abandonné : OpenRouter standard, sans conservation des données par les fournisseurs. |
 | 2026-12-01 | Modèles choisis : DeepSeek V4.1 Flash pour R5, en lot chaque soir (comparatif sur 27 textes) ; Mistral Small 4 pour R19. Fiches R5 en version 2 : map-reduce, même grille de citations pour chaque groupe, température 0, ancrage strict. Recherche de R19 par SQLite FTS5 seul (RAGFlow étudié, non retenu) ; fiches R5 publiées sans relecture humaine, avec mention « générée par IA » ; coupures de presse limitées aux liens et citations courtes. |
+| 2026-12-01 | Phase 0 terminée : 0.1, 0.3, 0.4 et 0.7 faits (3 458 dossiers, 154 557 amendements, 23 029 questions) ; la page Méthode publie la couverture des jointures ; coupure de dépense de R5 à 50 $ implémentée. |
