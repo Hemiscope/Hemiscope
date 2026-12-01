@@ -74,6 +74,12 @@ jobs:
               mv "analysis_outputs/texts/text-$name.jsonl" "analysis_outputs/texts/$name.jsonl"
             fi
           done
+          # The month's spending, read by the monthly cap (TEXTS_MONTHLY_CAP_USD, 50 by default).
+          if grep -qx "text-spend.json.gz" <<< "$assets"; then
+            gh release download data --pattern "text-spend.json.gz" --dir analysis_outputs/texts --clobber
+            gunzip -f analysis_outputs/texts/text-spend.json.gz
+            mv analysis_outputs/texts/text-spend.json analysis_outputs/texts/spend.json
+          fi
           uv run python describe_texts.py
 
       - name: Keep the descriptions on the data release
@@ -86,6 +92,11 @@ jobs:
               gh release upload data "text-$name.jsonl.gz" --clobber
             fi
           done
+          if [ -s analysis_outputs/texts/spend.json ]; then
+            gzip -c analysis_outputs/texts/spend.json > text-spend.json.gz
+            gzip -t text-spend.json.gz
+            gh release upload data text-spend.json.gz --clobber
+          fi
 
       # What a person should read before approving descriptions (themes/texts_review.json).
       - name: Keep the review sample
