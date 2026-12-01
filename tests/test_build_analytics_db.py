@@ -5,6 +5,7 @@ import shutil
 import sqlite3
 import tempfile
 import unittest
+import zipfile
 from dataclasses import replace
 from pathlib import Path
 
@@ -13,6 +14,7 @@ from analyze_themes import load_jsonl, load_lexicon, run
 from build_analytics_db import SCHEMA, Builder, build, sessions
 from dossier_steps import parse_steps
 from extract_speeches import process_glob
+from questions import question_from_json
 from reference_data import Actor, Membership, ReferenceData
 from speakers import SpeakerResolver
 
@@ -47,6 +49,21 @@ GOVERNMENT_AMENDMENT = amendment_from_json(
 )
 AMENDMENT_DOSSIER = "DLR5L17N51777"
 KNOWN_COSIGNER = DEPUTY_AMENDMENT.cosigners[0]
+QUESTION_FILES = ("question_qe.json", "question_qg.json")
+WRITTEN_QUESTION, GOVERNMENT_QUESTION = (
+    question_from_json(json.loads((OPEN_DATA_AMENDMENTS / name).read_text(encoding="utf-8"))) for name in QUESTION_FILES
+)
+COVERAGE_KEYS = {
+    "vote_dossier", "speech_dossier", "amendment_dossier", "amendment_author", "amendment_group", "question_author",
+}
+
+
+def zip_of(path: Path, names: tuple[str, ...]) -> Path:
+    """A zip holding the given fixture files of tests/fixtures/opendata, like the official archives."""
+    with zipfile.ZipFile(path, "w") as zf:
+        for name in names:
+            zf.write(OPEN_DATA_AMENDMENTS / name, f"json/{name}")
+    return path
 
 
 class AmendmentTests(unittest.TestCase):
@@ -96,6 +113,56 @@ class AmendmentTests(unittest.TestCase):
         self.assertEqual(self.db.execute("SELECT pid, party FROM amendments").fetchone(), (None, ""))
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM amendment_cosigners").fetchone()[0], 1)
 
+    def test_coverage_counts_matched_and_total(self) -> None:
+        self.builder.add_amendments(
+            [DEPUTY_AMENDMENT, replace(DEPUTY_AMENDMENT, uid="X", text_ref="inconnu")], self.reference
+        )
+        self.assertEqual(self.builder.join_coverage()["amendment_dossier"], {"matched": 1, "total": 2})
+
+    def test_government_amendments_are_out_of_the_author_coverage(self) -> None:
+        self.builder.add_amendments([DEPUTY_AMENDMENT, GOVERNMENT_AMENDMENT], self.reference)
+        coverage = self.builder.join_coverage()
+        self.assertEqual(coverage["amendment_author"], {"matched": 1, "total": 1})
+        self.assertEqual(coverage["amendment_group"], {"matched": 1, "total": 1})
+
+    def test_coverage_has_every_join_even_on_an_empty_database(self) -> None:
+        coverage = self.builder.join_coverage()
+        self.assertEqual(set(coverage), COVERAGE_KEYS)
+        self.assertEqual(coverage["question_author"], {"matched": 0, "total": 0})
+
+
+class QuestionTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.reference = ReferenceData(NO_OPEN_DATA)
+        # The written question's author moved to "EPR" on the day it was asked.
+        self.reference.actors[WRITTEN_QUESTION.author_acteur] = Actor(
+            "", "", "", "",
+            groups=[Membership("2024-07-18", "2025-03-24", "DR"), Membership("2025-03-25", "", "EPR")],
+        )
+        self.db = sqlite3.connect(":memory:")
+        self.addCleanup(self.db.close)
+        self.db.executescript(SCHEMA)
+        self.db.execute("INSERT INTO politicians VALUES (1, 'a', 'Author', 'EPR', ?)", (WRITTEN_QUESTION.author_acteur,))
+        self.builder = Builder(self.db, 1)
+
+    def test_question_points_to_its_author_and_group_on_the_day_asked(self) -> None:
+        self.assertEqual(self.builder.add_questions([WRITTEN_QUESTION], self.reference), 1)
+        row = self.db.execute(
+            "SELECT uid, kind, number, pid, party, asked_on, answered_on, status FROM questions"
+        ).fetchone()
+        self.assertEqual(row, ("QANR5L17QE5268", "QE", "5268", 1, "EPR", "2025-03-25", "2025-06-03", "REP_PUB"))
+
+    def test_unknown_author_keeps_the_question_without_pid_or_group(self) -> None:
+        self.builder.add_questions([GOVERNMENT_QUESTION], self.reference)
+        self.assertEqual(self.db.execute("SELECT pid, party FROM questions").fetchone(), (None, ""))
+
+    def test_duplicate_uid_is_stored_once(self) -> None:
+        self.assertEqual(self.builder.add_questions([WRITTEN_QUESTION, WRITTEN_QUESTION], self.reference), 1)
+
+    def test_question_author_coverage(self) -> None:
+        self.builder.add_questions([WRITTEN_QUESTION, GOVERNMENT_QUESTION], self.reference)
+        self.assertEqual(self.builder.join_coverage()["question_author"], {"matched": 1, "total": 2})
+
 
 class SessionTests(unittest.TestCase):
     def test_summer_2024_opens_the_first_session(self) -> None:
@@ -127,6 +194,12 @@ class BuildTests(unittest.TestCase):
             min_ngram_count=1,
             lexicon=LEXICON_PATH,
             asides=load_jsonl(out_dir / "asides.jsonl"),
+            amendments_archive=zip_of(out_dir / "amendements.json.zip", ("amendement.json", "amendement_gouvernement.json")),
+            question_archives=[
+                zip_of(out_dir / "questions_ecrites.json.zip", ("question_qe.json",)),
+                zip_of(out_dir / "questions_gouvernement.json.zip", ("question_qg.json",)),
+                out_dir / "missing.json.zip",
+            ],
         )
         cls.db = sqlite3.connect(db_path)
         cls.addClassCleanup(cls.db.close)
@@ -206,6 +279,29 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(
             {row[0] for row in db.execute("SELECT dossier_uid FROM speech_dossiers")}, {"DLR5L17N51670"}
         )
+
+
+    def test_amendments_and_questions_are_counted(self) -> None:
+        self.assertEqual((self.counts["amendments"], self.counts["questions"]), (2, 2))
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM questions").fetchone()[0], 2)
+
+    def test_coverage_is_written_to_meta(self) -> None:
+        raw = self.db.execute("SELECT value FROM meta WHERE key = 'joinCoverage'").fetchone()[0]
+        meta = json.loads(raw)
+        self.assertEqual(set(meta), COVERAGE_KEYS)
+        self.assertEqual(meta["amendment_dossier"], {"matched": 1, "total": 2})
+        self.assertEqual(meta["question_author"]["total"], 2)
+        votes = self.db.execute("SELECT COUNT(*) FROM votes").fetchone()[0]
+        self.assertEqual(meta["vote_dossier"]["total"], votes)
+        self.assertGreaterEqual(meta["vote_dossier"]["matched"], 1)
+        self.assertGreaterEqual(meta["speech_dossier"]["matched"], 1)
+
+    def test_build_without_the_new_archives_still_works(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            reference = ReferenceData(open_data_tree(root))
+            counts = build(root / "analytics.sqlite", [], [], reference, SpeakerResolver(reference, root / "by_speaker"))
+        self.assertEqual((counts["amendments"], counts["questions"]), (0, 0))
 
 
 class StanceVoteAgreementTests(unittest.TestCase):

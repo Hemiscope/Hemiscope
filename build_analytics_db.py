@@ -9,7 +9,10 @@ Everything a visitor can filter by date lives here, aggregated by month:
 - theme attributions with their excerpt (``analyze_themes.py``);
 - public votes and positions (``--votes``), stances (``analyze_stances.py``);
 - legislative dossiers with their steps and authors, and the dossiers each
-  speech and vote belongs to.
+  speech and vote belongs to;
+- amendments (``--amendments``) and questions (``--questions``), read straight
+  from the official zips; a missing zip is skipped. The share of rows each join
+  resolves is written to ``meta.joinCoverage``.
 
 N-grams said fewer than ``--min-ngram-count`` times in the whole corpus are
 dropped: they can never be distinctive, and they would triple the size.
@@ -21,7 +24,7 @@ import argparse
 import json
 import sqlite3
 from collections import Counter, defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -36,9 +39,11 @@ from speakers import SpeakerResolver
 from texts import DOSSIER_URL, group_speeches, texts_of_speech
 
 
-# amendments imports describe_texts, which imports this module: type-only import.
+# amendments (and questions, through it) imports describe_texts, which imports
+# this module: type-only import here, real imports inside build().
 if TYPE_CHECKING:
     from amendments import Amendment
+    from questions import Question
 
 
 DEFAULT_SPEECHES = Path("extracted_texts/project_full/speeches.jsonl")
@@ -49,6 +54,11 @@ DEFAULT_LEXICON = Path("themes/lexicon.json")
 # describe_texts.py writes it: the descriptions minus the ones a person refused, with their review status.
 DEFAULT_DESCRIPTIONS = Path("analysis_outputs/texts/published.jsonl")
 DEFAULT_OUTPUT = Path("analysis_outputs/analytics.sqlite")
+# Written by scripts/download_open_data.py.
+DEFAULT_AMENDMENTS = DEFAULT_OPEN_DATA_DIR / "amendements.json.zip"
+DEFAULT_QUESTIONS = tuple(
+    DEFAULT_OPEN_DATA_DIR / f"questions_{kind}.json.zip" for kind in ("ecrites", "gouvernement", "orales")
+)
 NGRAM_SIZES = (1, 2, 3, 4)
 MIN_NGRAM_COUNT = 5
 LEGISLATURE_START = "2024-07-18"
@@ -69,6 +79,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--lexicon", type=Path, default=DEFAULT_LEXICON)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--min-ngram-count", type=int, default=MIN_NGRAM_COUNT)
+    parser.add_argument("--amendments", type=Path, default=DEFAULT_AMENDMENTS, help="skipped when missing")
+    parser.add_argument(
+        "--questions", type=Path, nargs="*", default=list(DEFAULT_QUESTIONS), help="skipped when missing"
+    )
     return parser.parse_args()
 
 
@@ -446,6 +460,55 @@ class Builder:
             )
         return inserted
 
+    def add_questions(self, questions: Iterable[Question], reference: ReferenceData) -> int:
+        """Store questions; returns the number of rows inserted (a known uid is ignored).
+
+        pid and party are looked up the same way for every author: party is the
+        group on the day the question was asked.
+        """
+        by_acteur = {
+            acteur_id: pid
+            for acteur_id, pid in self.db.execute("SELECT acteur_id, pid FROM politicians WHERE acteur_id != ''")
+        }
+        inserted = 0
+        for question in questions:
+            actor = reference.actor(question.author_acteur) if question.author_acteur else None
+            cursor = self.db.execute(
+                "INSERT OR IGNORE INTO questions (uid, kind, number, pid, party, ministry, subject, asked_on,"
+                " answered_on, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    question.uid, question.kind, question.number, by_acteur.get(question.author_acteur),
+                    actor.party_on(question.asked_on) if actor and question.asked_on else "",
+                    question.ministry, question.subject, question.asked_on, question.answered_on, question.status,
+                ),
+            )
+            inserted += cursor.rowcount == 1
+        return inserted
+
+    def join_coverage(self) -> dict[str, dict[str, int]]:
+        """For each join to a dossier, an author or a group: rows matched and rows that could be."""
+        queries = {
+            "vote_dossier": "SELECT COUNT(*) FILTER (WHERE dossier_uid != ''), COUNT(*) FROM votes",
+            "speech_dossier": (
+                "SELECT COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM speech_dossiers d WHERE d.sid = s.sid)),"
+                " COUNT(*) FROM speeches s WHERE s.bill_number != ''"
+            ),
+            "amendment_dossier": "SELECT COUNT(*) FILTER (WHERE dossier_uid != ''), COUNT(*) FROM amendments",
+            # Government and committee amendments have no deputy author to find.
+            "amendment_author": (
+                "SELECT COUNT(*) FILTER (WHERE pid IS NOT NULL), COUNT(*) FROM amendments WHERE author_kind = 'deputy'"
+            ),
+            "amendment_group": (
+                "SELECT COUNT(*) FILTER (WHERE party != ''), COUNT(*) FROM amendments WHERE author_kind = 'deputy'"
+            ),
+            "question_author": "SELECT COUNT(*) FILTER (WHERE pid IS NOT NULL), COUNT(*) FROM questions",
+        }
+        coverage = {}
+        for key, query in queries.items():
+            matched, total = self.db.execute(query).fetchone()
+            coverage[key] = {"matched": matched, "total": total}
+        return coverage
+
     def add_texts(self, reference: ReferenceData, raw_speeches: list[dict]) -> int:
         """One row per text debated, with its days, its votes and its final vote."""
         kept = [raw for raw in raw_speeches if raw.get("speech_id") in self.sids and raw.get("date")]
@@ -557,6 +620,7 @@ class Builder:
             "builtOn": date.today().isoformat(),
             "themes": catalog or [],
             "stanceVoteAgreement": stance_check or {"compared": 0, "agreeing": 0},
+            "joinCoverage": self.join_coverage(),
         }
         self.db.executemany("INSERT INTO meta VALUES (?, ?)", [(key, json.dumps(value)) for key, value in meta.items()])
 
@@ -588,8 +652,12 @@ def build(
     lexicon: Path = DEFAULT_LEXICON,
     asides: list[dict] | None = None,
     descriptions: list[dict] | None = None,
+    amendments_archive: Path | None = None,
+    question_archives: Sequence[Path] = (),
 ) -> dict[str, int]:
+    from amendments import iter_amendments
     from analyze_votes import vote_theme_matcher
+    from questions import iter_questions
 
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_suffix(".tmp")
@@ -604,6 +672,14 @@ def build(
     builder.add_themes(attributions)
     vote_count = builder.add_votes(reference, vote_theme_matcher())
     builder.add_dossiers(reference)
+    amendment_count = (
+        builder.add_amendments(iter_amendments(amendments_archive), reference)
+        if amendments_archive is not None and amendments_archive.is_file()
+        else 0
+    )
+    question_count = sum(
+        builder.add_questions(iter_questions(archive), reference) for archive in question_archives if archive.is_file()
+    )
     text_count = builder.add_texts(reference, raw_speeches)
     builder.add_descriptions(descriptions or [])
     builder.add_stances(stances or [])
@@ -612,7 +688,10 @@ def build(
     db.execute("ANALYZE")
     db.close()
     tmp.replace(out)
-    return {"politicians": len(builder.pids), "speeches": len(builder.sids), "votes": vote_count, "texts": text_count}
+    return {
+        "politicians": len(builder.pids), "speeches": len(builder.sids), "votes": vote_count, "texts": text_count,
+        "amendments": amendment_count, "questions": question_count,
+    }
 
 
 def main() -> None:
@@ -631,10 +710,13 @@ def main() -> None:
         args.lexicon,
         load_jsonl(args.speeches.with_name("asides.jsonl")),
         load_jsonl(args.descriptions),
+        args.amendments,
+        args.questions,
     )
     print(
         f"Wrote {args.out}: {counts['politicians']} politicians, {counts['speeches']} speeches, "
-        f"{counts['votes']} votes, {counts['texts']} texts"
+        f"{counts['votes']} votes, {counts['texts']} texts, {counts['amendments']} amendments, "
+        f"{counts['questions']} questions"
     )
 
 

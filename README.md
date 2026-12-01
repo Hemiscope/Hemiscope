@@ -25,7 +25,7 @@ Run from the repository root.
 
 ```bash
 uv run python scripts/download_assemblee_data.py
-uv run python scripts/download_open_data.py
+uv run python scripts/download_open_data.py  # AMO, votes, dossiers, agenda, amendments, questions
 uv run python extract_speeches.py "data/raw/xml/compteRendu/*.xml" "extracted_texts/project_full"
 uv run --extra topics python analyze_themes.py
 uv run python analyze_stances.py
@@ -64,6 +64,11 @@ uv run python build_agenda_db.py
   index. A database built before applause carried camps still serves, without
   the applause section; one built before protests were read serves without the
   « chahutés » ranking.
+  It also stores the amendments and the written, government and oral questions
+  (tables `amendments`, `amendment_cosigners`, `questions`) read from the zips of
+  `data/raw/opendata/` (`--amendments`, `--questions`; a missing zip is skipped),
+  and writes in `meta.joinCoverage` how many votes, speeches, amendments and
+  questions it could tie to a dossier, a deputy or a group.
 - `dashboard/build_dashboard_data.py` writes the small first-load bundle
   `dashboard/data/dashboard-data.json` (people, groups, style markers, and
   each deputy's constituency from AMO).

@@ -172,6 +172,16 @@ CREATE INDEX amendments_dossier ON amendments (dossier_uid);
 CREATE INDEX amendments_pid ON amendments (pid);
 CREATE TABLE amendment_cosigners (aid INTEGER NOT NULL, pid INTEGER NOT NULL, party TEXT NOT NULL,
   PRIMARY KEY (aid, pid)) WITHOUT ROWID;
+-- Written (QE), government (QG) and oral (QOSD) questions (questions.py). pid is NULL
+-- when the author never spoke; party is the author's group on asked_on ("" if unknown).
+-- answered_on and status are "" while the question is open.
+CREATE TABLE questions (
+  qid INTEGER PRIMARY KEY, uid TEXT UNIQUE NOT NULL, kind TEXT NOT NULL, number TEXT NOT NULL,
+  pid INTEGER, party TEXT NOT NULL, ministry TEXT NOT NULL, subject TEXT NOT NULL,
+  asked_on TEXT NOT NULL, answered_on TEXT NOT NULL, status TEXT NOT NULL
+);
+CREATE INDEX questions_pid ON questions (pid);
+CREATE INDEX questions_ministry ON questions (ministry, asked_on);
 -- What the text provides and the questions it raises, written by describe_texts.py
 -- from the debates only. provides is a JSON list of sentences; questions a JSON
 -- list of {question, positions: [{group, quote, speech_id, ...}]}; groups (prompt v2) a
