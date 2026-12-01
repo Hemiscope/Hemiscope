@@ -15,6 +15,9 @@ ignored by git.
 - Agenda (réunions): public sittings and committee meetings, their order of
   business and committee attendance. Kept as `data/raw/opendata/agenda.json.zip`,
   not extracted.
+- Amendments and written, government and oral questions. Kept as
+  `data/raw/opendata/{amendements,questions_ecrites,questions_gouvernement,questions_orales}.json.zip`,
+  not extracted (the amendments archive is about 380 MB).
 
 ## Rebuild Pipeline
 
