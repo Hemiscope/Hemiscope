@@ -32,7 +32,7 @@
 
 ### Task 1: Télécharger les nouvelles archives et capturer des échantillons réels
 
-Le bac à sable de rédaction de ce plan n'atteignait pas data.assemblee-nationale.fr : les chemins de champs cités dans les tâches 2, 4 et 6 viennent de la documentation de l'Assemblée et doivent être confirmés sur ces échantillons avant d'écrire le code. Si un chemin diffère, c'est l'échantillon qui fait foi ; corriger le plan dans la même PR.
+Les échantillons réels font foi pour les chemins de champs des tâches 2, 4 et 6. *Fait le 1er décembre 2026* : archives téléchargées, échantillons dans `tests/fixtures/opendata/` ; ils ont corrigé le plan sur trois points (valeurs vides codées `{"@xsi:nil": "true"}`, pas de type d'auteur « commission » mais « Rapporteur », dossier d'un amendement absent du JSON).
 
 **Files:**
 - Modify: `scripts/download_open_data.py` (`DATASETS`, `ARCHIVE_ONLY`, docstring)
