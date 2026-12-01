@@ -160,6 +160,18 @@ CREATE TABLE dossier_authors (dossier_uid TEXT NOT NULL, acteur_id TEXT NOT NULL
 CREATE TABLE speech_dossiers (sid INTEGER NOT NULL, dossier_uid TEXT NOT NULL,
   PRIMARY KEY (sid, dossier_uid)) WITHOUT ROWID;
 CREATE INDEX speech_dossiers_dossier ON speech_dossiers (dossier_uid);
+-- Amendments (amendments.py). author_kind: deputy | government | committee. pid and
+-- party are set for a deputy author only (party = group on filed_on); dossier_uid is ""
+-- when the amended text is not in a known dossier. A cosigner who never spoke is not listed.
+CREATE TABLE amendments (
+  aid INTEGER PRIMARY KEY, uid TEXT UNIQUE NOT NULL, number TEXT NOT NULL, dossier_uid TEXT NOT NULL,
+  text_ref TEXT NOT NULL, author_kind TEXT NOT NULL, pid INTEGER, party TEXT NOT NULL,
+  article TEXT NOT NULL, status TEXT NOT NULL, filed_on TEXT NOT NULL, summary TEXT NOT NULL
+);
+CREATE INDEX amendments_dossier ON amendments (dossier_uid);
+CREATE INDEX amendments_pid ON amendments (pid);
+CREATE TABLE amendment_cosigners (aid INTEGER NOT NULL, pid INTEGER NOT NULL, party TEXT NOT NULL,
+  PRIMARY KEY (aid, pid)) WITHOUT ROWID;
 -- What the text provides and the questions it raises, written by describe_texts.py
 -- from the debates only. provides is a JSON list of sentences; questions a JSON
 -- list of {question, positions: [{group, quote, speech_id, ...}]}; groups (prompt v2) a

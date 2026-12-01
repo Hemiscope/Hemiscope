@@ -5,13 +5,15 @@ import shutil
 import sqlite3
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
+from amendments import amendment_from_json
 from analyze_themes import load_jsonl, load_lexicon, run
 from build_analytics_db import SCHEMA, Builder, build, sessions
 from dossier_steps import parse_steps
 from extract_speeches import process_glob
-from reference_data import ReferenceData
+from reference_data import Actor, Membership, ReferenceData
 from speakers import SpeakerResolver
 
 
@@ -20,7 +22,9 @@ LEXICON_PATH = Path(__file__).resolve().parents[1] / "themes" / "lexicon.json"
 NO_OPEN_DATA = Path("/nonexistent-open-data")
 # Open data for the build: the adopted dossier of tests/fixtures/opendata, plus
 # the minimum around it (opendata_build): the dossier of bill 1100 debated in
-# the fixture reports, two real deposit documents and one vote.
+# the fixture reports, two real deposit documents, one vote, and the real
+# document PNREANR5L17BTC1490 with its dossier DLR5L17N51777 (the text the
+# amendment fixture amends).
 OPEN_DATA_FIXTURE = FIXTURE_DIR / "opendata_build"
 ADOPTED = json.loads((FIXTURE_DIR / "opendata" / "dossier_adopte.json").read_text(encoding="utf-8"))["dossierParlementaire"]
 ADOPTED_UID = ADOPTED["uid"]
@@ -34,6 +38,63 @@ def open_data_tree(root: Path) -> Path:
         base / "dossiers" / "json" / "dossierParlementaire" / f"{ADOPTED_UID}.json",
     )
     return base
+
+
+OPEN_DATA_AMENDMENTS = FIXTURE_DIR / "opendata"
+DEPUTY_AMENDMENT = amendment_from_json(json.loads((OPEN_DATA_AMENDMENTS / "amendement.json").read_text(encoding="utf-8")))
+GOVERNMENT_AMENDMENT = amendment_from_json(
+    json.loads((OPEN_DATA_AMENDMENTS / "amendement_gouvernement.json").read_text(encoding="utf-8"))
+)
+AMENDMENT_DOSSIER = "DLR5L17N51777"
+KNOWN_COSIGNER = DEPUTY_AMENDMENT.cosigners[0]
+
+
+class AmendmentTests(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.reference = ReferenceData(open_data_tree(Path(tmp.name)))
+        # Hand-made actors (no actor record in the fixtures): the author moved from
+        # "DR" to "EPR" the day before the amendment was filed.
+        self.reference.actors[DEPUTY_AMENDMENT.author_acteur] = Actor(
+            "", "", "", "",
+            groups=[Membership("2024-07-18", "2026-01-29", "DR"), Membership("2026-01-30", "", "EPR")],
+        )
+        self.reference.actors[KNOWN_COSIGNER] = Actor("", "", "", "", groups=[Membership("2024-07-18", "", "GDR")])
+        self.db = sqlite3.connect(":memory:")
+        self.addCleanup(self.db.close)
+        self.db.executescript(SCHEMA)
+        self.db.execute("INSERT INTO politicians VALUES (1, 'a', 'Author', 'EPR', ?)", (DEPUTY_AMENDMENT.author_acteur,))
+        self.db.execute("INSERT INTO politicians VALUES (2, 'b', 'Cosigner', 'GDR', ?)", (KNOWN_COSIGNER,))
+        self.builder = Builder(self.db, 1)
+
+    def test_amendment_points_to_dossier_author_and_group(self) -> None:
+        self.assertEqual(self.builder.add_amendments([DEPUTY_AMENDMENT], self.reference), 1)
+        row = self.db.execute("SELECT dossier_uid, pid, party, filed_on FROM amendments").fetchone()
+        self.assertEqual(row, (AMENDMENT_DOSSIER, 1, "EPR", "2026-01-30"))
+
+    def test_cosigners_get_their_group_and_unknown_ones_are_skipped(self) -> None:
+        self.builder.add_amendments([DEPUTY_AMENDMENT], self.reference)
+        self.assertEqual(self.db.execute("SELECT pid, party FROM amendment_cosigners").fetchall(), [(2, "GDR")])
+
+    def test_unknown_text_keeps_the_amendment_without_dossier(self) -> None:
+        self.builder.add_amendments([replace(DEPUTY_AMENDMENT, uid="X", text_ref="PRJLANR5L16B9999")], self.reference)
+        self.assertEqual(self.db.execute("SELECT dossier_uid FROM amendments WHERE uid = 'X'").fetchone()[0], "")
+
+    def test_duplicate_uid_is_stored_once(self) -> None:
+        self.assertEqual(self.builder.add_amendments([DEPUTY_AMENDMENT, DEPUTY_AMENDMENT], self.reference), 1)
+        self.assertEqual(self.builder.add_amendments([DEPUTY_AMENDMENT], self.reference), 0)
+
+    def test_government_amendment_has_no_pid_and_no_party(self) -> None:
+        self.builder.add_amendments([GOVERNMENT_AMENDMENT], self.reference)
+        row = self.db.execute("SELECT pid, party FROM amendments WHERE author_kind = 'government'").fetchone()
+        self.assertEqual(row, (None, ""))
+
+    def test_committee_amendment_has_no_pid_and_no_party(self) -> None:
+        committee = replace(DEPUTY_AMENDMENT, uid="C", author_kind="committee", author_organ="PO1")
+        self.builder.add_amendments([committee], self.reference)
+        self.assertEqual(self.db.execute("SELECT pid, party FROM amendments").fetchone(), (None, ""))
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM amendment_cosigners").fetchone()[0], 1)
 
 
 class SessionTests(unittest.TestCase):

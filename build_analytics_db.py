@@ -21,8 +21,10 @@ import argparse
 import json
 import sqlite3
 from collections import Counter, defaultdict
+from collections.abc import Iterable
 from datetime import date
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from analyze_project_ngrams import surface_content_tokens
 from asides import STYLE_FIELDS, find_mentions, mention_index, other_camps, split_name, style_counts
@@ -32,6 +34,11 @@ from ngram_distribution import ngrams
 from reference_data import DEFAULT_OPEN_DATA_DIR, ReferenceData, fold
 from speakers import SpeakerResolver
 from texts import DOSSIER_URL, group_speeches, texts_of_speech
+
+
+# amendments imports describe_texts, which imports this module: type-only import.
+if TYPE_CHECKING:
+    from amendments import Amendment
 
 
 DEFAULT_SPEECHES = Path("extracted_texts/project_full/speeches.jsonl")
@@ -395,6 +402,49 @@ class Builder:
         # An author listed twice keeps the first role: author before cosigner.
         self.db.executemany("INSERT OR IGNORE INTO dossier_authors VALUES (?, ?, ?, ?)", author_rows)
         return len(dossier_rows)
+
+    def add_amendments(self, amendments: Iterable[Amendment], reference: ReferenceData) -> int:
+        """Store amendments; returns the number of rows inserted (a known uid is ignored).
+
+        The group is the one on the filing day, for a deputy author and for every
+        cosigner. Government and committee amendments have no pid and no group.
+        """
+        by_acteur = {
+            acteur_id: pid
+            for acteur_id, pid in self.db.execute("SELECT acteur_id, pid FROM politicians WHERE acteur_id != ''")
+        }
+
+        def party_of(acteur_id: str, day: str) -> str:
+            actor = reference.actor(acteur_id)
+            return actor.party_on(day) if actor and day else ""
+
+        inserted = 0
+        for amendment in amendments:
+            deputy = amendment.author_kind == "deputy"
+            cursor = self.db.execute(
+                "INSERT OR IGNORE INTO amendments (uid, number, dossier_uid, text_ref, author_kind, pid, party,"
+                " article, status, filed_on, summary) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    amendment.uid, amendment.number, reference.document_to_dossier.get(amendment.text_ref, ""),
+                    amendment.text_ref, amendment.author_kind,
+                    by_acteur.get(amendment.author_acteur) if deputy else None,
+                    party_of(amendment.author_acteur, amendment.filed_on) if deputy else "",
+                    amendment.article, amendment.status, amendment.filed_on, amendment.summary,
+                ),
+            )
+            if cursor.rowcount != 1:
+                continue
+            inserted += 1
+            aid = cursor.lastrowid
+            self.db.executemany(
+                "INSERT OR IGNORE INTO amendment_cosigners VALUES (?, ?, ?)",
+                (
+                    (aid, by_acteur[acteur_id], party_of(acteur_id, amendment.filed_on))
+                    for acteur_id in amendment.cosigners
+                    if acteur_id in by_acteur
+                ),
+            )
+        return inserted
 
     def add_texts(self, reference: ReferenceData, raw_speeches: list[dict]) -> int:
         """One row per text debated, with its days, its votes and its final vote."""
