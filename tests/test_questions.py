@@ -44,6 +44,15 @@ class QuestionsTest(unittest.TestCase):
         self.assertEqual((q.answered_on, q.status), ("", ""))
         self.assertRegex(q.asked_on, DATE)
 
+    def test_published_answer_without_text_date_uses_closure_date(self) -> None:
+        raw = load("question_qe.json")
+        closure_date = raw["question"]["cloture"]["dateCloture"]
+        raw["question"]["textesReponse"] = None
+        q = question_from_json(raw)
+        self.assertEqual((q.status, q.answered_on), ("REP_PUB", closure_date))
+        raw["question"]["cloture"]["codeCloture"] = "AU"
+        self.assertEqual(question_from_json(raw).answered_on, "")
+
     def test_government_question(self) -> None:
         q = question_from_json(load("question_qg.json"))
         self.assertEqual(q.kind, "QG")

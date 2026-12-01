@@ -62,6 +62,14 @@ def asked_on_of(body: dict) -> str:
     return text_of(child(last(child(body, "minAttribs", "minAttrib")), "infoJO", "dateJO"))
 
 
+def answered_on_of(body: dict) -> str:
+    answered = text_of(child(first(child(body, "textesReponse", "texteReponse")), "infoJO", "dateJO"))
+    if answered or text_of(child(body, "cloture", "codeCloture")) != "REP_PUB":
+        return answered
+    # A published answer sometimes lacks its text: the closure date is the JO date.
+    return text_of(child(body, "cloture", "dateCloture"))
+
+
 def question_from_json(raw: dict) -> Question:
     body = raw["question"]
     return Question(
@@ -72,7 +80,7 @@ def question_from_json(raw: dict) -> Question:
         ministry=ministry_of(body),
         subject=subject_of(body),
         asked_on=asked_on_of(body),
-        answered_on=text_of(child(first(child(body, "textesReponse", "texteReponse")), "infoJO", "dateJO")),
+        answered_on=answered_on_of(body),
         status=text_of(child(body, "cloture", "codeCloture")),
     )
 
