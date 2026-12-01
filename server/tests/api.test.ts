@@ -328,6 +328,14 @@ test("terms, method and about pages are served", async () => {
   assert.doesNotMatch(terms, /recontact/);
 });
 
+test("the home page offers sign-in, which opens the email dialog on the dashboard", async () => {
+  const { request } = await startTestApp();
+  const home = await (await request("/")).text();
+  assert.match(home, /<a[^>]*href="\/hemicycle\?connexion=1"[^>]*>Se connecter<\/a>/);
+  const gate = await (await request("/quota-gate.js")).text();
+  assert.match(gate, /params\.has\("connexion"\)/);
+});
+
 test("/ is the home page unless the link carries dashboard parameters", async () => {
   const { request } = await startTestApp();
   const isHome = (html: string) => /class="page-body landing-body"/.test(html);

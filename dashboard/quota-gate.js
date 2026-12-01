@@ -368,6 +368,29 @@ window.PolititiaGate = (function createGate() {
     message.hidden = false;
   }
 
+  function showSignIn() {
+    show({
+      title: "Se connecter",
+      lead: "Indiquez votre adresse email : vous recevez un lien de connexion. Si vous vous êtes déjà inscrit, vous retrouvez votre compte ; sinon il est créé quand vous ouvrez le lien.",
+    });
+  }
+
+  // « Se connecter » on the home page links to /hemicycle?connexion=1: open the
+  // sign-in dialog there, unless the visitor is already signed in.
+  async function readSignInRequest() {
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has("connexion")) {
+      return;
+    }
+    params.delete("connexion");
+    const query = params.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`);
+    const payload = await refreshSession().catch(() => null);
+    if (!payload?.session?.email) {
+      showSignIn();
+    }
+  }
+
   // Better Auth redirects to /?verifie=1 once the link is verified, or adds
   // ?error=... when the link is expired or already used.
   function readVerificationResult() {
@@ -413,16 +436,12 @@ window.PolititiaGate = (function createGate() {
     $("closeGate")?.addEventListener("click", () => hide());
     $("accessGate")?.addEventListener("close", () => stopPolling());
     $("accountButton")?.addEventListener("click", () => openAccount());
-    $("signInButton")?.addEventListener("click", () =>
-      show({
-        title: "Se connecter",
-        lead: "Indiquez votre adresse email : vous recevez un lien de connexion. Si vous vous êtes déjà inscrit, vous retrouvez votre compte ; sinon il est créé quand vous ouvrez le lien.",
-      }),
-    );
+    $("signInButton")?.addEventListener("click", () => showSignIn());
     $("closeAccount")?.addEventListener("click", () => $("accountDialog").close());
     $("signOutButton")?.addEventListener("click", () => signOut());
     $("deleteAccountButton")?.addEventListener("click", () => deleteAccount());
     readVerificationResult();
+    readSignInRequest();
   }
 
   return { state, updateFrom, view, newInteractionId, show, hide, bind, renderChip, toast, GateError };
