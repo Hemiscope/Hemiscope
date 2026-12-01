@@ -1,0 +1,38 @@
+{
+ "document": {
+  "@xsi:type": "texteLoi_Type",
+  "uid": "PIONSNR5S459B0026",
+  "legislature": null,
+  "cycleDeVie": {
+   "chrono": {
+    "dateCreation": "2024-10-16T00:00:00.000+02:00",
+    "dateDepot": "2024-10-10T00:00:00.000+02:00",
+    "datePublication": "2025-02-20T00:00:00.000+01:00",
+    "datePublicationWeb": null
+   }
+  },
+  "denominationStructurelle": "Proposition de loi",
+  "titres": {
+   "titrePrincipal": "proposition de loi relative à la lutte contre l'antisémitisme dans l'enseignement supérieur",
+   "titrePrincipalCourt": "relative à la lutte contre l'antisémitisme dans l'enseignement supérieur"
+  },
+  "dossierRef": "DLR5L17N50724",
+  "auteurs": {
+   "auteur": [
+    {
+     "acteur": {
+      "acteurRef": "PA775250",
+      "qualite": "auteur"
+     }
+    },
+    {
+     "acteur": {
+      "acteurRef": "PA775226",
+      "qualite": "auteur"
+     }
+    }
+   ]
+  },
+  "coSignataires": null
+ }
+}

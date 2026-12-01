@@ -21,6 +21,8 @@ import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from dossier_steps import DossierStep, parse_steps
+
 
 DEFAULT_OPEN_DATA_DIR = Path("data/raw/opendata")
 GOVERNMENT = "GOUV"
@@ -77,12 +79,80 @@ def fold(text: str) -> str:
     return re.sub(r"\s+", " ", simple).strip()
 
 
+def is_nil(value: object) -> bool:
+    """The open data writes an empty element as {"@xsi:nil": "true"}."""
+    return isinstance(value, dict) and value.get("@xsi:nil") == "true"
+
+
 def as_list(value: object) -> list:
-    if value is None:
+    if value is None or is_nil(value):
         return []
     if isinstance(value, list):
         return value
     return [value]
+
+
+def _text(value: object) -> str:
+    return value.strip() if isinstance(value, str) else ""
+
+
+def dossier_kind(procedure: str, document_uids: list[str] | tuple[str, ...] = ()) -> str:
+    """projet, proposition or resolution, from the procedure label ("" otherwise).
+
+    "Projet ou proposition de loi constitutionnelle/organique" says neither: the
+    text deposited tells (PRJL is a government bill, PION a member's bill).
+    """
+    label = procedure.lower()
+    if "résolution" in label or "resolution" in label:
+        return "resolution"
+    if "projet ou proposition" in label:
+        if any(uid.startswith("PRJL") for uid in document_uids):
+            return "projet"
+        if any(uid.startswith("PION") for uid in document_uids):
+            return "proposition"
+        return ""
+    if "projet" in label:
+        return "projet"
+    if "proposition" in label:
+        return "proposition"
+    return ""
+
+
+def _document_signatories(raw: dict) -> tuple[list[str], list[str]]:
+    """(authors, cosigners) of a document: auteurs by quality, then coSignataires
+    that have not withdrawn their signature."""
+    authors: list[str] = []
+    cosigners: list[str] = []
+    block = raw.get("auteurs")
+    for item in as_list(block.get("auteur") if isinstance(block, dict) else None):
+        acteur = item.get("acteur") if isinstance(item, dict) else None
+        if not isinstance(acteur, dict) or not _text(acteur.get("acteurRef")):
+            continue
+        quality = _text(acteur.get("qualite")).lower()
+        if quality == "auteur":
+            authors.append(acteur["acteurRef"].strip())
+        elif quality == "cosignataire":
+            cosigners.append(acteur["acteurRef"].strip())
+    block = raw.get("coSignataires")
+    for item in as_list(block.get("coSignataire") if isinstance(block, dict) else None):
+        acteur = item.get("acteur") if isinstance(item, dict) else None
+        if isinstance(acteur, dict) and _text(acteur.get("acteurRef")) and not _text(item.get("dateRetraitCosignature")):
+            cosigners.append(acteur["acteurRef"].strip())
+    authors = list(dict.fromkeys(authors))
+    return authors, [uid for uid in dict.fromkeys(cosigners) if uid not in authors]
+
+
+def _initiators(raw: dict) -> list[str]:
+    initiateur = raw.get("initiateur")
+    if not isinstance(initiateur, dict) or is_nil(initiateur):
+        return []
+    acteurs = initiateur.get("acteurs")
+    refs = [
+        _text(item.get("acteurRef"))
+        for item in as_list(acteurs.get("acteur") if isinstance(acteurs, dict) else None)
+        if isinstance(item, dict)
+    ]
+    return list(dict.fromkeys(ref for ref in refs if ref))
 
 
 def _load(path: Path, root_key: str) -> dict:
@@ -166,6 +236,13 @@ class Dossier:
     document_titles: list[str] = field(default_factory=list)
     # Last segment of the dossier page on assemblee-nationale.fr.
     path: str = ""
+    # projet, proposition, resolution or "" (procedureParlementaire.libelle).
+    kind: str = ""
+    # Acteur uids: the authors and cosigners of the first deposited document,
+    # else every initiateur of the dossier as an author.
+    authors: list[str] = field(default_factory=list)
+    cosigners: list[str] = field(default_factory=list)
+    steps: list[DossierStep] = field(default_factory=list)
 
 
 @dataclass
@@ -193,6 +270,7 @@ class ReferenceData:
         self.actors: dict[str, Actor] = {}
         self.dossiers: dict[str, Dossier] = {}
         self.bill_to_dossier: dict[str, str] = {}
+        self.document_to_dossier: dict[str, str] = {}
         self._title_needles: list[tuple[str, Dossier]] | None = None
         self._load_organs()
         self._load_actors()
@@ -267,6 +345,7 @@ class ReferenceData:
         # opened in the 16th, debated as bill n° 1191). It only counts once one of its
         # documents carries a 17th-legislature number.
         carried: dict[str, Dossier] = {}
+        initiators: dict[str, list[str]] = {}
         for path in dossier_dir.glob("*.json"):
             raw = _load(path, "dossierParlementaire")
             committee = self._committee_in_charge(raw.get("actesLegislatifs"))
@@ -274,24 +353,28 @@ class ReferenceData:
             dossier = Dossier(
                 uid=raw["uid"],
                 title=(raw.get("titreDossier") or {}).get("titre") or "",
-                procedure=(raw.get("procedureParlementaire") or {}).get("libelle") or "",
+                procedure=_text((raw.get("procedureParlementaire") or {}).get("libelle")),
                 committee=abbrev,
                 domain=COMMITTEE_DOMAINS.get(abbrev, ""),
                 path=(raw.get("titreDossier") or {}).get("titreChemin") or raw["uid"],
+                steps=parse_steps(raw.get("actesLegislatifs")),
             )
+            initiators[dossier.uid] = _initiators(raw)
             if str(raw.get("legislature")) == "17":
                 self.dossiers[raw["uid"]] = dossier
             else:
                 carried[raw["uid"]] = dossier
+        documents: dict[str, list[str]] = {}
+        # Earliest document of each dossier: ((no date, deposit date, uid), authors, cosigners).
+        first_document: dict[str, tuple[tuple[bool, str, str], list[str], list[str]]] = {}
         document_dir = self.base_dir / "dossiers" / "json" / "document"
-        if not document_dir.is_dir():
-            return
         carried_documents: dict[str, list[tuple[str, str | None]]] = {}
-        for path in document_dir.glob("*.json"):
+        for path in document_dir.glob("*.json") if document_dir.is_dir() else ():
             raw = _load(path, "document")
-            dossier_uid = raw.get("dossierRef") or ""
+            dossier_uid = _text(raw.get("dossierRef"))
+            uid = raw.get("uid", "")
             title = ((raw.get("titres") or {}).get("titrePrincipal")) or ""
-            match = DOCUMENT_NUMBER_RE.search(raw.get("uid", ""))
+            match = DOCUMENT_NUMBER_RE.search(uid)
             number = normalize_bill_number(match.group(1)) if match else None
             if dossier_uid in self.dossiers:
                 if title:
@@ -300,15 +383,29 @@ class ReferenceData:
                     self.bill_to_dossier.setdefault(number, dossier_uid)
             elif dossier_uid in carried:
                 carried_documents.setdefault(dossier_uid, []).append((title, number))
-        for dossier_uid, documents in carried_documents.items():
-            if not any(number for _, number in documents):
+            else:
+                continue
+            documents.setdefault(dossier_uid, []).append(uid)
+            deposit = _text(((raw.get("cycleDeVie") or {}).get("chrono") or {}).get("dateDepot"))[:10]
+            key = (not deposit, deposit, uid)
+            if dossier_uid not in first_document or key < first_document[dossier_uid][0]:
+                first_document[dossier_uid] = (key, *_document_signatories(raw))
+        for dossier_uid, items in carried_documents.items():
+            if not any(number for _, number in items):
                 continue
             dossier = carried[dossier_uid]
             self.dossiers[dossier_uid] = dossier
-            dossier.document_titles.extend(title for title, _ in documents if title)
-            for _, number in documents:
+            dossier.document_titles.extend(title for title, _ in items if title)
+            for _, number in items:
                 if number:
                     self.bill_to_dossier.setdefault(number, dossier_uid)
+        for dossier in self.dossiers.values():
+            uids = documents.get(dossier.uid, [])
+            self.document_to_dossier.update((uid, dossier.uid) for uid in uids)
+            dossier.kind = dossier_kind(dossier.procedure, uids)
+            _key, authors, cosigners = first_document.get(dossier.uid, (None, [], []))
+            dossier.authors = authors or initiators.get(dossier.uid, [])
+            dossier.cosigners = [uid for uid in cosigners if uid not in dossier.authors]
 
     @staticmethod
     def _committee_in_charge(acts: object) -> str:

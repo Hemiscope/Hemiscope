@@ -160,7 +160,7 @@ export function buildAnalyticsFixture(): string {
     insertTheme.run(sid, "lois", "lois", "domain", null, "[]", "", "");
   }
 
-  const insertVote = db.prepare("INSERT INTO votes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+  const insertVote = db.prepare("INSERT INTO votes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
   // Declared positions contradict the tallies on purpose.
   insertVote.run(
     1,
@@ -178,6 +178,7 @@ export function buildAnalyticsFixture(): string {
       LFI_NFP: { pour: 11, contre: 1, abstention: 0, members: 12 },
       RN: { pour: 0, contre: 1, abstention: 0, members: 1 },
     }),
+    "DLR5L17N1",
   );
   insertVote.run(
     2,
@@ -195,6 +196,7 @@ export function buildAnalyticsFixture(): string {
       LFI_NFP: { pour: 7, contre: 0, abstention: 0, members: 12 },
       RN: { pour: 0, contre: 0, abstention: 0, members: 1 },
     }),
+    "",
   );
   insertVote.run(
     3,
@@ -212,6 +214,7 @@ export function buildAnalyticsFixture(): string {
       LFI_NFP: { pour: 11, contre: 0, abstention: 1, members: 12 },
       RN: { pour: 1, contre: 0, abstention: 0, members: 1 },
     }),
+    "",
   );
   const insertPosition = db.prepare("INSERT INTO vote_positions VALUES (?, ?, ?, ?)");
   ALICES.forEach((_id, index) => {

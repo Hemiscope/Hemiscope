@@ -7,7 +7,9 @@ Everything a visitor can filter by date lives here, aggregated by month:
   server can rank "their words" and compute Dirichlet log-odds for the chosen
   months (``server/src/lexical.ts``);
 - theme attributions with their excerpt (``analyze_themes.py``);
-- public votes and positions (``--votes``), stances (``analyze_stances.py``).
+- public votes and positions (``--votes``), stances (``analyze_stances.py``);
+- legislative dossiers with their steps and authors, and the dossiers each
+  speech and vote belongs to.
 
 N-grams said fewer than ``--min-ngram-count`` times in the whole corpus are
 dropped: they can never be distinctive, and they would triple the size.
@@ -24,11 +26,12 @@ from pathlib import Path
 
 from analyze_project_ngrams import surface_content_tokens
 from asides import STYLE_FIELDS, find_mentions, mention_index, other_camps, split_name, style_counts
+from dossier_steps import dossier_flags
 from lexical_stats import DEFAULT_ALPHA0
 from ngram_distribution import ngrams
 from reference_data import DEFAULT_OPEN_DATA_DIR, ReferenceData, fold
 from speakers import SpeakerResolver
-from texts import group_speeches
+from texts import DOSSIER_URL, group_speeches, texts_of_speech
 
 
 DEFAULT_SPEECHES = Path("extracted_texts/project_full/speeches.jsonl")
@@ -118,6 +121,7 @@ class Builder:
     def add_speeches(self, raw_speeches: list[dict], resolver: SpeakerResolver) -> None:
         politicians: list[tuple] = []
         speeches: list[tuple] = []
+        speech_dossiers: list[tuple[int, str]] = []
         for raw in raw_speeches:
             identity = resolver.resolve(raw)
             if identity is None or not raw.get("date"):
@@ -138,8 +142,13 @@ class Builder:
             ))
             self.speech_rows.append((pid, identity.party_at_speech, month, raw.get("session_uid") or raw["date"], tokens))
             self._add_style(pid, identity.party_at_speech, month, raw.get("text") or "")
+            if resolver.reference is not None:
+                speech_dossiers.extend(
+                    (sid, dossier.uid) for _key, _title, dossier, _number in texts_of_speech(resolver.reference, raw) if dossier
+                )
         self.db.executemany("INSERT INTO politicians VALUES (?, ?, ?, ?, ?)", politicians)
         self.db.executemany("INSERT INTO speeches VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", speeches)
+        self.db.executemany("INSERT OR IGNORE INTO speech_dossiers VALUES (?, ?)", speech_dossiers)
         self._flush_style()
 
     def _add_style(self, pid: int, party: str, month: str, text: str) -> None:
@@ -345,7 +354,7 @@ class Builder:
             vote_rows.append((
                 vid, vote.uid, vote.number, vote.date, vote.title, int(vote.adopted), vote.vote_type,
                 int(is_key_vote(vote)), dossier.title if dossier else "", json.dumps(vote.group_majority),
-                json.dumps(vote.group_counts),
+                json.dumps(vote.group_counts), dossier.uid if dossier else "",
             ))
             for acteur_id, position in vote.positions.items():
                 pid = by_acteur.get(acteur_id)
@@ -355,11 +364,37 @@ class Builder:
                 position_rows.append((vid, pid, actor.party_on(vote.date), position))
             for theme in vote_themes(vote, dossier):
                 theme_rows.append((vid, theme))
-        self.db.executemany("INSERT INTO votes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", vote_rows)
+        self.db.executemany("INSERT INTO votes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", vote_rows)
         self.db.executemany("INSERT OR IGNORE INTO vote_positions VALUES (?, ?, ?, ?)", position_rows)
         self.db.executemany("INSERT OR IGNORE INTO vote_themes VALUES (?, ?)", theme_rows)
         self.db.executemany("INSERT INTO politician_seats VALUES (?, ?, ?)", latest_seats(votes, by_acteur))
         return len(vote_rows)
+
+    def add_dossiers(self, reference: ReferenceData) -> int:
+        """One row per dossier, with its dated steps and its authors and cosigners."""
+        by_acteur = {
+            acteur_id: pid
+            for acteur_id, pid in self.db.execute("SELECT acteur_id, pid FROM politicians WHERE acteur_id != ''")
+        }
+        dossier_rows, step_rows, author_rows = [], [], []
+        for dossier in reference.dossiers.values():
+            flags = dossier_flags(dossier.steps)
+            dossier_rows.append((
+                dossier.uid, dossier.title, dossier.kind, dossier.procedure, dossier.committee,
+                DOSSIER_URL.format(path=dossier.path or dossier.uid), int(flags.accelerated), int(flags.cmp),
+                flags.cc_referral, flags.cc_decision, flags.cc_decision_label, flags.promulgated,
+            ))
+            step_rows.extend(
+                (dossier.uid, position, step.code, step.chamber, step.date, step.label, step.organ)
+                for position, step in enumerate(dossier.steps, start=1)
+            )
+            author_rows.extend((dossier.uid, acteur_id, by_acteur.get(acteur_id), "author") for acteur_id in dossier.authors)
+            author_rows.extend((dossier.uid, acteur_id, by_acteur.get(acteur_id), "cosigner") for acteur_id in dossier.cosigners)
+        self.db.executemany("INSERT INTO dossiers VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", dossier_rows)
+        self.db.executemany("INSERT INTO dossier_steps VALUES (?, ?, ?, ?, ?, ?, ?)", step_rows)
+        # An author listed twice keeps the first role: author before cosigner.
+        self.db.executemany("INSERT OR IGNORE INTO dossier_authors VALUES (?, ?, ?, ?)", author_rows)
+        return len(dossier_rows)
 
     def add_texts(self, reference: ReferenceData, raw_speeches: list[dict]) -> int:
         """One row per text debated, with its days, its votes and its final vote."""
@@ -518,6 +553,7 @@ def build(
     corpus_totals = builder.add_ngrams()
     builder.add_themes(attributions)
     vote_count = builder.add_votes(reference, vote_theme_matcher())
+    builder.add_dossiers(reference)
     text_count = builder.add_texts(reference, raw_speeches)
     builder.add_descriptions(descriptions or [])
     builder.add_stances(stances or [])

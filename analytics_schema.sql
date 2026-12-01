@@ -45,7 +45,8 @@ CREATE INDEX theme_attributions_sid ON theme_attributions (sid);
 CREATE TABLE votes (
   vid INTEGER PRIMARY KEY, uid TEXT UNIQUE NOT NULL, number INTEGER NOT NULL, date TEXT NOT NULL,
   title TEXT NOT NULL, adopted INTEGER NOT NULL, vote_type TEXT NOT NULL, is_key INTEGER NOT NULL,
-  dossier_title TEXT NOT NULL, group_majority TEXT NOT NULL, group_counts TEXT NOT NULL
+  dossier_title TEXT NOT NULL, group_majority TEXT NOT NULL, group_counts TEXT NOT NULL,
+  dossier_uid TEXT NOT NULL
 );
 CREATE INDEX votes_date ON votes (date);
 CREATE TABLE vote_positions (
@@ -140,6 +141,25 @@ CREATE TABLE text_days (
 ) WITHOUT ROWID;
 CREATE INDEX text_days_date ON text_days (date);
 CREATE TABLE text_votes (tid INTEGER NOT NULL, vid INTEGER NOT NULL, PRIMARY KEY (tid, vid)) WITHOUT ROWID;
+-- Legislative dossiers of reference_data.py (17th legislature, or taken up again
+-- in it). kind: projet, proposition, resolution or "". Dates are "" when the
+-- step did not happen. Steps follow dossier_steps.parse_steps order (by date).
+CREATE TABLE dossiers (
+  uid TEXT PRIMARY KEY, title TEXT NOT NULL, kind TEXT NOT NULL, procedure TEXT NOT NULL,
+  committee TEXT NOT NULL, url TEXT NOT NULL, accelerated INTEGER NOT NULL, cmp INTEGER NOT NULL,
+  cc_referral TEXT NOT NULL, cc_decision TEXT NOT NULL, cc_decision_label TEXT NOT NULL,
+  promulgated TEXT NOT NULL
+);
+CREATE TABLE dossier_steps (dossier_uid TEXT NOT NULL, position INTEGER NOT NULL, code TEXT NOT NULL,
+  chamber TEXT NOT NULL, date TEXT NOT NULL, label TEXT NOT NULL, organ TEXT NOT NULL,
+  PRIMARY KEY (dossier_uid, position)) WITHOUT ROWID;
+-- role: author | cosigner. pid is NULL for an acteur who never spoke (a senator, a minister...).
+CREATE TABLE dossier_authors (dossier_uid TEXT NOT NULL, acteur_id TEXT NOT NULL, pid INTEGER,
+  role TEXT NOT NULL, PRIMARY KEY (dossier_uid, acteur_id)) WITHOUT ROWID;
+-- The dossiers a speech belongs to (texts.texts_of_speech): one row per dossier of a joint debate.
+CREATE TABLE speech_dossiers (sid INTEGER NOT NULL, dossier_uid TEXT NOT NULL,
+  PRIMARY KEY (sid, dossier_uid)) WITHOUT ROWID;
+CREATE INDEX speech_dossiers_dossier ON speech_dossiers (dossier_uid);
 -- What the text provides and the questions it raises, written by describe_texts.py
 -- from the debates only. provides is a JSON list of sentences; questions a JSON
 -- list of {question, positions: [{group, quote, speech_id, ...}]}; groups (prompt v2) a

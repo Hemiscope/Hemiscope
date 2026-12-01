@@ -84,6 +84,7 @@ type VoteRow = {
   dossier_title: string;
   group_majority: string;
   group_counts: string;
+  dossier_uid: string;
 };
 
 type GroupCounts = { pour: number; contre: number; abstention: number; members?: number };

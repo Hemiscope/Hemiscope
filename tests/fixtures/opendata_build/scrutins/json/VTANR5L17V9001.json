@@ -1,0 +1,12 @@
+{
+ "scrutin": {
+  "uid": "VTANR5L17V9001",
+  "numero": "9001",
+  "dateScrutin": "2025-07-01",
+  "titre": "l'ensemble de la proposition de loi relative à la lutte contre l'antisémitisme dans l'enseignement supérieur (texte de la commission mixte paritaire)",
+  "sort": {"code": "adopté"},
+  "typeVote": {"codeTypeVote": "SPS"},
+  "syntheseVote": {"decompte": {"pour": "1", "contre": "0", "abstentions": "0"}},
+  "ventilationVotes": {"organe": {"groupes": {"groupe": []}}}
+ }
+}
