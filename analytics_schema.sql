@@ -45,7 +45,8 @@ CREATE INDEX theme_attributions_sid ON theme_attributions (sid);
 CREATE TABLE votes (
   vid INTEGER PRIMARY KEY, uid TEXT UNIQUE NOT NULL, number INTEGER NOT NULL, date TEXT NOT NULL,
   title TEXT NOT NULL, adopted INTEGER NOT NULL, vote_type TEXT NOT NULL, is_key INTEGER NOT NULL,
-  dossier_title TEXT NOT NULL, group_majority TEXT NOT NULL, group_counts TEXT NOT NULL
+  dossier_title TEXT NOT NULL, group_majority TEXT NOT NULL, group_counts TEXT NOT NULL,
+  dossier_uid TEXT NOT NULL
 );
 CREATE INDEX votes_date ON votes (date);
 CREATE TABLE vote_positions (
@@ -140,6 +141,50 @@ CREATE TABLE text_days (
 ) WITHOUT ROWID;
 CREATE INDEX text_days_date ON text_days (date);
 CREATE TABLE text_votes (tid INTEGER NOT NULL, vid INTEGER NOT NULL, PRIMARY KEY (tid, vid)) WITHOUT ROWID;
+-- Legislative dossiers of reference_data.py (17th legislature, or taken up again
+-- in it). kind: projet, proposition, resolution or "". Dates are "" when the
+-- step did not happen. Steps follow dossier_steps.parse_steps order (by date).
+CREATE TABLE dossiers (
+  uid TEXT PRIMARY KEY, title TEXT NOT NULL, kind TEXT NOT NULL, procedure TEXT NOT NULL,
+  committee TEXT NOT NULL, url TEXT NOT NULL, accelerated INTEGER NOT NULL, cmp INTEGER NOT NULL,
+  cc_referral TEXT NOT NULL, cc_decision TEXT NOT NULL, cc_decision_label TEXT NOT NULL,
+  promulgated TEXT NOT NULL
+);
+CREATE TABLE dossier_steps (dossier_uid TEXT NOT NULL, position INTEGER NOT NULL, code TEXT NOT NULL,
+  chamber TEXT NOT NULL, date TEXT NOT NULL, label TEXT NOT NULL, organ TEXT NOT NULL,
+  PRIMARY KEY (dossier_uid, position)) WITHOUT ROWID;
+-- role: author | cosigner. pid is NULL for an acteur who never spoke (a senator, a minister...).
+CREATE TABLE dossier_authors (dossier_uid TEXT NOT NULL, acteur_id TEXT NOT NULL, pid INTEGER,
+  role TEXT NOT NULL, PRIMARY KEY (dossier_uid, acteur_id)) WITHOUT ROWID;
+-- The dossiers a speech belongs to (texts.texts_of_speech): one row per dossier of a joint debate.
+CREATE TABLE speech_dossiers (sid INTEGER NOT NULL, dossier_uid TEXT NOT NULL,
+  PRIMARY KEY (sid, dossier_uid)) WITHOUT ROWID;
+CREATE INDEX speech_dossiers_dossier ON speech_dossiers (dossier_uid);
+-- Amendments (amendments.py). author_kind: deputy | government | committee. pid and
+-- party are set for a deputy author only (party = group on filed_on); dossier_uid is ""
+-- when the amended text is not in a known dossier. state is the processing state code
+-- (DI discussed, ET in progress, AC to discuss, IR* inadmissible, RT withdrawn...); status
+-- (the outcome) is empty for a large share. A cosigner who never spoke is not listed.
+CREATE TABLE amendments (
+  aid INTEGER PRIMARY KEY, uid TEXT UNIQUE NOT NULL, number TEXT NOT NULL, dossier_uid TEXT NOT NULL,
+  text_ref TEXT NOT NULL, author_kind TEXT NOT NULL, pid INTEGER, party TEXT NOT NULL,
+  article TEXT NOT NULL, status TEXT NOT NULL, filed_on TEXT NOT NULL, summary TEXT NOT NULL,
+  state TEXT NOT NULL
+);
+CREATE INDEX amendments_dossier ON amendments (dossier_uid);
+CREATE INDEX amendments_pid ON amendments (pid);
+CREATE TABLE amendment_cosigners (aid INTEGER NOT NULL, pid INTEGER NOT NULL, party TEXT NOT NULL,
+  PRIMARY KEY (aid, pid)) WITHOUT ROWID;
+-- Written (QE), government (QG) and oral (QOSD) questions (questions.py). pid is NULL
+-- when the author never spoke; party is the author's group on asked_on ("" if unknown).
+-- answered_on and status are "" while the question is open.
+CREATE TABLE questions (
+  qid INTEGER PRIMARY KEY, uid TEXT UNIQUE NOT NULL, kind TEXT NOT NULL, number TEXT NOT NULL,
+  pid INTEGER, party TEXT NOT NULL, ministry TEXT NOT NULL, subject TEXT NOT NULL,
+  asked_on TEXT NOT NULL, answered_on TEXT NOT NULL, status TEXT NOT NULL
+);
+CREATE INDEX questions_pid ON questions (pid);
+CREATE INDEX questions_ministry ON questions (ministry, asked_on);
 -- What the text provides and the questions it raises, written by describe_texts.py
 -- from the debates only. provides is a JSON list of sentences; questions a JSON
 -- list of {question, positions: [{group, quote, speech_id, ...}]}; groups (prompt v2) a

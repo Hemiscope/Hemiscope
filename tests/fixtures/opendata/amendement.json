@@ -1,0 +1,189 @@
+{
+  "amendement": {
+    "@xmlns": "http://schemas.assemblee-nationale.fr/referentiel",
+    "uid": "AMANR5L17PO838901BTC1490P0D1N000012",
+    "chronotag": "1770159573270",
+    "legislature": "17",
+    "identification": {
+      "numeroLong": "12",
+      "numeroOrdreDepot": "12",
+      "prefixeOrganeExamen": "AN",
+      "numeroRect": "0"
+    },
+    "examenRef": "EXANR5L17PO838901BTC1490P0D1",
+    "texteLegislatifRef": "PNREANR5L17BTC1490",
+    "triAmendement": "eaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaapi",
+    "cardinaliteAmdtMultiples": "1",
+    "amendementParentRef": {
+      "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+      "@xsi:nil": "true"
+    },
+    "signataires": {
+      "auteur": {
+        "typeAuteur": "Député",
+        "gouvernementRef": {
+          "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+          "@xsi:nil": "true"
+        },
+        "acteurRef": "PA840947",
+        "groupePolitiqueRef": "PO845439",
+        "auteurRapporteurOrganeRef": {
+          "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+          "@xsi:nil": "true"
+        }
+      },
+      "cosignataires": {
+        "acteurRef": [
+          "PA610968",
+          "PA793780",
+          "PA588884",
+          "PA841701",
+          "PA795362",
+          "PA795454",
+          "PA840997",
+          "PA841885",
+          "PA841507",
+          "PA794008",
+          "PA721210",
+          "PA793452",
+          "PA841351",
+          "PA793980",
+          "PA795010",
+          "PA841419",
+          "PA842013",
+          "PA794022",
+          "PA794146",
+          "PA841223",
+          "PA795636",
+          "PA842045",
+          "PA793708",
+          "PA793664",
+          "PA794154",
+          "PA794778",
+          "PA795076",
+          "PA722142",
+          "PA610002",
+          "PA795808",
+          "PA796018",
+          "PA736201",
+          "PA841713",
+          "PA793948",
+          "PA2940"
+        ]
+      },
+      "suffixe": {
+        "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+        "@xsi:nil": "true"
+      },
+      "libelle": "Mme&#160;Catherine&#160;Hervieu,  M.&#160;Amirshahi, Mme&#160;Arrighi, Mme&#160;Autain, Mme&#160;Balage&#160;El&#160;Mariky, Mme&#160;Belluco, M.&#160;Ben&#160;Cheikh, M.&#160;Biteau, M.&#160;Arnaud&#160;Bonnet, M.&#160;Nicolas&#160;Bonnet, Mme&#160;Chatelain, M.&#160;Corbi&#232;re, M.&#160;Davi, M.&#160;Duplessy, M.&#160;Fournier, Mme&#160;Garin, M.&#160;Damien&#160;Girard, M.&#160;Gustave, M.&#160;Iordanoff, Mme&#160;Laernoes, M.&#160;Lahais, M.&#160;Lucas-Lundy, Mme&#160;Ozenne, M.&#160;Peytavie, Mme&#160;Pochon, M.&#160;Raux, Mme&#160;Regol, Mme&#160;Sandrine&#160;Rousseau, M.&#160;Ruffin, Mme&#160;Sas, Mme&#160;Sebaihi, Mme&#160;Simonnet, Mme&#160;Taill&#233;-Polian, M.&#160;Tavernier, M.&#160;Thierry et Mme&#160;Voynet"
+    },
+    "pointeurFragmentTexte": {
+      "partieAmendableRef": {
+        "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+        "@xsi:nil": "true"
+      },
+      "division": {
+        "titre": "Article unique",
+        "articleDesignationCourte": "ART. UNIQUE",
+        "articleDesignation": "ARTICLE UNIQUE",
+        "type": "ARTICLE",
+        "avant_A_Apres": "A",
+        "divisionRattachee": {
+          "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+          "@xsi:nil": "true"
+        },
+        "articleAdditionnel": "false",
+        "chapitreAdditionnel": "false",
+        "urlDivisionTexteVise": "/17/textes/1490.asp#D_Article_unique"
+      },
+      "amendementStandard": {
+        "alinea": {
+          "avant_A_Apres": "Apres",
+          "numero": "25",
+          "alineaDesignation": "Après l'alinéa 25"
+        }
+      }
+    },
+    "corps": {
+      "cartoucheInformatif": {
+        "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+        "@xsi:nil": "true"
+      },
+      "contenuAuteur": {
+        "dispositif": "<p style=\"text-align: justify;\">Apr&#x00E8;s l&#x2019;alin&#x00E9;a&nbsp;25, ins&#x00E9;rer l&#x2019;alin&#x00E9;a suivant&nbsp;:</p><p style=\"text-align: justify;\">&#x00AB;&nbsp;7&nbsp;<i>bis</i>.&nbsp;Invite le Gouvernement fran&#x00E7;ais, en lien avec les institutions de l&#x2019;Union europ&#x0 [...]",
+        "avantAppel": {
+          "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+          "@xsi:nil": "true"
+        },
+        "exposeSommaire": "<p>Le territoire de 57 000 habitants est actuellement reli&#x00E9; par deux c&#x00E2;bles, l&#x2019;un &#x00E0; l&#x2019;Islande et l&#x2019;autre au Canada. Un r&#x00E9;seau insuffisant, la connexion internet est souvent instable. Le Danemark a pr&#x00E9;vu de poser un c&#x00E2;ble sous-marin le re [...]",
+        "annexeExposeSommaire": {
+          "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+          "@xsi:nil": "true"
+        }
+      }
+    },
+    "cycleDeVie": {
+      "dateDepot": "2026-01-30",
+      "datePublication": "2026-02-03",
+      "soumisArticle40": "false",
+      "etatDesTraitements": {
+        "etat": {
+          "code": "DI",
+          "libelle": "Discuté"
+        },
+        "sousEtat": {
+          "code": "DI",
+          "libelle": "Adopté"
+        }
+      },
+      "dateSort": "2026-02-03T23:59:04+01:00",
+      "sort": "Adopté"
+    },
+    "representations": {
+      "representation": {
+        "nom": "PDF",
+        "typeMime": {
+          "type": "application",
+          "subType": "PDF"
+        },
+        "statutRepresentation": {
+          "verbatim": "true",
+          "canonique": "true",
+          "officielle": "true",
+          "transcription": "false",
+          "enregistrement": "false"
+        },
+        "repSource": {
+          "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+          "@xsi:nil": "true"
+        },
+        "offset": {
+          "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+          "@xsi:nil": "true"
+        },
+        "contenu": {
+          "documentURI": "/base/AMANR5L17PO838901BTC1490P0D1N000012?format=pdf"
+        },
+        "dateDispoRepresentation": {
+          "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+          "@xsi:nil": "true"
+        }
+      }
+    },
+    "seanceDiscussionRef": "RUANR5L17S2026IDS30193",
+    "article99": "false",
+    "loiReference": {
+      "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+      "@xsi:nil": "true"
+    },
+    "discussionCommune": {
+      "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+      "@xsi:nil": "true"
+    },
+    "discussionIdentique": {
+      "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+      "@xsi:nil": "true"
+    },
+    "accordGouvernementDepotHorsDelai": "Sans objet"
+  }
+}

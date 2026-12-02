@@ -1,0 +1,54 @@
+{
+ "dossierParlementaire": {
+  "@xmlns": "http://schemas.assemblee-nationale.fr/referentiel",
+  "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+  "@xsi:type": "DossierLegislatif_Type",
+  "uid": "DLR5L17N51670",
+  "legislature": "17",
+  "titreDossier": {
+   "titre": "Fin de vie",
+   "titreChemin": "fin_de_vie_17e",
+   "senatChemin": "http://www.senat.fr/dossier-legislatif/ppl24-661.html"
+  },
+  "procedureParlementaire": {
+   "code": "2",
+   "libelle": "Proposition de loi ordinaire"
+  },
+  "initiateur": {
+   "acteurs": {
+    "acteur": {
+     "acteurRef": "PA605694",
+     "mandatRef": "PM842609"
+    }
+   }
+  },
+  "actesLegislatifs": {
+   "acteLegislatif": {
+    "@xsi:type": "Etape_Type",
+    "uid": "L17-AN1-51670",
+    "codeActe": "AN1",
+    "libelleActe": {
+     "nomCanonique": "1ère lecture (1ère assemblée saisie)",
+     "libelleCourt": "1ère lecture"
+    },
+    "organeRef": "PO838901",
+    "dateActe": null,
+    "actesLegislatifs": {
+     "acteLegislatif": {
+      "@xsi:type": "DepotInitiative_Type",
+      "uid": "L17-VD224407DI",
+      "codeActe": "AN1-DEPOT",
+      "libelleActe": {
+       "nomCanonique": "1er dépôt d'une initiative.",
+       "libelleCourt": "1er dépôt d'une initiative."
+      },
+      "organeRef": "PO838901",
+      "dateActe": "2025-03-11T00:00:00.000+01:00",
+      "actesLegislatifs": null,
+      "texteAssocie": "PIONANR5L17B1100"
+     }
+    }
+   }
+  }
+ }
+}

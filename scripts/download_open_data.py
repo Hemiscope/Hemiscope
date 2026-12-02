@@ -7,6 +7,8 @@
 - Agenda: public sittings and committee meetings, their order of business and
   committee attendance. Kept as a ZIP: build_agenda_db.py reads it directly, so
   a meeting the Assembly removes does not linger as a stale extracted file.
+- Amendments (about 380 MB zipped) and the written, government and oral
+  questions: also kept as ZIPs, read directly by the parsers.
 """
 
 from __future__ import annotations
@@ -29,8 +31,12 @@ DATASETS = {
     "scrutins": f"{BASE_URL}/loi/scrutins/Scrutins.json.zip",
     "dossiers": f"{BASE_URL}/loi/dossiers_legislatifs/Dossiers_Legislatifs.json.zip",
     "agenda": f"{BASE_URL}/vp/reunions/Agenda.json.zip",
+    "amendements": f"{BASE_URL}/loi/amendements_div_legis/Amendements.json.zip",
+    "questions_ecrites": f"{BASE_URL}/questions/questions_ecrites/Questions_ecrites.json.zip",
+    "questions_gouvernement": f"{BASE_URL}/questions/questions_gouvernement/Questions_gouvernement.json.zip",
+    "questions_orales": f"{BASE_URL}/questions/questions_orales_sans_debat/Questions_orales_sans_debat.json.zip",
 }
-ARCHIVE_ONLY = {"agenda"}
+ARCHIVE_ONLY = {"agenda", "amendements", "questions_ecrites", "questions_gouvernement", "questions_orales"}
 DEFAULT_OUT_DIR = Path("data/raw/opendata")
 
 

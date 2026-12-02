@@ -55,12 +55,13 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 from build_analytics_db import DEFAULT_SPEAKER_DIR, DEFAULT_SPEECHES, load_jsonl
 from reference_data import DEFAULT_OPEN_DATA_DIR, ReferenceData
 from speakers import SpeakerResolver
+from text_utils import cut  # noqa: F401  (re-exported: describe_texts.cut stays importable)
 from texts import TextGroup, group_speeches
 
 
@@ -247,16 +248,6 @@ def chunks(text: str, limit: int, count: int) -> list[str]:
     return pieces
 
 
-def cut(text: str, limit: int) -> str:
-    """The text up to ``limit`` characters, ended on a sentence boundary when possible."""
-    text = re.sub(r"\s+", " ", text).strip()
-    if len(text) <= limit:
-        return text
-    head = text[:limit]
-    boundary = max(head.rfind(". "), head.rfind("? "), head.rfind("! "))
-    return head[: boundary + 1] if boundary > limit // 2 else head
-
-
 def build_corpus(group: TextGroup, resolver: SpeakerResolver) -> Corpus:
     corpus = Corpus(group)
     presentations, by_party = [], {}
@@ -431,6 +422,52 @@ class Usage:
 USAGE = Usage()
 
 
+def current_month() -> str:
+    """The UTC month, "YYYY-MM": the key of the spending ledger."""
+    return datetime.now(timezone.utc).strftime("%Y-%m")
+
+
+class SpendLedger:
+    """Dollars spent per month ({"YYYY-MM": usd} in a JSON file), summed across threads.
+
+    The monthly cap of the nightly batch (roadmap, section 10) is checked against it.
+    """
+
+    def __init__(self, months: dict[str, float], month: str, path: Path | None) -> None:
+        self.lock = threading.Lock()
+        self.months = months
+        self.month = month
+        self.path = path
+
+    @classmethod
+    def load(cls, path: Path, month: str) -> "SpendLedger":
+        months: dict[str, float] = {}
+        if path.exists():
+            months = {key: float(value) for key, value in json.loads(path.read_text(encoding="utf-8")).items()}
+        return cls(months, month, path)
+
+    def add(self, usd: float) -> None:
+        with self.lock:
+            self.months[self.month] = self.months.get(self.month, 0.0) + usd
+
+    def spent(self) -> float:
+        with self.lock:
+            return self.months.get(self.month, 0.0)
+
+    def save(self) -> None:
+        if self.path is None:
+            return
+        with self.lock:
+            text = json.dumps(self.months, indent=2, sort_keys=True)
+        temporary = self.path.with_suffix(self.path.suffix + ".tmp")
+        temporary.write_text(text, encoding="utf-8")
+        temporary.replace(self.path)
+
+
+# Replaced by main() with the ledger of the data directory; empty (and never saved) otherwise.
+LEDGER = SpendLedger({}, "", None)
+
+
 def build_request(system: str, user: str, model: str, api_key: str, max_tokens: int) -> urllib.request.Request:
     if via_openrouter(model):
         body = {
@@ -463,6 +500,7 @@ def answer_text(model: str, payload: dict) -> str:
     usage = payload.get("usage") or {}
     if via_openrouter(model):
         USAGE.add(model, int(usage.get("prompt_tokens") or 0), int(usage.get("completion_tokens") or 0), usage.get("cost"))
+        LEDGER.add(float(usage.get("cost") or 0.0))
         choices = payload.get("choices") or [{}]
         return str((choices[0].get("message") or {}).get("content") or "")
     USAGE.add(model, int(usage.get("input_tokens") or 0), int(usage.get("output_tokens") or 0), None)
@@ -712,6 +750,9 @@ def review_sample(records: list[dict], size: int, path: Path, seed: str) -> None
 # ----------------------------------------------------------------------------- run
 
 
+CAP_REACHED = "skipped: the monthly cap is reached"
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--speeches", type=Path, default=DEFAULT_SPEECHES)
@@ -725,6 +766,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--limit", type=int, default=int(os.environ.get("TEXTS_MAX_PER_RUN", "40")),
                         help="new descriptions per run (0 = none)")
     parser.add_argument("--workers", type=int, default=3)
+    parser.add_argument("--monthly-cap-usd", type=float, default=float(os.environ.get("TEXTS_MONTHLY_CAP_USD", "50")),
+                        help="stop writing once this much is spent in the UTC month (OpenRouter costs)")
     parser.add_argument("--regenerate", default="", help="comma-separated uids to write again")
     parser.add_argument("--sample", type=int, default=30, help="descriptions to put in the review page")
     parser.add_argument("--dry-run", action="store_true", help="build the corpora and print their size, call nothing")
@@ -732,8 +775,10 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
+    global LEDGER
     args = parse_args()
     args.dir.mkdir(parents=True, exist_ok=True)
+    LEDGER = SpendLedger.load(args.dir / "spend.json", current_month())
     cache_path = args.dir / "descriptions.jsonl"
     regenerate = {uid for uid in args.regenerate.split(",") if uid}
     # Later lines win; a description of an older prompt version stays published until it is replaced.
@@ -776,8 +821,13 @@ def main() -> None:
 
         refused = threading.Event()
         refusal: list[str] = []
+        capped: list[str] = []
 
         def work(corpus: Corpus) -> tuple[Corpus, dict | None, str]:
+            # Checked before each text starts: at most `workers` texts already running may pass the cap.
+            if LEDGER.spent() >= args.monthly_cap_usd:
+                capped.append(corpus.group.uid)
+                return corpus, None, CAP_REACHED
             if refused.is_set():
                 return corpus, None, "skipped: the API key was refused"
             try:
@@ -789,35 +839,43 @@ def main() -> None:
             except DescribeError as error:
                 return corpus, None, str(error)
 
-        with ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool, \
-                cache_path.open("a", encoding="utf-8") as out, \
-                (args.dir / "rejected.jsonl").open("a", encoding="utf-8") as rejected, \
-                (args.dir / "checks.jsonl").open("a", encoding="utf-8") as checks:
-            for corpus, outcome, error in pool.map(work, jobs):
-                uid = corpus.group.uid
-                if outcome is None:
-                    print(f"[skip] {uid}: {error}", file=sys.stderr)
-                    checks.write(json.dumps({"uid": uid, "model": args.model, "error": error}, ensure_ascii=False) + "\n")
-                    continue
-                # Every check that failed, kept or not, so that models can be compared on the same texts.
-                checks.write(json.dumps({"uid": uid, "model": args.model, "judge": judge, "written": outcome["written"],
-                                         "kept": len(outcome["provides"]) + len(outcome["questions"]) + sum(
-                                             len(g[field]) for g in outcome.get("groups", []) for field in GROUP_FIELDS),
-                                         "dropped": outcome["dropped"]}, ensure_ascii=False) + "\n")
-                stats["texts"] += 1
-                stats["written"] += outcome["written"]
-                stats["kept"] += len(outcome["provides"]) + len(outcome["questions"]) + sum(
-                    len(g[field]) for g in outcome.get("groups", []) for field in GROUP_FIELDS)
-                if usable(outcome):
-                    record = finish(uid, corpus, outcome, args.model)
-                    out.write(json.dumps(record, ensure_ascii=False) + "\n")
-                    out.flush()
-                    cache[uid] = record
-                    new_records.append(record)
-                    stats["described"] += 1
-                else:
-                    rejected.write(json.dumps({"uid": uid, "title": corpus.group.title, "prompt_version": PROMPT_VERSION,
-                                               "dropped": outcome["dropped"]}, ensure_ascii=False) + "\n")
+        try:
+            with ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool, \
+                    cache_path.open("a", encoding="utf-8") as out, \
+                    (args.dir / "rejected.jsonl").open("a", encoding="utf-8") as rejected, \
+                    (args.dir / "checks.jsonl").open("a", encoding="utf-8") as checks:
+                for corpus, outcome, error in pool.map(work, jobs):
+                    uid = corpus.group.uid
+                    if error == CAP_REACHED:
+                        continue
+                    if outcome is None:
+                        print(f"[skip] {uid}: {error}", file=sys.stderr)
+                        checks.write(json.dumps({"uid": uid, "model": args.model, "error": error}, ensure_ascii=False) + "\n")
+                        continue
+                    # Every check that failed, kept or not, so that models can be compared on the same texts.
+                    checks.write(json.dumps({"uid": uid, "model": args.model, "judge": judge, "written": outcome["written"],
+                                             "kept": len(outcome["provides"]) + len(outcome["questions"]) + sum(
+                                                 len(g[field]) for g in outcome.get("groups", []) for field in GROUP_FIELDS),
+                                             "dropped": outcome["dropped"]}, ensure_ascii=False) + "\n")
+                    stats["texts"] += 1
+                    stats["written"] += outcome["written"]
+                    stats["kept"] += len(outcome["provides"]) + len(outcome["questions"]) + sum(
+                        len(g[field]) for g in outcome.get("groups", []) for field in GROUP_FIELDS)
+                    if usable(outcome):
+                        record = finish(uid, corpus, outcome, args.model)
+                        out.write(json.dumps(record, ensure_ascii=False) + "\n")
+                        out.flush()
+                        cache[uid] = record
+                        new_records.append(record)
+                        stats["described"] += 1
+                    else:
+                        rejected.write(json.dumps({"uid": uid, "title": corpus.group.title, "prompt_version": PROMPT_VERSION,
+                                                   "dropped": outcome["dropped"]}, ensure_ascii=False) + "\n")
+        finally:
+            # Spending already incurred must survive a crash.
+            LEDGER.save()
+        if capped:
+            print(f"Monthly cap of ${args.monthly_cap_usd:g} reached: {len(capped)} texts left for next month.")
         if refused.is_set():
             # In GitHub Actions this shows on the run; the data refresh itself goes on without new descriptions.
             # The API's own words (status and the start of its answer) say whether the key, the plan or the model is at fault.

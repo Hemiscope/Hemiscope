@@ -1,0 +1,81 @@
+{
+  "question": {
+    "@xmlns": "http://schemas.assemblee-nationale.fr/referentiel",
+    "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+    "@xsi:type": "QuestionGouvernement_Type",
+    "uid": "QANR5L17QG390",
+    "identifiant": {
+      "numero": "390",
+      "regime": "5eme Republique",
+      "legislature": "17"
+    },
+    "type": "QG",
+    "indexationAN": {
+      "rubrique": "outre-mer",
+      "teteAnalyse": null,
+      "analyses": {
+        "analyse": "Continuité territoriale pour les fonctionnaires et militaires ultramarins"
+      }
+    },
+    "auteur": {
+      "identite": {
+        "acteurRef": "PA721110",
+        "mandatRef": "PM843782"
+      },
+      "groupe": {
+        "organeRef": "PO845485",
+        "abrege": "LIOT",
+        "developpe": "Libertés, Indépendants, Outre-mer et Territoires"
+      }
+    },
+    "minInt": {
+      "organeRef": "PO855072",
+      "abrege": "Outre-mer",
+      "developpe": "Ministère des outre-mer"
+    },
+    "minAttribs": {
+      "minAttrib": {
+        "infoJO": {
+          "typeJO": "JO_DEBAT",
+          "dateJO": "2025-02-12",
+          "pageJO": null,
+          "numJO": null,
+          "urlLegifrance": null,
+          "referenceNOR": null
+        },
+        "denomination": {
+          "organeRef": "PO855072",
+          "abrege": "Outre-mer",
+          "developpe": "Ministère des outre-mer"
+        }
+      }
+    },
+    "textesQuestion": null,
+    "textesReponse": {
+      "texteReponse": {
+        "infoJO": {
+          "typeJO": "JO_DEBAT",
+          "dateJO": "2025-02-12",
+          "pageJO": "1125",
+          "numJO": null,
+          "urlLegifrance": null,
+          "referenceNOR": null
+        },
+        "texte": "</p><p align=\"CENTER\"> CONTINUITÉ TERRITORIALE POUR LES FONCTIONNAIRES ET MILITAIRES ULTRAMARINS <a name=PG17></a> </p><br><strong>Mme la présidente . </strong>La parole est à Mme Nicole Sanquer.<br><br><strong>Mme Nicole Sanquer . </strong>À côté du principe d’égalité entre tous les fonctionnaires  [...]"
+      }
+    },
+    "cloture": {
+      "codeCloture": "REP_PUB",
+      "libelleCloture": "Réponse publiée",
+      "dateCloture": "2025-02-12",
+      "infoJO": {
+        "typeJO": "JO_DEBAT",
+        "dateJO": "2025-02-12",
+        "pageJO": "1125",
+        "numJO": null,
+        "urlLegifrance": null,
+        "referenceNOR": null
+      }
+    }
+  }
+}

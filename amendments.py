@@ -1,0 +1,118 @@
+"""Read the amendments of the Assemblée nationale open data (roadmap R6, R10, R16).
+
+The archive holds one JSON file per amendment, each with a single root key
+``amendement``. Empty values are not ``null`` there but the dict
+``{"@xsi:nil": "true"}``, and a repeated element is a list only when it
+repeats: both are normalised here.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import zipfile
+from collections.abc import Iterator
+from dataclasses import dataclass
+from html.parser import HTMLParser
+from pathlib import Path
+
+from text_utils import cut
+
+# typeAuteur values seen in the data: Député, Rapporteur, Gouvernement.
+# A rapporteur files on behalf of a committee, like any value not listed.
+AUTHOR_KINDS = {"Député": "deputy", "Gouvernement": "government", "Rapporteur": "committee"}
+BLOCK_TAGS = {"p", "div", "br", "li", "ul", "ol", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "tr", "table"}
+
+
+@dataclass(frozen=True)
+class Amendment:
+    uid: str
+    number: str
+    text_ref: str
+    author_kind: str
+    author_acteur: str
+    author_organ: str
+    cosigners: tuple[str, ...]
+    article: str
+    status: str
+    # cycleDeVie.etatDesTraitements.etat.code as published (DI, ET, AC, IR..., RT); "" when nil.
+    state: str
+    filed_on: str
+    summary: str
+
+
+def text_of(value: object) -> str:
+    """A string field; the nil marker, a missing value or a non-string is ''."""
+    return value.strip() if isinstance(value, str) else ""
+
+
+def child(value: object, *path: str) -> object:
+    for key in path:
+        if not isinstance(value, dict):
+            return None
+        value = value.get(key)
+    return value
+
+
+class ParagraphParser(HTMLParser):
+    """Splits an HTML fragment into plain-text paragraphs."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.paragraphs: list[str] = [""]
+
+    def handle_starttag(self, tag: str, attrs: list) -> None:
+        if tag in BLOCK_TAGS:
+            self.paragraphs.append("")
+
+    def handle_endtag(self, tag: str) -> None:
+        self.handle_starttag(tag, [])
+
+    def handle_data(self, data: str) -> None:
+        self.paragraphs[-1] += data
+
+
+def summary_paragraph(html: str, limit: int = 500) -> str:
+    """The first non-empty paragraph of an exposé sommaire as plain text, cut on a sentence end."""
+    parser = ParagraphParser()
+    parser.feed(html or "")
+    parser.close()
+    for paragraph in parser.paragraphs:
+        paragraph = re.sub(r"\s+", " ", paragraph.replace("\xa0", " ")).strip()
+        if paragraph:
+            return cut(paragraph, limit)
+    return ""
+
+
+def cosigners_of(value: object) -> tuple[str, ...]:
+    refs = value if isinstance(value, list) else [value]
+    return tuple(ref for ref in (text_of(item) for item in refs) if ref)
+
+
+def amendment_from_json(raw: dict) -> Amendment:
+    body = raw["amendement"]
+    author = child(body, "signataires", "auteur") or {}
+    kind = AUTHOR_KINDS.get(text_of(child(author, "typeAuteur")), "committee")
+    organ_field = "groupePolitiqueRef" if kind == "deputy" else "auteurRapporteurOrganeRef"
+    return Amendment(
+        uid=text_of(body.get("uid")),
+        number=text_of(child(body, "identification", "numeroLong")),
+        text_ref=text_of(body.get("texteLegislatifRef")),
+        author_kind=kind,
+        author_acteur=text_of(child(author, "acteurRef")),
+        author_organ=text_of(child(author, organ_field)),
+        cosigners=cosigners_of(child(body, "signataires", "cosignataires", "acteurRef")),
+        article=text_of(child(body, "pointeurFragmentTexte", "division", "titre")),
+        status=text_of(child(body, "cycleDeVie", "sort")),
+        state=text_of(child(body, "cycleDeVie", "etatDesTraitements", "etat", "code")),
+        filed_on=text_of(child(body, "cycleDeVie", "dateDepot")),
+        summary=summary_paragraph(text_of(child(body, "corps", "contenuAuteur", "exposeSommaire"))),
+    )
+
+
+def iter_amendments(archive: Path) -> Iterator[Amendment]:
+    """Every amendment of the zip, in archive order, without extracting it. Duplicates are kept."""
+    with zipfile.ZipFile(archive) as zf:
+        for name in zf.namelist():
+            if name.endswith(".json"):
+                yield amendment_from_json(json.loads(zf.read(name)))

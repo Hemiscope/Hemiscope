@@ -34,7 +34,7 @@ const EXCERPT =
 
 // A tiny corpus with known answers: Alice 0 says "justice fiscale" a lot,
 // Alice 11 votes against her group on the key vote, Bob is the only RN member.
-export function buildAnalyticsFixture(): string {
+export function buildAnalyticsFixture(options: { withoutJoinCoverage?: boolean } = {}): string {
   const dir = mkdtempSync(path.join(os.tmpdir(), "polititia-analytics-"));
   const file = path.join(dir, "analytics.sqlite");
   const db = new DatabaseSync(file);
@@ -160,7 +160,7 @@ export function buildAnalyticsFixture(): string {
     insertTheme.run(sid, "lois", "lois", "domain", null, "[]", "", "");
   }
 
-  const insertVote = db.prepare("INSERT INTO votes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+  const insertVote = db.prepare("INSERT INTO votes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
   // Declared positions contradict the tallies on purpose.
   insertVote.run(
     1,
@@ -178,6 +178,7 @@ export function buildAnalyticsFixture(): string {
       LFI_NFP: { pour: 11, contre: 1, abstention: 0, members: 12 },
       RN: { pour: 0, contre: 1, abstention: 0, members: 1 },
     }),
+    "DLR5L17N1",
   );
   insertVote.run(
     2,
@@ -195,6 +196,7 @@ export function buildAnalyticsFixture(): string {
       LFI_NFP: { pour: 7, contre: 0, abstention: 0, members: 12 },
       RN: { pour: 0, contre: 0, abstention: 0, members: 1 },
     }),
+    "",
   );
   insertVote.run(
     3,
@@ -212,6 +214,7 @@ export function buildAnalyticsFixture(): string {
       LFI_NFP: { pour: 11, contre: 0, abstention: 1, members: 12 },
       RN: { pour: 1, contre: 0, abstention: 0, members: 1 },
     }),
+    "",
   );
   const insertPosition = db.prepare("INSERT INTO vote_positions VALUES (?, ?, ?, ?)");
   ALICES.forEach((_id, index) => {
@@ -351,9 +354,20 @@ export function buildAnalyticsFixture(): string {
     corpusTotals,
     builtOn: "2025-07-01",
     themes: THEMES,
+    joinCoverage: {
+      vote_dossier: { matched: 8, total: 10 },
+      speech_dossier: { matched: 7, total: 10 },
+      amendment_dossier: { matched: 9, total: 10 },
+      amendment_author: { matched: 6, total: 10 },
+      amendment_group: { matched: 5, total: 10 },
+      question_author: { matched: 4, total: 10 },
+    },
   };
   const insertMeta = db.prepare("INSERT INTO meta VALUES (?, ?)");
   for (const [key, value] of Object.entries(meta)) {
+    if (key === "joinCoverage" && options.withoutJoinCoverage) {
+      continue;
+    }
     insertMeta.run(key, JSON.stringify(value));
   }
   db.close();
