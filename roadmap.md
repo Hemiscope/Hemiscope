@@ -53,7 +53,7 @@ Ces règles sont déjà publiques (pages Méthode et Qui sommes-nous). Toute év
 
 1. Uniquement des sources officielles ; chaque chiffre renvoie à sa source.
 2. Les mêmes règles pour tous les députés et tous les groupes.
-3. Une méthode automatique n'est publiée que si sa précision, mesurée à la main, atteint au moins 85 %.
+3. Une méthode automatique n'est publiée que si sa précision atteint au moins 85 % sur un échantillon d'au moins 100 résultats. Un modèle d'IA juge chaque résultat de l'échantillon ; une personne relit seulement les cas où le juge contredit la méthode. L'échantillon, le juge et le taux obtenu sont publiés sur la page Méthode.
 4. Pas de classement « meilleurs » ou « pires » députés : on montre ce qui est dit et voté, pas un jugement.
 5. Pas de score de sentiment ni d'étiquette psychologique.
 6. Les limites de chaque mesure sont écrites sur la page Méthode.
@@ -329,7 +329,7 @@ Pourquoi c'est sûr : des comptes de documents officiels.
 - *« NosDéputés le fait déjà. »* C'est vrai en partie ; la vue reste nécessaire pour R7 et pour une fiche complète.
 
 **R9. Sa circonscription dans ses interventions.**
-- *« Faux positifs (communes nommées Vertus, Mars, Saint-Denis…). »* Correspondance exacte avec majuscule, désambiguïsation par le département, liste d'exclusion, précision mesurée sur un échantillon d'au moins 100 mentions : publication à partir de 85 %.
+- *« Faux positifs (communes nommées Vertus, Mars, Saint-Denis…). »* Correspondance exacte avec majuscule, désambiguïsation par le département, liste d'exclusion, précision mesurée sur un échantillon d'au moins 100 mentions (juge IA, relecture humaine des seuls désaccords, règle 3 du § 2.1) : publication à partir de 85 %.
 - *« Vous suggérez qu'un député doit parler de sa circonscription. »* Un député représente la Nation entière : la page le dit, et aucun « taux de mention » n'est comparé entre députés.
 
 **R11. Contrôle du gouvernement.**
@@ -651,7 +651,7 @@ Script reproductible : [`scripts/spike_commission_presence.py`](scripts/spike_co
 - Objet de l'amendement (attribué à son auteur), article visé, sort, avis quand la donnée existe, partout où un scrutin est cité (fiches, alertes, partages).
 
 **R9. Sa circonscription dans ses interventions.** **M**
-- Échantillon de vérification d'au moins 100 mentions ; seuil de 85 % ; mention « un député représente la Nation entière ».
+- Échantillon de vérification d'au moins 100 mentions, jugé par IA, désaccords relus ; seuil de 85 % ; mention « un député représente la Nation entière ».
 
 **R8. Participation.** **M**
 - Scrutins : solennels et ordinaires, délégations.
@@ -730,7 +730,7 @@ S'applique à R5, R7b, R19, à toute reformulation automatique et, pour R17, à 
 
 1. **Corpus fermé** : seules les sources listées sont utilisées, sans web ouvert.
 2. **Une source par phrase** : une phrase sans source n'est pas publiée.
-3. **Vérification** : chaque phrase est comparée automatiquement au passage cité, puis relue par un humain avant la première publication ; un échantillon est relu à chaque mise à jour.
+3. **Vérification** : chaque phrase est comparée automatiquement au passage cité ; une phrase que la comparaison n'appuie pas n'est pas publiée. Avant la première publication puis à chaque changement de modèle ou de gabarit, un juge IA note un échantillon ; une personne relit seulement les désaccords. Pas de relecture humaine fiche par fiche.
 4. **Gabarit identique** pour tous les textes ou tous les députés : même structure, longueur comparable, ordre fixe.
 5. **Vocabulaire** : liste publique d'adjectifs évaluatifs interdits ; on n'écrit « défend » ou « s'oppose » que s'il existe un vote ou une annonce citée.
 6. **Attribution par origine** : Gouvernement, commission, auteurs, groupes.
@@ -826,3 +826,4 @@ Les neuf décisions ouvertes au lancement ont été tranchées le 30 novembre 20
 | 2026-12-01 | Routage européen abandonné : OpenRouter standard, sans conservation des données par les fournisseurs. |
 | 2026-12-01 | Modèles choisis : DeepSeek V4.1 Flash pour R5, en lot chaque soir (comparatif sur 27 textes) ; Mistral Small 4 pour R19. Fiches R5 en version 2 : map-reduce, même grille de citations pour chaque groupe, température 0, ancrage strict. Recherche de R19 par SQLite FTS5 seul (RAGFlow étudié, non retenu) ; fiches R5 publiées sans relecture humaine, avec mention « générée par IA » ; coupures de presse limitées aux liens et citations courtes. |
 | 2026-12-01 | Phase 0 terminée : 0.1, 0.3, 0.4 et 0.7 faits (3 458 dossiers, 154 557 amendements, 23 029 questions) ; la page Méthode publie la couverture des jointures ; coupure de dépense de R5 à 50 $ implémentée. |
+| 2026-12-02 | Validation des méthodes automatiques (§ 2.1, règle 3, et § 7, règle 3) : un juge IA note l'échantillon et une personne relit seulement les désaccords ; seuil de 85 % maintenu. Plus de mesure entièrement à la main. |

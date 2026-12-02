@@ -16,7 +16,7 @@ Elles valent pour chaque plan ci-dessous, sans être répétées.
 - Code, commentaires et identifiants en anglais ; pages, emails et `roadmap.md` en français. Petites PR, un sujet chacune, titre en français.
 - `roadmap.md` est mis à jour quand un cas change d'état ; le README quand une commande ou une variable change.
 - Sources officielles seulement, chaque chiffre renvoie à sa source ; mêmes règles pour chaque député et chaque groupe ; pas de classement « meilleur / pire ».
-- Méthode automatique publiée seulement si sa précision mesurée à la main atteint 85 %.
+- Méthode automatique publiée seulement si sa précision atteint 85 % sur un échantillon d'au moins 100 résultats, jugé par un modèle d'IA ; une personne relit seulement les désaccords entre le juge et la méthode.
 - Modèles et plafonds fixés : fiches R5 avec DeepSeek V4.1 Flash par OpenRouter standard (`data_collection: "deny"`, `zdr: true`), température 0, lot chaque soir, plafond 50 $ par mois ; R19 avec Mistral Small 4 appelé chez Mistral, recherche SQLite FTS5 sans vecteurs, plafond 20 $ par mois, 5 questions par mois et par compte inscrit. Coupure automatique à chaque plafond.
 - Gel électoral : aucune nouvelle fonction rédigée par IA ni aucun éclairage mis en ligne à partir de la mi-février 2027 et jusqu'à la fin de la présidentielle. Le développement continue ; seule la mise en ligne attend.
 - Ne pas toucher à la PR 11 (masquage de `/admin`), examinée ailleurs.
