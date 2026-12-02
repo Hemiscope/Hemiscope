@@ -65,7 +65,10 @@ one is a bug, even if the tests pass.
 - The same rules for every deputy and every group: no special case by name,
   party or group.
 - No "best" or "worst" ranking, no sentiment score, no psychological label.
-- An automatic method ships only if its precision, measured by hand, is at least 85 %.
+- An automatic method ships only if its precision is at least 85 % on a sample of
+  at least 100 results. An AI judge scores the whole sample; a person rereads only
+  the cases where the judge and the method disagree. Sample, judge and rate go on
+  the Méthode page.
 - AI-written content: closed corpus, one cited source per sentence, identical
   template for every text, model and parameters recorded, generated once in a
   batch and cached, never generated on the fly for a visitor. Only exception:
