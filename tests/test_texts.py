@@ -106,12 +106,12 @@ class BuilderTests(TextsTestCase):
             start=1,
         ):
             builder.db.execute(
-                "INSERT INTO votes VALUES (?, ?, ?, ?, ?, 1, 'SPS', 0, '', '{}', '{}')",
+                "INSERT INTO votes VALUES (?, ?, ?, ?, ?, 1, 'SPS', 0, '', '{}', '{}', 'DLR5L17N1')",
                 (vid, f"V{vid}", number, date, title),
             )
             builder.vote_texts[vid] = ("DLR5L17N1", title.startswith("l'ensemble"))
         builder.db.execute(
-            "INSERT INTO votes VALUES (4, 'V4', 1, '2026-10-01', 'autre', 1, 'SPS', 0, '', '{}', '{}')"
+            "INSERT INTO votes VALUES (4, 'V4', 1, '2026-10-01', 'autre', 1, 'SPS', 0, '', '{}', '{}', '')"
         )
         count = builder.add_texts(self.reference(), rows)
         self.assertEqual(count, 1)

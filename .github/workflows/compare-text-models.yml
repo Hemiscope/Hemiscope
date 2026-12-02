@@ -74,7 +74,8 @@ jobs:
         run: |
           set -euo pipefail
           uv run python scripts/download_assemblee_data.py
-          uv run python scripts/download_open_data.py
+          # Only what ReferenceData reads: not the amendments and questions (about 440 MB).
+          uv run python scripts/download_open_data.py --only amo scrutins dossiers
 
       - name: Extract speeches
         run: uv run python extract_speeches.py "data/raw/xml/compteRendu/*.xml" extracted_texts/project_full

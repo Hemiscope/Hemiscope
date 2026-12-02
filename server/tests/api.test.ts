@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { BOB } from "./analytics-fixture.ts";
+import { BOB, buildAnalyticsFixture } from "./analytics-fixture.ts";
 import { ORIGIN, POLITICIANS, startTestApp } from "./helpers.ts";
 
 test("bootstrap is free, withholds markers and describes the periods", async () => {
@@ -376,4 +376,22 @@ test("the dashboard carries every element the access gate drives and says why th
   assert.match(index, /href="\/conditions"/);
   assert.match(index, /name="website"/);
   assert.doesNotMatch(index, /recontact/);
+});
+
+test("the method endpoint returns the join coverage, public and cacheable", async () => {
+  const { request } = await startTestApp();
+  const response = await request("/api/method");
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "public, max-age=3600");
+  const body = await response.json();
+  assert.deepEqual(body.joinCoverage.amendment_dossier, { matched: 9, total: 10 });
+  assert.equal(body.dataDate, "2025-06-02");
+  const quota = await (await request("/api/quota")).json();
+  assert.equal(quota.quota.remaining, 10, "reading the method page never consumes an analysis");
+});
+
+test("a database without coverage answers null", async () => {
+  const { request } = await startTestApp({}, { ANALYTICS_DB_PATH: buildAnalyticsFixture({ withoutJoinCoverage: true }) });
+  const body = await (await request("/api/method")).json();
+  assert.equal(body.joinCoverage, null);
 });

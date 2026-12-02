@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import tempfile
 import threading
@@ -359,6 +361,90 @@ class JudgeTests(unittest.TestCase):
         dt.describe(corpus(), "writer/model", "wk", FORBIDDEN, ask=ask, judge="judge/model", judge_key="jk")
         used = {(system == dt.VERIFIER_SYSTEM, model, key) for system, model, key in ask.calls}
         self.assertEqual(used, {(False, "writer/model", "wk"), (True, "judge/model", "jk")})
+
+
+class SpendCapTests(unittest.TestCase):
+    def test_ledger_sums_the_current_month_only(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "spend.json"
+            path.write_text(json.dumps({"2026-11": 49.0, "2026-12": 3.5}))
+            ledger = dt.SpendLedger.load(path, "2026-12")
+            ledger.add(1.25)
+            self.assertAlmostEqual(ledger.spent(), 4.75)
+            ledger.save()
+            saved = json.loads(path.read_text())
+            self.assertEqual(saved["2026-11"], 49.0)
+            self.assertAlmostEqual(saved["2026-12"], 4.75)
+
+    def test_missing_file_starts_at_zero(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(dt.SpendLedger.load(Path(tmp) / "absent.json", "2026-12").spent(), 0.0)
+
+    def test_openrouter_cost_goes_into_the_ledger(self) -> None:
+        ledger = dt.SpendLedger({}, "2026-12", None)
+        payload = {"choices": [{"message": {"content": "x"}}], "usage": {"cost": 0.02}}
+        with mock.patch.object(dt, "LEDGER", ledger), mock.patch.object(dt, "USAGE", dt.Usage()):
+            dt.answer_text("a/b", payload)
+            dt.answer_text("a/b", {"choices": [{"message": {"content": "x"}}]})
+        self.assertAlmostEqual(ledger.spent(), 0.02)
+
+    def test_run_stops_submitting_at_the_cap(self) -> None:
+        def refuse(*args, **kwargs):
+            raise AssertionError("the model must not be called")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            month = dt.current_month()
+            (directory / "spend.json").write_text(json.dumps({month: 50.0}))
+            groups = {"G1": TextGroup(uid="G1", title="t", bill_numbers=set()),
+                      "G2": TextGroup(uid="G2", title="t", bill_numbers=set())}
+            for group in groups.values():
+                group.speeches = [{"date": "2026-11-01"}] * dt.MIN_SPEECHES
+            argv = ["describe_texts.py", "--dir", tmp, "--workers", "2", "--sample", "0", "--limit", "5"]
+            built = corpus()
+            out = io.StringIO()
+            # main() reassigns the global ledger: patching it restores the original afterwards.
+            with mock.patch.object(dt.sys, "argv", argv), mock.patch.object(dt, "LEDGER", dt.LEDGER), \
+                    mock.patch.dict(dt.os.environ, {"OPENROUTER_API_KEY": "k"}), \
+                    mock.patch.object(dt, "ReferenceData"), mock.patch.object(dt, "SpeakerResolver"), \
+                    mock.patch.object(dt, "load_jsonl", return_value=[]), \
+                    mock.patch.object(dt, "group_speeches", return_value=groups), \
+                    mock.patch.object(dt, "build_corpus", side_effect=lambda group, resolver: built), \
+                    mock.patch.object(dt, "describe", side_effect=refuse), \
+                    contextlib.redirect_stdout(out):
+                dt.main()
+            self.assertIn("Monthly cap of $50 reached: 2 texts left for next month.", out.getvalue())
+            self.assertEqual(json.loads((directory / "spend.json").read_text())[month], 50.0)
+
+    def test_a_crash_in_the_pool_still_saves_the_ledger(self) -> None:
+        def crash(*args, **kwargs):
+            dt.LEDGER.add(0.5)
+            raise RuntimeError("boom")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            groups = {"G1": TextGroup(uid="G1", title="t", bill_numbers=set())}
+            groups["G1"].speeches = [{"date": "2026-11-01"}] * dt.MIN_SPEECHES
+            built = corpus()
+            argv = ["describe_texts.py", "--dir", tmp, "--workers", "1", "--sample", "0", "--limit", "5"]
+            with mock.patch.object(dt.sys, "argv", argv), mock.patch.object(dt, "LEDGER", dt.LEDGER), \
+                    mock.patch.dict(dt.os.environ, {"OPENROUTER_API_KEY": "k"}), \
+                    mock.patch.object(dt, "ReferenceData"), mock.patch.object(dt, "SpeakerResolver"), \
+                    mock.patch.object(dt, "load_jsonl", return_value=[]), \
+                    mock.patch.object(dt, "group_speeches", return_value=groups), \
+                    mock.patch.object(dt, "build_corpus", side_effect=lambda group, resolver: built), \
+                    mock.patch.object(dt, "describe", side_effect=crash), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                with self.assertRaises(RuntimeError):
+                    dt.main()
+            saved = json.loads((directory / "spend.json").read_text())
+            self.assertAlmostEqual(saved[dt.current_month()], 0.5)
+
+    def test_the_cap_comes_from_the_environment(self) -> None:
+        with mock.patch.dict(dt.os.environ, {"TEXTS_MONTHLY_CAP_USD": "12.5"}), \
+                mock.patch.object(dt.sys, "argv", ["describe_texts.py"]):
+            self.assertEqual(dt.parse_args().monthly_cap_usd, 12.5)
+
 
 if __name__ == "__main__":
     unittest.main()

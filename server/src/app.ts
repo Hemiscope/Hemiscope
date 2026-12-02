@@ -318,6 +318,16 @@ export async function createApp(config: AppConfig) {
 
   app.get("/api/health", (c) => c.json({ ok: true }));
 
+  // Public and free: the Méthode page publishes how well each join resolved.
+  app.get("/api/method", (c) => {
+    const analytics = openAnalytics(config.analyticsPath);
+    if (!analytics) {
+      return c.json({ error: "analytics_missing" }, 503);
+    }
+    c.header("Cache-Control", "public, max-age=3600");
+    return c.json({ joinCoverage: analytics.meta.joinCoverage, dataDate: analytics.meta.lastDate });
+  });
+
   function authInfo() {
     return {
       verification: true,

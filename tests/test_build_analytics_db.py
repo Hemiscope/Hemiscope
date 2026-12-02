@@ -1,21 +1,168 @@
 from __future__ import annotations
 
 import json
+import shutil
 import sqlite3
 import tempfile
 import unittest
+import zipfile
+from dataclasses import replace
 from pathlib import Path
 
+from amendments import amendment_from_json
 from analyze_themes import load_jsonl, load_lexicon, run
 from build_analytics_db import SCHEMA, Builder, build, sessions
+from dossier_steps import parse_steps
 from extract_speeches import process_glob
-from reference_data import ReferenceData
+from questions import question_from_json
+from reference_data import Actor, Membership, ReferenceData
 from speakers import SpeakerResolver
 
 
 FIXTURE_DIR = Path(__file__).resolve().parent / "fixtures"
 LEXICON_PATH = Path(__file__).resolve().parents[1] / "themes" / "lexicon.json"
 NO_OPEN_DATA = Path("/nonexistent-open-data")
+# Open data for the build: the adopted dossier of tests/fixtures/opendata, plus
+# the minimum around it (opendata_build): the dossier of bill 1100 debated in
+# the fixture reports, two real deposit documents, one vote, and the real
+# document PNREANR5L17BTC1490 with its dossier DLR5L17N51777 (the text the
+# amendment fixture amends).
+OPEN_DATA_FIXTURE = FIXTURE_DIR / "opendata_build"
+ADOPTED = json.loads((FIXTURE_DIR / "opendata" / "dossier_adopte.json").read_text(encoding="utf-8"))["dossierParlementaire"]
+ADOPTED_UID = ADOPTED["uid"]
+
+
+def open_data_tree(root: Path) -> Path:
+    base = root / "opendata"
+    shutil.copytree(OPEN_DATA_FIXTURE, base)
+    shutil.copy(
+        FIXTURE_DIR / "opendata" / "dossier_adopte.json",
+        base / "dossiers" / "json" / "dossierParlementaire" / f"{ADOPTED_UID}.json",
+    )
+    return base
+
+
+OPEN_DATA_AMENDMENTS = FIXTURE_DIR / "opendata"
+DEPUTY_AMENDMENT = amendment_from_json(json.loads((OPEN_DATA_AMENDMENTS / "amendement.json").read_text(encoding="utf-8")))
+GOVERNMENT_AMENDMENT = amendment_from_json(
+    json.loads((OPEN_DATA_AMENDMENTS / "amendement_gouvernement.json").read_text(encoding="utf-8"))
+)
+AMENDMENT_DOSSIER = "DLR5L17N51777"
+KNOWN_COSIGNER = DEPUTY_AMENDMENT.cosigners[0]
+QUESTION_FILES = ("question_qe.json", "question_qg.json")
+WRITTEN_QUESTION, GOVERNMENT_QUESTION = (
+    question_from_json(json.loads((OPEN_DATA_AMENDMENTS / name).read_text(encoding="utf-8"))) for name in QUESTION_FILES
+)
+COVERAGE_KEYS = {
+    "vote_dossier", "speech_dossier", "amendment_dossier", "amendment_author", "amendment_group", "question_author",
+}
+
+
+def zip_of(path: Path, names: tuple[str, ...]) -> Path:
+    """A zip holding the given fixture files of tests/fixtures/opendata, like the official archives."""
+    with zipfile.ZipFile(path, "w") as zf:
+        for name in names:
+            zf.write(OPEN_DATA_AMENDMENTS / name, f"json/{name}")
+    return path
+
+
+class AmendmentTests(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.reference = ReferenceData(open_data_tree(Path(tmp.name)))
+        # Hand-made actors (no actor record in the fixtures): the author moved from
+        # "DR" to "EPR" the day before the amendment was filed.
+        self.reference.actors[DEPUTY_AMENDMENT.author_acteur] = Actor(
+            "", "", "", "",
+            groups=[Membership("2024-07-18", "2026-01-29", "DR"), Membership("2026-01-30", "", "EPR")],
+        )
+        self.reference.actors[KNOWN_COSIGNER] = Actor("", "", "", "", groups=[Membership("2024-07-18", "", "GDR")])
+        self.db = sqlite3.connect(":memory:")
+        self.addCleanup(self.db.close)
+        self.db.executescript(SCHEMA)
+        self.db.execute("INSERT INTO politicians VALUES (1, 'a', 'Author', 'EPR', ?)", (DEPUTY_AMENDMENT.author_acteur,))
+        self.db.execute("INSERT INTO politicians VALUES (2, 'b', 'Cosigner', 'GDR', ?)", (KNOWN_COSIGNER,))
+        self.builder = Builder(self.db, 1)
+
+    def test_amendment_points_to_dossier_author_and_group(self) -> None:
+        self.assertEqual(self.builder.add_amendments([DEPUTY_AMENDMENT], self.reference), 1)
+        row = self.db.execute("SELECT dossier_uid, pid, party, filed_on FROM amendments").fetchone()
+        self.assertEqual(row, (AMENDMENT_DOSSIER, 1, "EPR", "2026-01-30"))
+        self.assertEqual(self.db.execute("SELECT state FROM amendments").fetchone()[0], "DI")
+
+    def test_cosigners_get_their_group_and_unknown_ones_are_skipped(self) -> None:
+        self.builder.add_amendments([DEPUTY_AMENDMENT], self.reference)
+        self.assertEqual(self.db.execute("SELECT pid, party FROM amendment_cosigners").fetchall(), [(2, "GDR")])
+
+    def test_unknown_text_keeps_the_amendment_without_dossier(self) -> None:
+        self.builder.add_amendments([replace(DEPUTY_AMENDMENT, uid="X", text_ref="PRJLANR5L16B9999")], self.reference)
+        self.assertEqual(self.db.execute("SELECT dossier_uid FROM amendments WHERE uid = 'X'").fetchone()[0], "")
+
+    def test_duplicate_uid_is_stored_once(self) -> None:
+        self.assertEqual(self.builder.add_amendments([DEPUTY_AMENDMENT, DEPUTY_AMENDMENT], self.reference), 1)
+        self.assertEqual(self.builder.add_amendments([DEPUTY_AMENDMENT], self.reference), 0)
+
+    def test_government_amendment_has_no_pid_and_no_party(self) -> None:
+        self.builder.add_amendments([GOVERNMENT_AMENDMENT], self.reference)
+        row = self.db.execute("SELECT pid, party FROM amendments WHERE author_kind = 'government'").fetchone()
+        self.assertEqual(row, (None, ""))
+
+    def test_committee_amendment_has_no_pid_and_no_party(self) -> None:
+        committee = replace(DEPUTY_AMENDMENT, uid="C", author_kind="committee", author_organ="PO1")
+        self.builder.add_amendments([committee], self.reference)
+        self.assertEqual(self.db.execute("SELECT pid, party FROM amendments").fetchone(), (None, ""))
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM amendment_cosigners").fetchone()[0], 1)
+
+    def test_coverage_counts_matched_and_total(self) -> None:
+        self.builder.add_amendments(
+            [DEPUTY_AMENDMENT, replace(DEPUTY_AMENDMENT, uid="X", text_ref="inconnu")], self.reference
+        )
+        self.assertEqual(self.builder.join_coverage()["amendment_dossier"], {"matched": 1, "total": 2})
+
+    def test_government_amendments_are_out_of_the_author_coverage(self) -> None:
+        self.builder.add_amendments([DEPUTY_AMENDMENT, GOVERNMENT_AMENDMENT], self.reference)
+        coverage = self.builder.join_coverage()
+        self.assertEqual(coverage["amendment_author"], {"matched": 1, "total": 1})
+        self.assertEqual(coverage["amendment_group"], {"matched": 1, "total": 1})
+
+    def test_coverage_has_every_join_even_on_an_empty_database(self) -> None:
+        coverage = self.builder.join_coverage()
+        self.assertEqual(set(coverage), COVERAGE_KEYS)
+        self.assertEqual(coverage["question_author"], {"matched": 0, "total": 0})
+
+
+class QuestionTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.reference = ReferenceData(NO_OPEN_DATA)
+        # The written question's author moved to "EPR" on the day it was asked.
+        self.reference.actors[WRITTEN_QUESTION.author_acteur] = Actor(
+            "", "", "", "",
+            groups=[Membership("2024-07-18", "2025-03-24", "DR"), Membership("2025-03-25", "", "EPR")],
+        )
+        self.db = sqlite3.connect(":memory:")
+        self.addCleanup(self.db.close)
+        self.db.executescript(SCHEMA)
+        self.db.execute("INSERT INTO politicians VALUES (1, 'a', 'Author', 'EPR', ?)", (WRITTEN_QUESTION.author_acteur,))
+        self.builder = Builder(self.db, 1)
+
+    def test_question_points_to_its_author_and_group_on_the_day_asked(self) -> None:
+        self.assertEqual(self.builder.add_questions([WRITTEN_QUESTION], self.reference), 1)
+        row = self.db.execute(
+            "SELECT uid, kind, number, pid, party, asked_on, answered_on, status FROM questions"
+        ).fetchone()
+        self.assertEqual(row, ("QANR5L17QE5268", "QE", "5268", 1, "EPR", "2025-03-25", "2025-06-03", "REP_PUB"))
+
+    def test_unknown_author_keeps_the_question_without_pid_or_group(self) -> None:
+        self.builder.add_questions([GOVERNMENT_QUESTION], self.reference)
+        self.assertEqual(self.db.execute("SELECT pid, party FROM questions").fetchone(), (None, ""))
+
+    def test_duplicate_uid_is_stored_once(self) -> None:
+        self.assertEqual(self.builder.add_questions([WRITTEN_QUESTION, WRITTEN_QUESTION], self.reference), 1)
+
+    def test_question_author_coverage(self) -> None:
+        self.builder.add_questions([WRITTEN_QUESTION, GOVERNMENT_QUESTION], self.reference)
+        self.assertEqual(self.builder.join_coverage()["question_author"], {"matched": 1, "total": 2})
 
 
 class SessionTests(unittest.TestCase):
@@ -27,74 +174,135 @@ class SessionTests(unittest.TestCase):
 
 
 class BuildTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        out_dir = Path(tmp.name)
+        process_glob(str(FIXTURE_DIR / "*.xml"), str(out_dir))
+        speeches = load_jsonl(out_dir / "speeches.jsonl")
+        _bundle, attributions = run(
+            speeches, load_lexicon(LEXICON_PATH), out_dir / "by_speaker", NO_OPEN_DATA, use_relevance=False
+        )
+        reference = ReferenceData(open_data_tree(out_dir))
+        db_path = out_dir / "analytics.sqlite"
+        cls.counts = build(
+            db_path,
+            speeches,
+            attributions,
+            reference,
+            SpeakerResolver(reference, out_dir / "by_speaker"),
+            min_ngram_count=1,
+            lexicon=LEXICON_PATH,
+            asides=load_jsonl(out_dir / "asides.jsonl"),
+            amendments_archive=zip_of(out_dir / "amendements.json.zip", ("amendement.json", "amendement_gouvernement.json")),
+            question_archives=[
+                zip_of(out_dir / "questions_ecrites.json.zip", ("question_qe.json",)),
+                zip_of(out_dir / "questions_gouvernement.json.zip", ("question_qg.json",)),
+                out_dir / "missing.json.zip",
+            ],
+        )
+        cls.db = sqlite3.connect(db_path)
+        cls.addClassCleanup(cls.db.close)
+
     def test_monthly_aggregates_add_up(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            out_dir = Path(tmp)
-            process_glob(str(FIXTURE_DIR / "*.xml"), str(out_dir))
-            speeches = load_jsonl(out_dir / "speeches.jsonl")
-            _bundle, attributions = run(
-                speeches, load_lexicon(LEXICON_PATH), out_dir / "by_speaker", NO_OPEN_DATA, use_relevance=False
-            )
-            reference = ReferenceData(NO_OPEN_DATA)
-            db_path = out_dir / "analytics.sqlite"
-            counts = build(
-                db_path,
-                speeches,
-                attributions,
-                reference,
-                SpeakerResolver(reference, out_dir / "by_speaker"),
-                min_ngram_count=1,
-                lexicon=LEXICON_PATH,
-                asides=load_jsonl(out_dir / "asides.jsonl"),
-            )
-            db = sqlite3.connect(db_path)
-            self.assertGreater(counts["speeches"], 0)
-            self.assertEqual(db.execute("SELECT COUNT(*) FROM speeches").fetchone()[0], counts["speeches"])
-            self.assertEqual(db.execute("SELECT COUNT(*) FROM speeches WHERE words < tokens").fetchone()[0], 0)
-            for n in (1, 2):
-                people = db.execute("SELECT SUM(total) FROM person_totals WHERE n = ?", (n,)).fetchone()[0]
-                everyone = db.execute("SELECT SUM(total) FROM global_totals WHERE n = ?", (n,)).fetchone()[0]
-                self.assertEqual(people, everyone)
-                kept = db.execute(
-                    "SELECT SUM(count) FROM global_ngram_month g JOIN ngrams ng ON ng.gid = g.gid WHERE ng.n = ?", (n,)
-                ).fetchone()[0]
-                self.assertEqual(kept, everyone, "min count 1 keeps every n-gram")
-            for table, key in (("person_ngram_month", "pid"), ("party_ngram_month", "party")):
-                bad = db.execute(f"SELECT COUNT(*) FROM {table} WHERE sittings < 1 OR sittings > count").fetchone()[0]
-                self.assertEqual(bad, 0, f"{table}: a phrase is said at least once per sitting it is counted in")
-            # No phrase can be said by someone in more sittings than they spoke in.
-            overflow = db.execute(
-                """SELECT COUNT(*) FROM (
-                     SELECT m.pid, m.n, m.gid, SUM(m.sittings) AS sittings,
-                            (SELECT COUNT(DISTINCT session_uid) FROM speeches s WHERE s.pid = m.pid) AS spoke
-                     FROM person_ngram_month m GROUP BY m.pid, m.n, m.gid
-                   ) WHERE sittings > spoke"""
+        db, counts = self.db, self.counts
+        self.assertGreater(counts["speeches"], 0)
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM speeches").fetchone()[0], counts["speeches"])
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM speeches WHERE words < tokens").fetchone()[0], 0)
+        for n in (1, 2):
+            people = db.execute("SELECT SUM(total) FROM person_totals WHERE n = ?", (n,)).fetchone()[0]
+            everyone = db.execute("SELECT SUM(total) FROM global_totals WHERE n = ?", (n,)).fetchone()[0]
+            self.assertEqual(people, everyone)
+            kept = db.execute(
+                "SELECT SUM(count) FROM global_ngram_month g JOIN ngrams ng ON ng.gid = g.gid WHERE ng.n = ?", (n,)
             ).fetchone()[0]
-            self.assertEqual(overflow, 0)
-            multi = db.execute("SELECT MAX(sittings) FROM person_ngram_month").fetchone()[0]
-            self.assertGreaterEqual(multi, 1)
-            meta = {key: json.loads(value) for key, value in db.execute("SELECT key, value FROM meta")}
-            self.assertEqual(meta["months"], sorted(meta["months"]))
-            self.assertEqual(meta["stanceVoteAgreement"], {"compared": 0, "agreeing": 0})
-            themes = {row["id"]: row for row in meta["themes"]}
-            self.assertEqual(themes["fin-de-vie"]["parent"], "social")
-            self.assertEqual(themes["social"]["type"], "domain")
-            attributed = db.execute("SELECT COUNT(DISTINCT theme) FROM theme_attributions").fetchone()[0]
-            self.assertGreater(attributed, 0)
-            self.assertGreaterEqual(db.execute("SELECT COUNT(*) FROM interruptions WHERE keep = 1").fetchone()[0], 1)
-            self.assertEqual(db.execute("SELECT COUNT(*) FROM interruptions WHERE quote LIKE '%conclure%'").fetchone()[0], 0)
-            self.assertEqual(
-                db.execute("SELECT keep FROM interruptions WHERE quote LIKE '%demande la parole%'").fetchone()[0],
-                0,
-            )
-            self.assertEqual(
-                db.execute("SELECT groups, other_camps FROM reactions WHERE quote LIKE 'Monsieur Wauquiez%'").fetchone(),
-                ("DR,LFI_NFP", 1),
-            )
-            self.assertEqual(db.execute("SELECT other_camps FROM reactions WHERE quote LIKE 'Nous défendons%'").fetchone()[0], 0)
-            self.assertGreater(db.execute("SELECT COALESCE(SUM(words), 0) FROM global_style_month").fetchone()[0], 0)
-            self.assertGreaterEqual(db.execute("SELECT COUNT(*) FROM mentions").fetchone()[0], 1)
-            db.close()
+            self.assertEqual(kept, everyone, "min count 1 keeps every n-gram")
+        for table, key in (("person_ngram_month", "pid"), ("party_ngram_month", "party")):
+            bad = db.execute(f"SELECT COUNT(*) FROM {table} WHERE sittings < 1 OR sittings > count").fetchone()[0]
+            self.assertEqual(bad, 0, f"{table}: a phrase is said at least once per sitting it is counted in")
+        # No phrase can be said by someone in more sittings than they spoke in.
+        overflow = db.execute(
+            """SELECT COUNT(*) FROM (
+                 SELECT m.pid, m.n, m.gid, SUM(m.sittings) AS sittings,
+                        (SELECT COUNT(DISTINCT session_uid) FROM speeches s WHERE s.pid = m.pid) AS spoke
+                 FROM person_ngram_month m GROUP BY m.pid, m.n, m.gid
+               ) WHERE sittings > spoke"""
+        ).fetchone()[0]
+        self.assertEqual(overflow, 0)
+        multi = db.execute("SELECT MAX(sittings) FROM person_ngram_month").fetchone()[0]
+        self.assertGreaterEqual(multi, 1)
+        meta = {key: json.loads(value) for key, value in db.execute("SELECT key, value FROM meta")}
+        self.assertEqual(meta["months"], sorted(meta["months"]))
+        self.assertEqual(meta["stanceVoteAgreement"], {"compared": 0, "agreeing": 0})
+        themes = {row["id"]: row for row in meta["themes"]}
+        self.assertEqual(themes["fin-de-vie"]["parent"], "social")
+        self.assertEqual(themes["social"]["type"], "domain")
+        attributed = db.execute("SELECT COUNT(DISTINCT theme) FROM theme_attributions").fetchone()[0]
+        self.assertGreater(attributed, 0)
+        self.assertGreaterEqual(db.execute("SELECT COUNT(*) FROM interruptions WHERE keep = 1").fetchone()[0], 1)
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM interruptions WHERE quote LIKE '%conclure%'").fetchone()[0], 0)
+        self.assertEqual(
+            db.execute("SELECT keep FROM interruptions WHERE quote LIKE '%demande la parole%'").fetchone()[0],
+            0,
+        )
+        self.assertEqual(
+            db.execute("SELECT groups, other_camps FROM reactions WHERE quote LIKE 'Monsieur Wauquiez%'").fetchone(),
+            ("DR,LFI_NFP", 1),
+        )
+        self.assertEqual(db.execute("SELECT other_camps FROM reactions WHERE quote LIKE 'Nous défendons%'").fetchone()[0], 0)
+        self.assertGreater(db.execute("SELECT COALESCE(SUM(words), 0) FROM global_style_month").fetchone()[0], 0)
+        self.assertGreaterEqual(db.execute("SELECT COUNT(*) FROM mentions").fetchone()[0], 1)
+
+    def test_the_adopted_dossier_has_its_steps_and_flags(self) -> None:
+        db = self.db
+        steps = db.execute("SELECT COUNT(*) FROM dossier_steps WHERE dossier_uid = ?", (ADOPTED_UID,)).fetchone()[0]
+        self.assertEqual(steps, len(parse_steps(ADOPTED["actesLegislatifs"])))
+        self.assertNotEqual(db.execute("SELECT promulgated FROM dossiers WHERE uid = ?", (ADOPTED_UID,)).fetchone()[0], "")
+        row = db.execute("SELECT kind, url, accelerated, cmp FROM dossiers WHERE uid = ?", (ADOPTED_UID,)).fetchone()
+        self.assertEqual(row, ("proposition", f"https://www.assemblee-nationale.fr/dyn/17/dossiers/{ADOPTED_UID}", 1, 1))
+        # Authors come from the first deposited document (the Senate bill).
+        self.assertEqual(
+            db.execute("SELECT acteur_id, role FROM dossier_authors WHERE dossier_uid = ? ORDER BY acteur_id", (ADOPTED_UID,)).fetchall(),
+            [("PA775226", "author"), ("PA775250", "author")],
+        )
+
+    def test_a_vote_points_to_its_dossier_uid(self) -> None:
+        # VTANR5L17V9001 is a minimal vote written for this test: its title
+        # names the adopted dossier, which dossier_for_vote matches by title.
+        db = self.db
+        uid, title = db.execute("SELECT dossier_uid, dossier_title FROM votes WHERE dossier_title != '' LIMIT 1").fetchone()
+        self.assertEqual(db.execute("SELECT title FROM dossiers WHERE uid = ?", (uid,)).fetchone()[0], title)
+
+    def test_a_speech_with_a_bill_number_points_to_its_dossier(self) -> None:
+        db = self.db
+        self.assertGreater(db.execute("SELECT COUNT(*) FROM speech_dossiers").fetchone()[0], 0)
+        self.assertEqual(
+            {row[0] for row in db.execute("SELECT dossier_uid FROM speech_dossiers")}, {"DLR5L17N51670"}
+        )
+
+
+    def test_amendments_and_questions_are_counted(self) -> None:
+        self.assertEqual((self.counts["amendments"], self.counts["questions"]), (2, 2))
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM questions").fetchone()[0], 2)
+
+    def test_coverage_is_written_to_meta(self) -> None:
+        raw = self.db.execute("SELECT value FROM meta WHERE key = 'joinCoverage'").fetchone()[0]
+        meta = json.loads(raw)
+        self.assertEqual(set(meta), COVERAGE_KEYS)
+        self.assertEqual(meta["amendment_dossier"], {"matched": 1, "total": 2})
+        self.assertEqual(meta["question_author"]["total"], 2)
+        votes = self.db.execute("SELECT COUNT(*) FROM votes").fetchone()[0]
+        self.assertEqual(meta["vote_dossier"]["total"], votes)
+        self.assertGreaterEqual(meta["vote_dossier"]["matched"], 1)
+        self.assertGreaterEqual(meta["speech_dossier"]["matched"], 1)
+
+    def test_build_without_the_new_archives_still_works(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            reference = ReferenceData(open_data_tree(root))
+            counts = build(root / "analytics.sqlite", [], [], reference, SpeakerResolver(reference, root / "by_speaker"))
+        self.assertEqual((counts["amendments"], counts["questions"]), (0, 0))
 
 
 class StanceVoteAgreementTests(unittest.TestCase):
@@ -111,7 +319,7 @@ class StanceVoteAgreementTests(unittest.TestCase):
             )
             db.execute("INSERT INTO stances VALUES (?, 'fin-de-vie', 'defavorable', 1, 'rule', 'je voterai contre ce texte')", (sid,))
         db.execute(
-            "INSERT INTO votes VALUES (1, 'V1', 1, '2026-02-25', 'ensemble', 1, 'SPS', 1, 'Soins palliatifs', '{}', '{}')"
+            "INSERT INTO votes VALUES (1, 'V1', 1, '2026-02-25', 'ensemble', 1, 'SPS', 1, 'Soins palliatifs', '{}', '{}', '')"
         )
         db.execute("INSERT INTO vote_positions VALUES (1, 1, 'HOR', 'pour')")
         self.assertEqual(Builder(db, 1).stance_vote_agreement(), {"compared": 1, "agreeing": 0})

@@ -7,7 +7,12 @@ Everything a visitor can filter by date lives here, aggregated by month:
   server can rank "their words" and compute Dirichlet log-odds for the chosen
   months (``server/src/lexical.ts``);
 - theme attributions with their excerpt (``analyze_themes.py``);
-- public votes and positions (``--votes``), stances (``analyze_stances.py``).
+- public votes and positions (``--votes``), stances (``analyze_stances.py``);
+- legislative dossiers with their steps and authors, and the dossiers each
+  speech and vote belongs to;
+- amendments (``--amendments``) and questions (``--questions``), read straight
+  from the official zips; a missing zip is skipped. The share of rows each join
+  resolves is written to ``meta.joinCoverage``.
 
 N-grams said fewer than ``--min-ngram-count`` times in the whole corpus are
 dropped: they can never be distinctive, and they would triple the size.
@@ -19,16 +24,20 @@ import argparse
 import json
 import sqlite3
 from collections import Counter, defaultdict
+from collections.abc import Iterable, Sequence
 from datetime import date
 from pathlib import Path
 
+from amendments import Amendment, iter_amendments
 from analyze_project_ngrams import surface_content_tokens
 from asides import STYLE_FIELDS, find_mentions, mention_index, other_camps, split_name, style_counts
+from dossier_steps import dossier_flags
 from lexical_stats import DEFAULT_ALPHA0
 from ngram_distribution import ngrams
+from questions import Question, iter_questions
 from reference_data import DEFAULT_OPEN_DATA_DIR, ReferenceData, fold
 from speakers import SpeakerResolver
-from texts import group_speeches
+from texts import DOSSIER_URL, group_speeches, texts_of_speech
 
 
 DEFAULT_SPEECHES = Path("extracted_texts/project_full/speeches.jsonl")
@@ -39,6 +48,11 @@ DEFAULT_LEXICON = Path("themes/lexicon.json")
 # describe_texts.py writes it: the descriptions minus the ones a person refused, with their review status.
 DEFAULT_DESCRIPTIONS = Path("analysis_outputs/texts/published.jsonl")
 DEFAULT_OUTPUT = Path("analysis_outputs/analytics.sqlite")
+# Written by scripts/download_open_data.py.
+DEFAULT_AMENDMENTS = DEFAULT_OPEN_DATA_DIR / "amendements.json.zip"
+DEFAULT_QUESTIONS = tuple(
+    DEFAULT_OPEN_DATA_DIR / f"questions_{kind}.json.zip" for kind in ("ecrites", "gouvernement", "orales")
+)
 NGRAM_SIZES = (1, 2, 3, 4)
 MIN_NGRAM_COUNT = 5
 LEGISLATURE_START = "2024-07-18"
@@ -59,6 +73,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--lexicon", type=Path, default=DEFAULT_LEXICON)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--min-ngram-count", type=int, default=MIN_NGRAM_COUNT)
+    parser.add_argument("--amendments", type=Path, default=DEFAULT_AMENDMENTS, help="skipped when missing")
+    parser.add_argument(
+        "--questions", type=Path, nargs="*", default=list(DEFAULT_QUESTIONS), help="skipped when missing"
+    )
     return parser.parse_args()
 
 
@@ -118,6 +136,7 @@ class Builder:
     def add_speeches(self, raw_speeches: list[dict], resolver: SpeakerResolver) -> None:
         politicians: list[tuple] = []
         speeches: list[tuple] = []
+        speech_dossiers: list[tuple[int, str]] = []
         for raw in raw_speeches:
             identity = resolver.resolve(raw)
             if identity is None or not raw.get("date"):
@@ -138,8 +157,13 @@ class Builder:
             ))
             self.speech_rows.append((pid, identity.party_at_speech, month, raw.get("session_uid") or raw["date"], tokens))
             self._add_style(pid, identity.party_at_speech, month, raw.get("text") or "")
+            if resolver.reference is not None:
+                speech_dossiers.extend(
+                    (sid, dossier.uid) for _key, _title, dossier, _number in texts_of_speech(resolver.reference, raw) if dossier
+                )
         self.db.executemany("INSERT INTO politicians VALUES (?, ?, ?, ?, ?)", politicians)
         self.db.executemany("INSERT INTO speeches VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", speeches)
+        self.db.executemany("INSERT OR IGNORE INTO speech_dossiers VALUES (?, ?)", speech_dossiers)
         self._flush_style()
 
     def _add_style(self, pid: int, party: str, month: str, text: str) -> None:
@@ -345,7 +369,7 @@ class Builder:
             vote_rows.append((
                 vid, vote.uid, vote.number, vote.date, vote.title, int(vote.adopted), vote.vote_type,
                 int(is_key_vote(vote)), dossier.title if dossier else "", json.dumps(vote.group_majority),
-                json.dumps(vote.group_counts),
+                json.dumps(vote.group_counts), dossier.uid if dossier else "",
             ))
             for acteur_id, position in vote.positions.items():
                 pid = by_acteur.get(acteur_id)
@@ -355,11 +379,129 @@ class Builder:
                 position_rows.append((vid, pid, actor.party_on(vote.date), position))
             for theme in vote_themes(vote, dossier):
                 theme_rows.append((vid, theme))
-        self.db.executemany("INSERT INTO votes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", vote_rows)
+        self.db.executemany("INSERT INTO votes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", vote_rows)
         self.db.executemany("INSERT OR IGNORE INTO vote_positions VALUES (?, ?, ?, ?)", position_rows)
         self.db.executemany("INSERT OR IGNORE INTO vote_themes VALUES (?, ?)", theme_rows)
         self.db.executemany("INSERT INTO politician_seats VALUES (?, ?, ?)", latest_seats(votes, by_acteur))
         return len(vote_rows)
+
+    def add_dossiers(self, reference: ReferenceData) -> int:
+        """One row per dossier, with its dated steps and its authors and cosigners."""
+        by_acteur = {
+            acteur_id: pid
+            for acteur_id, pid in self.db.execute("SELECT acteur_id, pid FROM politicians WHERE acteur_id != ''")
+        }
+        dossier_rows, step_rows, author_rows = [], [], []
+        for dossier in reference.dossiers.values():
+            flags = dossier_flags(dossier.steps)
+            dossier_rows.append((
+                dossier.uid, dossier.title, dossier.kind, dossier.procedure, dossier.committee,
+                DOSSIER_URL.format(path=dossier.path or dossier.uid), int(flags.accelerated), int(flags.cmp),
+                flags.cc_referral, flags.cc_decision, flags.cc_decision_label, flags.promulgated,
+            ))
+            step_rows.extend(
+                (dossier.uid, position, step.code, step.chamber, step.date, step.label, step.organ)
+                for position, step in enumerate(dossier.steps, start=1)
+            )
+            author_rows.extend((dossier.uid, acteur_id, by_acteur.get(acteur_id), "author") for acteur_id in dossier.authors)
+            author_rows.extend((dossier.uid, acteur_id, by_acteur.get(acteur_id), "cosigner") for acteur_id in dossier.cosigners)
+        self.db.executemany("INSERT INTO dossiers VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", dossier_rows)
+        self.db.executemany("INSERT INTO dossier_steps VALUES (?, ?, ?, ?, ?, ?, ?)", step_rows)
+        # An author listed twice keeps the first role: author before cosigner.
+        self.db.executemany("INSERT OR IGNORE INTO dossier_authors VALUES (?, ?, ?, ?)", author_rows)
+        return len(dossier_rows)
+
+    def add_amendments(self, amendments: Iterable[Amendment], reference: ReferenceData) -> int:
+        """Store amendments; returns the number of rows inserted (a known uid is ignored).
+
+        The group is the one on the filing day, for a deputy author and for every
+        cosigner. Government and committee amendments have no pid and no group.
+        """
+        by_acteur = {
+            acteur_id: pid
+            for acteur_id, pid in self.db.execute("SELECT acteur_id, pid FROM politicians WHERE acteur_id != ''")
+        }
+
+        def party_of(acteur_id: str, day: str) -> str:
+            actor = reference.actor(acteur_id)
+            return actor.party_on(day) if actor and day else ""
+
+        inserted = 0
+        for amendment in amendments:
+            deputy = amendment.author_kind == "deputy"
+            cursor = self.db.execute(
+                "INSERT OR IGNORE INTO amendments (uid, number, dossier_uid, text_ref, author_kind, pid, party,"
+                " article, status, filed_on, summary, state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    amendment.uid, amendment.number, reference.document_to_dossier.get(amendment.text_ref, ""),
+                    amendment.text_ref, amendment.author_kind,
+                    by_acteur.get(amendment.author_acteur) if deputy else None,
+                    party_of(amendment.author_acteur, amendment.filed_on) if deputy else "",
+                    amendment.article, amendment.status, amendment.filed_on, amendment.summary, amendment.state,
+                ),
+            )
+            if cursor.rowcount != 1:
+                continue
+            inserted += 1
+            aid = cursor.lastrowid
+            self.db.executemany(
+                "INSERT OR IGNORE INTO amendment_cosigners VALUES (?, ?, ?)",
+                (
+                    (aid, by_acteur[acteur_id], party_of(acteur_id, amendment.filed_on))
+                    for acteur_id in amendment.cosigners
+                    if acteur_id in by_acteur
+                ),
+            )
+        return inserted
+
+    def add_questions(self, questions: Iterable[Question], reference: ReferenceData) -> int:
+        """Store questions; returns the number of rows inserted (a known uid is ignored).
+
+        pid and party are looked up the same way for every author: party is the
+        group on the day the question was asked.
+        """
+        by_acteur = {
+            acteur_id: pid
+            for acteur_id, pid in self.db.execute("SELECT acteur_id, pid FROM politicians WHERE acteur_id != ''")
+        }
+        inserted = 0
+        for question in questions:
+            actor = reference.actor(question.author_acteur) if question.author_acteur else None
+            cursor = self.db.execute(
+                "INSERT OR IGNORE INTO questions (uid, kind, number, pid, party, ministry, subject, asked_on,"
+                " answered_on, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    question.uid, question.kind, question.number, by_acteur.get(question.author_acteur),
+                    actor.party_on(question.asked_on) if actor and question.asked_on else "",
+                    question.ministry, question.subject, question.asked_on, question.answered_on, question.status,
+                ),
+            )
+            inserted += cursor.rowcount == 1
+        return inserted
+
+    def join_coverage(self) -> dict[str, dict[str, int]]:
+        """For each join to a dossier, an author or a group: rows matched and rows that could be."""
+        queries = {
+            "vote_dossier": "SELECT COUNT(*) FILTER (WHERE dossier_uid != ''), COUNT(*) FROM votes",
+            "speech_dossier": (
+                "SELECT COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM speech_dossiers d WHERE d.sid = s.sid)),"
+                " COUNT(*) FROM speeches s WHERE s.bill_number != ''"
+            ),
+            "amendment_dossier": "SELECT COUNT(*) FILTER (WHERE dossier_uid != ''), COUNT(*) FROM amendments",
+            # Government and committee amendments have no deputy author to find.
+            "amendment_author": (
+                "SELECT COUNT(*) FILTER (WHERE pid IS NOT NULL), COUNT(*) FROM amendments WHERE author_kind = 'deputy'"
+            ),
+            "amendment_group": (
+                "SELECT COUNT(*) FILTER (WHERE party != ''), COUNT(*) FROM amendments WHERE author_kind = 'deputy'"
+            ),
+            "question_author": "SELECT COUNT(*) FILTER (WHERE pid IS NOT NULL), COUNT(*) FROM questions",
+        }
+        coverage = {}
+        for key, query in queries.items():
+            matched, total = self.db.execute(query).fetchone()
+            coverage[key] = {"matched": matched, "total": total}
+        return coverage
 
     def add_texts(self, reference: ReferenceData, raw_speeches: list[dict]) -> int:
         """One row per text debated, with its days, its votes and its final vote."""
@@ -472,6 +614,7 @@ class Builder:
             "builtOn": date.today().isoformat(),
             "themes": catalog or [],
             "stanceVoteAgreement": stance_check or {"compared": 0, "agreeing": 0},
+            "joinCoverage": self.join_coverage(),
         }
         self.db.executemany("INSERT INTO meta VALUES (?, ?)", [(key, json.dumps(value)) for key, value in meta.items()])
 
@@ -503,6 +646,8 @@ def build(
     lexicon: Path = DEFAULT_LEXICON,
     asides: list[dict] | None = None,
     descriptions: list[dict] | None = None,
+    amendments_archive: Path | None = None,
+    question_archives: Sequence[Path] = (),
 ) -> dict[str, int]:
     from analyze_votes import vote_theme_matcher
 
@@ -518,6 +663,15 @@ def build(
     corpus_totals = builder.add_ngrams()
     builder.add_themes(attributions)
     vote_count = builder.add_votes(reference, vote_theme_matcher())
+    builder.add_dossiers(reference)
+    amendment_count = (
+        builder.add_amendments(iter_amendments(amendments_archive), reference)
+        if amendments_archive is not None and amendments_archive.is_file()
+        else 0
+    )
+    question_count = sum(
+        builder.add_questions(iter_questions(archive), reference) for archive in question_archives if archive.is_file()
+    )
     text_count = builder.add_texts(reference, raw_speeches)
     builder.add_descriptions(descriptions or [])
     builder.add_stances(stances or [])
@@ -526,7 +680,10 @@ def build(
     db.execute("ANALYZE")
     db.close()
     tmp.replace(out)
-    return {"politicians": len(builder.pids), "speeches": len(builder.sids), "votes": vote_count, "texts": text_count}
+    return {
+        "politicians": len(builder.pids), "speeches": len(builder.sids), "votes": vote_count, "texts": text_count,
+        "amendments": amendment_count, "questions": question_count,
+    }
 
 
 def main() -> None:
@@ -545,10 +702,13 @@ def main() -> None:
         args.lexicon,
         load_jsonl(args.speeches.with_name("asides.jsonl")),
         load_jsonl(args.descriptions),
+        args.amendments,
+        args.questions,
     )
     print(
         f"Wrote {args.out}: {counts['politicians']} politicians, {counts['speeches']} speeches, "
-        f"{counts['votes']} votes, {counts['texts']} texts"
+        f"{counts['votes']} votes, {counts['texts']} texts, {counts['amendments']} amendments, "
+        f"{counts['questions']} questions"
     )
 
 

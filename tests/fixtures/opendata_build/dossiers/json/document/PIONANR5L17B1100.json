@@ -1,0 +1,30 @@
+{
+ "document": {
+  "@xsi:type": "texteLoi_Type",
+  "uid": "PIONANR5L17B1100",
+  "legislature": "17",
+  "cycleDeVie": {
+   "chrono": {
+    "dateCreation": "2025-03-11T00:00:00.000+01:00",
+    "dateDepot": "2025-03-11T00:00:00.000+01:00",
+    "datePublication": "2025-05-27T00:00:00.000+02:00",
+    "datePublicationWeb": "2025-03-11T17:33:00.000+01:00"
+   }
+  },
+  "denominationStructurelle": "Proposition de loi",
+  "titres": {
+   "titrePrincipal": "proposition de loi relative à la fin de vie",
+   "titrePrincipalCourt": "Fin de vie"
+  },
+  "dossierRef": "DLR5L17N51670",
+  "auteurs": {
+   "auteur": {
+    "acteur": {
+     "acteurRef": "PA605694",
+     "qualite": "auteur"
+    }
+   }
+  },
+  "coSignataires": null
+ }
+}

@@ -134,5 +134,17 @@ class DownloadZipTests(unittest.TestCase):
             _fetch._check_zip(truncated)
 
 
+class OpenDataDatasetsTests(unittest.TestCase):
+    def test_amendments_and_questions_stay_zipped(self) -> None:
+        from scripts.download_open_data import ARCHIVE_ONLY, DATASETS
+
+        for key in ("amendements", "questions_ecrites", "questions_gouvernement", "questions_orales"):
+            self.assertIn(key, DATASETS)
+            self.assertIn(key, ARCHIVE_ONLY)
+            self.assertTrue(
+                DATASETS[key].startswith("https://data.assemblee-nationale.fr/static/openData/repository/17/")
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
