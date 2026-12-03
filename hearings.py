@@ -39,7 +39,7 @@ TOPICAL_ORGANS = {"CNPE", "CNPS", "MISINFO", "MISINFOCOM", "MISINFOPRE", "DELEG"
 PEOPLE_ORGANS = {"CNPE", "MISINFO", "MISINFOCOM", "MISINFOPRE", "DELEG", "OFFPAR", ""}
 
 BULLETS = re.compile(r"^[\s\-–—•·*]+")
-GLUED = re.compile(r";\s*(?=[A-ZÉÀ–-])|\s[–-]\s(?=[A-ZÉÀ])")
+GLUED = re.compile(r"[\r\n]+|;\s*(?=[A-ZÉÀ–-])|\s[–-]\s(?=[A-ZÉÀ])")
 # « IfremerM. François Houllier » -> « Ifremer – M. François Houllier ».
 NAME_GLUED = re.compile(r"(?<=[a-zà-ÿ)»])(?=(?:M\.|Mme|Mmes|MM\.)\s)")
 HEADING = re.compile(
@@ -69,7 +69,7 @@ def norm(text: str) -> str:
 
 
 def split_items(items: list[str]) -> list[str]:
-    """One line per convocation item: some arrive glued with ';' or ' – '."""
+    """One line per convocation item: some arrive glued with a line break, ';' or ' – '."""
     parts = [part.strip() for item in items for part in GLUED.split(item)]
     return [part for part in parts if part and BULLETS.sub("", part)]
 

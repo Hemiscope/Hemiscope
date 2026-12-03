@@ -613,7 +613,9 @@ Script reproductible : [`scripts/spike_commission_presence.py`](scripts/spike_co
   - Bloc « Cette semaine à l'Assemblée » sur l'accueil ; section 7 de la page Méthode ; lien « Agenda » dans la navigation.
   - Le serveur télécharge lui-même `agenda.sqlite.gz` toutes les trois heures en production (`AGENDA_DB_URL`) : pas de redéploiement quotidien.
   - Au 17 novembre 2026 : 45 textes au programme, dont 4 déjà débattus en séance ; les autres arrivent pour la première fois.
+- **Fait le 3 décembre 2026 : les auditions des commissions** (idée 2, second niveau). Onglet « Auditions » de l'hémicycle et `/api/auditions` : auditions et tables rondes des commissions, commissions d'enquête, missions d'information et délégations depuis juillet 2024 (4 224 réunions au 3 décembre 2026), filtrables par thème et par mots, avec le compte rendu et la fiche officielle de chaque réunion. Détection et thème par règles (`hearings.py`), mesurés par juge IA : détection 100/100, thème 100/113 (88 %) ; les 13 désaccords attendent une relecture humaine (section 9 de la page Méthode). Pas de bloc d'accueil.
 - Reste pour R3 :
+  - auditions : séparer l'organisme entendu du nom de la personne, pour relier les organisations au répertoire de la HATVP (R22) ;
   - mémoire par thème plus fine (débats antérieurs les plus pertinents, textes liés avec la raison du lien) ;
   - XVIe législature : mémoire légère validée le 30 novembre 2026 (§ 6.2), effort **M** ;
   - lien vers la fiche texte une fois R1 livrée.
@@ -827,3 +829,4 @@ Les neuf décisions ouvertes au lancement ont été tranchées le 30 novembre 20
 | 2026-12-01 | Modèles choisis : DeepSeek V4.1 Flash pour R5, en lot chaque soir (comparatif sur 27 textes) ; Mistral Small 4 pour R19. Fiches R5 en version 2 : map-reduce, même grille de citations pour chaque groupe, température 0, ancrage strict. Recherche de R19 par SQLite FTS5 seul (RAGFlow étudié, non retenu) ; fiches R5 publiées sans relecture humaine, avec mention « générée par IA » ; coupures de presse limitées aux liens et citations courtes. |
 | 2026-12-01 | Phase 0 terminée : 0.1, 0.3, 0.4 et 0.7 faits (3 458 dossiers, 154 557 amendements, 23 029 questions) ; la page Méthode publie la couverture des jointures ; coupure de dépense de R5 à 50 $ implémentée. |
 | 2026-12-02 | Validation des méthodes automatiques (§ 2.1, règle 3, et § 7, règle 3) : un juge IA note l'échantillon et une personne relit seulement les désaccords ; seuil de 85 % maintenu. Plus de mesure entièrement à la main. |
+| 2026-12-03 | Auditions des commissions en ligne (R3, idée 2) : onglet « Auditions », filtré par thème ; thème juste à 88 % selon un juge IA, désaccords à relire. |

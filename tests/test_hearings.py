@@ -15,6 +15,8 @@ class SplitTests(unittest.TestCase):
             split_items(["Nomination de rapporteurs ;Audition de M. Serge Papin, ministre", "Examen – Audition de Mme Exemple"]),
             ["Nomination de rapporteurs", "Audition de M. Serge Papin, ministre", "Examen", "Audition de Mme Exemple"],
         )
+        self.assertEqual(split_items(["Printemps social\rAuditions de Mme Une\r\n-- Collectif – Mme Deux"]),
+                         ["Printemps social", "Auditions de Mme Une", "-- Collectif", "Mme Deux"])
 
     def test_a_name_glued_to_its_organisation_gets_a_separator(self) -> None:
         self.assertEqual(clean_item("– IfremerM. François Houllier, président"), "Ifremer – M. François Houllier, président")

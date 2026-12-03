@@ -95,7 +95,11 @@ uv run python build_agenda_db.py
   (`analyze_themes.title_themes`). Organ names, authors and groups come from
   AMO and dossiers from the dossiers download; a name or title missing from
   them is left empty (information missions, for instance, are not all in AMO,
-  and publish no attendance). It only needs
+  and publish no attendance). It also fills `hearings` and `hearing_themes`:
+  the committee meetings that hold an audition or a round table, the
+  convocation lines shown and their lexicon themes (rules and measured
+  precision in `hearings.py`; samples in `themes/gold/hearing_*_sample.jsonl`),
+  served by `/api/auditions` to the « Auditions » tab. It only needs
   `download_open_data.py --only amo dossiers agenda`, so it can run on its own.
 
 `uv run --extra topics --with pytest pytest -q` runs the Python tests.

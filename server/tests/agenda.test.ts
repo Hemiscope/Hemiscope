@@ -6,7 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
-import { addDays, agendaView, downloadAgenda, openAgenda, parisToday } from "../src/agenda.ts";
+import { addDays, agendaView, downloadAgenda, hearingList, openAgenda, parisToday } from "../src/agenda.ts";
 import { renderAgenda } from "../src/agenda-page.ts";
 import { openAnalytics } from "../src/analytics.ts";
 import { loadConfig } from "../src/config.ts";
@@ -43,6 +43,18 @@ function buildAgendaFixture(today: string): string {
   meeting.run("RUANR5L17S2026IDC1", "commission", "confirme", later, `${later}T09:30:00+01:00`, "", "PO2", "Commission des affaires sociales", "Affaires sociales", "COMPER", "", "", "", 0, 1, topics);
   meeting.run("RUANR5L17S2026IDC2", "commission", "annule", later, `${later}T11:00:00+01:00`, "", "PO2", "Commission des affaires sociales", "Affaires sociales", "COMPER", "", "", "", 0, 0, "[]");
   meeting.run("RUANR5L17S2026IDC3", "commission", "confirme", later, `${later}T13:00:00+01:00`, "", "PO3", "Groupe d'amitié France-Italie", "Italie", "GA", "", "", "", 0, 0, "[\"Déjeuner\"]");
+
+  const yesterday = addDays(today, -1);
+  meeting.run("RUANR5L17S2026IDC4", "commission", "confirme", yesterday, `${yesterday}T16:30:00+01:00`, "", "PO4",
+    "Commission d’enquête sur les effets psychologiques de TikTok sur les mineurs", "TikTok", "CNPE", "", "CRCANR5L17S2026PO4N012", "", 1, 0, "[]");
+  const hearing = db.prepare("INSERT INTO hearings VALUES (?, ?, ?, ?)");
+  const hearingTheme = db.prepare("INSERT INTO hearing_themes VALUES (?, ?)");
+  hearing.run("RUANR5L17S2026IDC1", JSON.stringify(["Audition du directeur"]), JSON.stringify([{ id: "sante", label: "Santé" }]), "objet");
+  hearingTheme.run("sante", "RUANR5L17S2026IDC1");
+  hearing.run("RUANR5L17S2026IDC2", JSON.stringify(["Audition annulée"]), "[]", "");
+  hearing.run("RUANR5L17S2026IDC4", JSON.stringify(["Table ronde <b>plateformes</b> :", "M. Un, directeur"]),
+    JSON.stringify([{ id: "famille-enfance", label: "Famille et enfance" }]), "organe");
+  hearingTheme.run("famille-enfance", "RUANR5L17S2026IDC4");
 
   const item = db.prepare("INSERT INTO agenda_items VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
   item.run("PT1", "RUANR5L17S2026IDS1", 1, "confirme", "Questions au Gouvernement", "Questions au Gouvernement", "", "", "");
@@ -108,6 +120,52 @@ describe("agenda view", () => {
   });
 });
 
+describe("hearings", () => {
+  const today = "2026-11-17";
+  const agenda = openAgenda(buildAgendaFixture(today));
+  assert.ok(agenda);
+
+  test("lists held and announced hearings, newest first, with their source", () => {
+    const list = hearingList(agenda, today);
+    assert.ok(list);
+    assert.equal(list.total, 2);
+    assert.deepEqual(list.hearings.map((entry) => entry.uid), ["RUANR5L17S2026IDC1", "RUANR5L17S2026IDC4"]);
+    const [coming, held] = list.hearings;
+    assert.equal(coming.upcoming, true);
+    assert.equal(coming.reportUrl, "");
+    assert.equal(coming.sourceUrl, "https://www.assemblee-nationale.fr/dyn/opendata/RUANR5L17S2026IDC1.json");
+    assert.deepEqual(coming.themes, [{ id: "sante", label: "Santé" }]);
+    assert.equal(held.upcoming, false);
+    assert.equal(held.organ, "Commission d’enquête sur les effets psychologiques de TikTok sur les mineurs");
+    assert.equal(held.organKind, "Commission d’enquête");
+    assert.equal(held.themeSource, "organe");
+    assert.equal(held.video, true);
+    assert.equal(held.reportUrl, "https://www.assemblee-nationale.fr/dyn/opendata/CRCANR5L17S2026PO4N012.html");
+    assert.deepEqual(held.lines, ["Table ronde <b>plateformes</b> :", "M. Un, directeur"]);
+  });
+
+  test("filters by theme and by words, and pages", () => {
+    assert.deepEqual(hearingList(agenda, today, { theme: "famille-enfance" })?.hearings.map((entry) => entry.uid), ["RUANR5L17S2026IDC4"]);
+    assert.equal(hearingList(agenda, today, { theme: "energie" })?.total, 0);
+    assert.deepEqual(hearingList(agenda, today, { query: "TikTok" })?.hearings.map((entry) => entry.uid), ["RUANR5L17S2026IDC4"]);
+    assert.deepEqual(hearingList(agenda, today, { query: "directeur plateformes" })?.hearings.map((entry) => entry.uid), ["RUANR5L17S2026IDC4"]);
+    const page = hearingList(agenda, today, { offset: 1, limit: 1 });
+    assert.equal(page?.total, 2);
+    assert.deepEqual(page?.hearings.map((entry) => entry.uid), ["RUANR5L17S2026IDC4"]);
+  });
+
+  test("an agenda built before hearings has none to list", () => {
+    const file = path.join(mkdtempSync(path.join(os.tmpdir(), "polititia-agenda-old-")), "agenda.sqlite");
+    const db = new DatabaseSync(file);
+    db.exec(SCHEMA.replace(/CREATE TABLE hearings[\s\S]*$/, ""));
+    db.prepare("INSERT INTO meta VALUES ('built_at', '\"x\"')").run();
+    db.close();
+    const old = openAgenda(file);
+    assert.ok(old);
+    assert.equal(hearingList(old, today), null);
+  });
+});
+
 describe("agenda download", () => {
   const source = buildAgendaFixture("2026-11-17");
   const respond = (body: Uint8Array, status = 200) => async () => new Response(body, { status });
@@ -153,6 +211,23 @@ describe("agenda pages", () => {
     assert.match(home, /href="\/agenda#texte-DLR1"/);
     const quota = await (await app.request("/api/quota")).json();
     assert.equal(quota.quota.used, 0);
+  });
+
+  test("/api/auditions lists hearings without metering, and refuses a malformed theme", async () => {
+    const app = await startTestApp({}, { AGENDA_DB_PATH: buildAgendaFixture(parisToday()) });
+    const response = await app.request("/api/auditions?theme=sante");
+    assert.equal(response.status, 200);
+    const payload = await response.json();
+    assert.equal(payload.total, 1);
+    assert.equal(payload.hearings[0].uid, "RUANR5L17S2026IDC1");
+    assert.equal((await app.request("/api/auditions?theme=../x")).status, 400);
+    const quota = await (await app.request("/api/quota")).json();
+    assert.equal(quota.quota.used, 0);
+  });
+
+  test("/api/auditions says so when the agenda is missing", async () => {
+    const app = await startTestApp({}, { AGENDA_DB_PATH: path.join(os.tmpdir(), "polititia-no-agenda.sqlite") });
+    assert.equal((await app.request("/api/auditions")).status, 503);
   });
 
   test("say so when the agenda is missing", async () => {
