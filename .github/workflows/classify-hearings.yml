@@ -1,0 +1,74 @@
+# Measures the hearing classifier (classify_hearings.py, TypeSafe Jev) on the
+# 100 hearings of themes/gold/hearing_detection_sample.jsonl, next to the lexicon
+# rules, with one AI judge. Nothing is published: the report is an artifact.
+#
+# Needs the OPENROUTER_API_KEY secret of the "production" environment.
+# Expected cost: about $0.02 for Jev and well under $1 for the judge.
+# Only the public agenda (organ name, convocation lines) is sent.
+
+name: Measure hearing classifier
+
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: "Classifier (OpenRouter Decisions API id)"
+        required: false
+        default: "typesafe/jev-1.13"
+      judge:
+        description: "Judge (OpenRouter chat id)"
+        required: false
+        default: "anthropic/claude-sonnet-5.5"
+  push:
+    branches: [claude/classify-hearings]
+    paths: [.github/workflows/classify-hearings.yml, classify_hearings.py, themes/lexicon.json]
+
+concurrency:
+  group: classify-hearings
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 30
+    env:
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+    steps:
+      - name: Check the key
+        run: |
+          if [ -z "$OPENROUTER_API_KEY" ]; then
+            echo "::error title=Clé manquante::Ajoutez le secret OPENROUTER_API_KEY à l'environnement production."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Classify and judge
+        run: |
+          uv run python classify_hearings.py \
+            --model "${{ inputs.model || 'typesafe/jev-1.13' }}" \
+            --judge "${{ inputs.judge || 'anthropic/claude-sonnet-5.5' }}" \
+            --out hearing_classifier_report.json | tee summary.json
+          {
+            echo '### Classement des auditions'
+            echo '```json'
+            cat summary.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hearing-classifier-report
+          path: hearing_classifier_report.json
