@@ -28,9 +28,11 @@ jobs:
             exit 1
           fi
       - name: No private markers
+        # Prose only: the debate data (themes/, stances/, fixtures) quotes deputies
+        # who may use these words.
         run: |
           set -euo pipefail
-          if git grep -n -I -i -E 'offre pro|h[ée]miscope pro|comptes? cibles?|mod[èe]le [ée]conomique|lettres? d.intention' -- . ':!.github/workflows/confidentiality.yml'; then
+          if git grep -n -I -i -E 'offre pro|h[ée]miscope pro|comptes? cibles?|mod[èe]le [ée]conomique|lettres? d.intention' -- '*.md' '*.html' 'docs/' 'server/src/' ':!.github/workflows/confidentiality.yml'; then
             echo "Strategic content found above: move it to Hemiscope/strategie (see AGENTS.md)." >&2
             exit 1
           fi
