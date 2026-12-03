@@ -39,6 +39,28 @@ class TitleTests(unittest.TestCase):
         self.assertNotIn("defense", themes)
         self.assertIn("securite", themes)
 
+    def test_digital_and_ai_titles(self) -> None:
+        # Added on 3 December 2026 for committee hearings: AI, digital dependency, social networks.
+        self.assertEqual(
+            title_themes("Mission d’information sur les effets de l’intelligence artificielle sur l’activité", self.lexicon),
+            ["numerique-ia"],
+        )
+        themes = title_themes("Protéger les mineurs des risques auxquels les expose l’utilisation des réseaux sociaux", self.lexicon)
+        self.assertEqual(sorted(themes), ["famille-enfance", "numerique-ia"])
+
+    def test_word_forms_found_in_hearings(self) -> None:
+        cases = {
+            "Mission d’information sur les causes et conséquences de la baisse de la natalité en France": "famille-enfance",
+            "Commission d’enquête visant à établir les freins à la réindustrialisation de la France": "entreprises",
+            "Moyens consacrés au volet diplomatique de notre réorientation stratégique": "conflits",
+            "Articulation et compatibilité des défenses européennes et atlantiques": "europe",
+            "Situation des personnes migrantes à la frontière": "immigration",
+            "Organisations et réseaux soutenant l’action terroriste": "securite",
+        }
+        for title, theme in cases.items():
+            with self.subTest(title=title):
+                self.assertIn(theme, title_themes(title, self.lexicon))
+
     def test_omnibus_title_names_no_theme(self) -> None:
         title = (
             "Adaptation au droit de l’Union européenne en matière économique, financière, "
