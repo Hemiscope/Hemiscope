@@ -103,7 +103,8 @@ uv run python build_agenda_db.py
 ### Daily agenda refresh
 
 `.github/workflows/refresh-agenda.yml` rebuilds `agenda.sqlite` every day at
-05:30 UTC (or by hand from the Actions tab) and publishes it on the `data`
+04:13, 06:13 and 08:13 UTC, since GitHub delays or drops busy scheduled slots
+(or by hand from the Actions tab), and publishes it on the `data`
 release as `agenda.sqlite.gz`, next to the weekly `analytics.sqlite.gz`. It
 refuses to publish a database smaller than the current legislature
 (800 sittings, 5,000 committee meetings, 4,000 agenda items, 100,000
