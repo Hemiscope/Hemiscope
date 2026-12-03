@@ -17,8 +17,12 @@ on:
         description: "Texts to describe in this run"
         required: false
         default: "20"
+  # GitHub delays scheduled runs by hours on busy slots, and sometimes drops
+  # them (first run of 1 December started 19 hours late, the 2 December one never
+  # started). Several tries at an odd minute; the "once" job lets only the first
+  # one through each day, so the batch stays one per evening.
   schedule:
-    - cron: "0 21 * * *"   # 22:00 in Paris in winter, 23:00 in summer
+    - cron: "17 19,21,23 * * *"   # 20:17, 22:17, 00:17 in Paris in winter
 
 concurrency:
   # Same group as Refresh data: both write the same release assets.
@@ -29,8 +33,28 @@ permissions:
   contents: write
 
 jobs:
+  # A scheduled try stops here when a batch already succeeded in the last 20 hours.
+  once:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" != "schedule" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          since=$(date -u -d '20 hours ago' +%Y-%m-%dT%H:%M:%SZ)
+          done=$(gh api "repos/${{ github.repository }}/actions/workflows/describe-texts.yml/runs?status=success&branch=main&created=>=$since" --jq '.total_count')
+          echo "Successful batches since $since: $done"
+          if [ "$done" = "0" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "run=false" >> "$GITHUB_OUTPUT"; fi
+
   describe:
-    if: github.ref == 'refs/heads/main'
+    needs: once
+    if: github.ref == 'refs/heads/main' && needs.once.outputs.run == 'true'
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 180
