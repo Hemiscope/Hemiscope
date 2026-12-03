@@ -39,7 +39,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from analyze_themes import MAX_TITLE_THEMES, Lexicon, load_lexicon
-from describe_texts import USAGE, call_model, key_for, parse_object
+from describe_texts import USAGE, DescribeError, call_model, key_for, parse_object
 from hearings import hearing_themes
 
 DEFAULT_MODEL = "typesafe/jev-1.13"
@@ -182,7 +182,13 @@ def judge(row: dict, lowest: float, judge_model: str, judge_key: str, lexicon: L
     if not candidates:
         return {}
     system, user = judge_messages(row, candidates, lexicon)
-    return parse_verdicts(call_model(system, user, judge_model, judge_key, max_tokens=500), candidates)
+    for _attempt in range(2):
+        try:
+            return parse_verdicts(call_model(system, user, judge_model, judge_key, max_tokens=500), candidates)
+        except DescribeError as error:
+            # One unreadable verdict must not lose the whole run: the hearing counts as unjudged.
+            print(f"judge: {row['meeting_uid']}: {error}", file=sys.stderr)
+    return {}
 
 
 SKIPPED_STATES = {"annule", "supprime"}
