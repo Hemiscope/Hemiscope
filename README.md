@@ -415,3 +415,13 @@ Bluesky, Facebook, LinkedIn, email, copy link); deputy pages have « Suivre ».
 - `analysis_outputs/`
 - `dashboard/data/`
 - `outreach/`
+
+## License
+
+The code is released under the GNU Affero General Public License v3
+(`AGPL-3.0-only`, see [`LICENSE`](LICENSE)). Anyone who runs a modified version
+online must publish its source. Commercial licenses are reserved to the
+association behind Hémiscope. Generated content is CC BY-SA 4.0; source data
+from the Assemblée nationale, the Sénat and the HATVP stays under the Licence
+Ouverte Etalab 2.0. Details in [`LICENSING.md`](LICENSING.md); contributions
+follow [`CONTRIBUTING.md`](CONTRIBUTING.md).
