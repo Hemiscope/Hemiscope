@@ -484,8 +484,8 @@ def build_request(system: str, user: str, model: str, api_key: str, max_tokens: 
         return urllib.request.Request(OPENROUTER_URL, data=json.dumps(body).encode("utf-8"), method="POST", headers={
             "content-type": "application/json", "authorization": f"Bearer {api_key}",
             # OpenRouter's edge refuses urllib's default agent (Cloudflare "error code: 1010"): say who calls.
-            "user-agent": "Polititia/1.0 (+https://github.com/paulmerz/Polititia)",
-            "http-referer": "https://github.com/paulmerz/Polititia", "x-title": "Polititia",
+            "user-agent": "Hemiscope/1.0 (+https://github.com/Hemiscope/Hemiscope)",
+            "http-referer": "https://github.com/Hemiscope/Hemiscope", "x-title": "Hemiscope",
         })
     body = {
         "model": model, "max_tokens": max_tokens, "temperature": 0, "system": system,

@@ -362,7 +362,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(answer, "bonjour")
         request = seen[-1]
         self.assertEqual(request["headers"]["authorization"], "Bearer or-key")
-        self.assertTrue(request["headers"]["user-agent"].startswith("Polititia/"), "not urllib's default agent")
+        self.assertTrue(request["headers"]["user-agent"].startswith("Hemiscope/"), "not urllib's default agent")
         self.assertEqual(request["body"]["messages"][0], {"role": "system", "content": "système"})
         self.assertEqual(request["body"]["temperature"], 0)
         self.assertGreaterEqual(request["body"]["max_tokens"], dt.OPENROUTER_MIN_TOKENS)

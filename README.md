@@ -1,9 +1,23 @@
-# Polititia NLP Project
+# Hémiscope
 
-"La parole des députés": what each deputy and group says, votes and announces
-in the Assemblée nationale, for any period of the 17th legislature. Built from
-the Assemblée nationale open data (Syceron debate XML, actors and organs,
-public votes, legislative files).
+Hémiscope (formerly Polititia) lets anyone read the activity of the Assemblée
+nationale: what each deputy and group says, votes and announces, on which
+text, for any period of the 17th legislature. Built only from official open
+data (Syceron debate XML, actors and organs, public votes, legislative files,
+agenda, amendments and questions). Free and non-profit.
+
+- Site: https://hemiscope.fr (launch page for now)
+- Code: https://github.com/Hemiscope/Hemiscope, under the AGPL-3.0 (see
+  [License](#license))
+- Project context for people and agents (decisions, product, brand, stack):
+  `docs/wiki/` (added by the wiki pull request)
+- Product plan and case numbers (R1 to R19): [`roadmap.md`](roadmap.md), in French
+- Working rules for contributors and coding agents: [`AGENTS.md`](AGENTS.md);
+  contribution agreement: [`CONTRIBUTING.md`](CONTRIBUTING.md)
+
+The project started in 2026 with students of the Università della Svizzera
+italiana (USI), whose first dashboard and n-gram analysis are still part of
+the code.
 
 ## Data Sources
 
