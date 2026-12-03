@@ -327,6 +327,18 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(request["body"]["system"], "système")
         self.assertEqual(request["body"]["temperature"], 0)
 
+    def test_a_cut_answer_is_retried(self) -> None:
+        # Seen on 3 December 2026: the connection dropped mid-answer (IncompleteRead) and ended a batch of 100.
+        import http.client
+        body = io.BytesIO(json.dumps({"content": [{"type": "text", "text": "bonjour"}]}).encode())
+        answer = mock.MagicMock()
+        answer.__enter__.return_value = body
+        with mock.patch.object(dt.urllib.request, "urlopen",
+                               side_effect=[http.client.IncompleteRead(b"{", 10), answer]) as urlopen, \
+                mock.patch.object(dt.time, "sleep"):
+            self.assertEqual(dt.call_model("système", "utilisateur", "claude-sonnet-5-5", "secret"), "bonjour")
+        self.assertEqual(urlopen.call_count, 2)
+
     def test_client_error_is_not_retried(self) -> None:
         url, seen = self.serve([400])
         with mock.patch.object(dt, "API_URL", url), mock.patch.object(dt.time, "sleep"):
@@ -430,7 +442,7 @@ class SpendCapTests(unittest.TestCase):
             self.assertIn("Monthly cap of $50 reached: 2 texts left for next month.", out.getvalue())
             self.assertEqual(json.loads((directory / "spend.json").read_text())[month], 50.0)
 
-    def test_a_crash_in_the_pool_still_saves_the_ledger(self) -> None:
+    def test_a_crash_on_one_text_skips_it_and_saves_the_ledger(self) -> None:
         def crash(*args, **kwargs):
             dt.LEDGER.add(0.5)
             raise RuntimeError("boom")
@@ -449,8 +461,10 @@ class SpendCapTests(unittest.TestCase):
                     mock.patch.object(dt, "build_corpus", side_effect=lambda group, resolver: built), \
                     mock.patch.object(dt, "describe", side_effect=crash), \
                     contextlib.redirect_stdout(io.StringIO()):
-                with self.assertRaises(RuntimeError):
-                    dt.main()
+                dt.main()
+            # An unexpected error on one text skips that text: it no longer ends the batch.
+            checks = (directory / "checks.jsonl").read_text()
+            self.assertIn("RuntimeError: boom", checks)
             saved = json.loads((directory / "spend.json").read_text())
             self.assertAlmostEqual(saved[dt.current_month()], 0.5)
 
