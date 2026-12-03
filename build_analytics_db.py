@@ -24,7 +24,7 @@ import argparse
 import json
 import sqlite3
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from datetime import date
 from pathlib import Path
 
@@ -503,8 +503,10 @@ class Builder:
             coverage[key] = {"matched": matched, "total": total}
         return coverage
 
-    def add_texts(self, reference: ReferenceData, raw_speeches: list[dict]) -> int:
-        """One row per text debated, with its days, its votes and its final vote."""
+    def add_texts(
+        self, reference: ReferenceData, raw_speeches: list[dict], title_themes: Callable[[str], list[str]] | None = None
+    ) -> int:
+        """One row per text debated, with its days, its votes, its final vote and the themes its title names."""
         kept = [raw for raw in raw_speeches if raw.get("speech_id") in self.sids and raw.get("date")]
         groups = group_speeches(reference, kept)
         votes_by_dossier: dict[str, list[int]] = defaultdict(list)
@@ -514,7 +516,7 @@ class Builder:
             vid: (date, number)
             for vid, date, number in self.db.execute("SELECT vid, date, number FROM votes")
         }
-        text_rows, day_rows, vote_rows = [], [], []
+        text_rows, day_rows, vote_rows, theme_rows = [], [], [], []
         ordered = sorted(groups.values(), key=lambda group: (min(r["date"] for r in group.speeches), group.uid))
         for tid, group in enumerate(ordered, start=1):
             days: dict[str, list[int]] = defaultdict(lambda: [0, 0])
@@ -536,9 +538,11 @@ class Builder:
             ))
             day_rows.extend((tid, day, count, words) for day, (count, words) in sorted(days.items()))
             vote_rows.extend((tid, vid) for vid in vids)
+            theme_rows.extend((tid, theme) for theme in (title_themes(group.title) if title_themes else []))
         self.db.executemany("INSERT INTO texts VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", text_rows)
         self.db.executemany("INSERT INTO text_days VALUES (?, ?, ?, ?)", day_rows)
         self.db.executemany("INSERT INTO text_votes VALUES (?, ?)", vote_rows)
+        self.db.executemany("INSERT OR IGNORE INTO text_themes VALUES (?, ?)", theme_rows)
         return len(text_rows)
 
     def add_descriptions(self, descriptions: list[dict]) -> int:
@@ -649,7 +653,7 @@ def build(
     amendments_archive: Path | None = None,
     question_archives: Sequence[Path] = (),
 ) -> dict[str, int]:
-    from analyze_votes import vote_theme_matcher
+    from analyze_votes import title_theme_matcher, vote_theme_matcher
 
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_suffix(".tmp")
@@ -672,7 +676,7 @@ def build(
     question_count = sum(
         builder.add_questions(iter_questions(archive), reference) for archive in question_archives if archive.is_file()
     )
-    text_count = builder.add_texts(reference, raw_speeches)
+    text_count = builder.add_texts(reference, raw_speeches, title_theme_matcher(lexicon))
     builder.add_descriptions(descriptions or [])
     builder.add_stances(stances or [])
     builder.add_meta(corpus_totals, theme_catalog(lexicon), builder.stance_vote_agreement())

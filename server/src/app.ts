@@ -496,9 +496,13 @@ export async function createApp(config: AppConfig) {
   // descriptions written from those debates: not metered, rate limited.
   app.get("/api/texts", (c) =>
     voteLookup(c, (analytics) => {
+      const theme = c.req.query("theme") || "";
+      if (theme && !analytics.themeIds.has(theme)) {
+        return c.json({ error: "unknown_theme" }, 400);
+      }
       try {
         const period = analytics.period(c.req.query("from"), c.req.query("to"));
-        return c.json(analytics.texts(period, { showUnreviewed: config.showUnreviewedTexts }));
+        return c.json(analytics.texts(period, { showUnreviewed: config.showUnreviewedTexts, theme }));
       } catch (error) {
         if (error instanceof PeriodError) {
           return c.json({ error: error.message }, 400);

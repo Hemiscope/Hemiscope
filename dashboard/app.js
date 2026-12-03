@@ -49,6 +49,10 @@ const dialogTitle = $("dialogTitle");
 const dialogContent = $("dialogContent");
 
 const TABS = ["themes", "depute", "groupe", "assemblee", "votes", "textes", "style"];
+// The tabs a chosen theme narrows down. The others always cover every theme:
+// the theme bar says so, and so does the top of each tab.
+const THEME_TABS = new Set(["themes", "depute", "votes", "textes"]);
+const THEME_TAB_NAMES = "l'hémicycle et les onglets Député, Votes et Textes";
 const OTHER_PARTIES = new Set(["GOUV", "UNLABELED"]);
 const METHOD_URL = "/methode";
 // Fixed by the electoral code (art. LO 119); data.meta.deputies counts every
@@ -1002,12 +1006,29 @@ function renderChrome() {
     const active = tab.dataset.tab === state.tab;
     tab.classList.toggle("is-active", active);
     tab.setAttribute("aria-selected", active ? "true" : "false");
+    markThemeTab(tab);
   });
   document.querySelectorAll("[data-seat-metric]").forEach((button) => {
     const active = button.dataset.seatMetric === state.seatMetric;
     button.classList.toggle("is-active", active);
     button.setAttribute("aria-pressed", active ? "true" : "false");
   });
+}
+
+// A dot on the tabs the chosen theme filters, read out as words too.
+function markThemeTab(tab) {
+  const filtered = Boolean(state.themeId) && tab.dataset.tab !== "themes" && THEME_TABS.has(tab.dataset.tab);
+  let mark = tab.querySelector(".tab-theme-mark");
+  if (filtered && !mark) {
+    mark = document.createElement("span");
+    mark.className = "tab-theme-mark";
+    mark.innerHTML = `<span class="visually-hidden">, filtré par thème</span>`;
+    tab.append(mark);
+  }
+  if (mark) {
+    mark.hidden = !filtered;
+  }
+  tab.classList.toggle("follows-theme", filtered);
 }
 
 function renderPeriodControl() {
@@ -1110,7 +1131,7 @@ function renderThemeContext() {
       ${escapeHtml(themeLabel(state.themeId))}
       <button type="button" data-theme-id="" aria-label="Retirer le thème">×</button>
     </span>
-    <span class="theme-context-meta">${meta}. Les sièges vides n'ont pas abordé ce thème.</span>`;
+    <span class="theme-context-meta">${meta}. Les sièges vides n'ont pas abordé ce thème. Ce thème filtre ${THEME_TAB_NAMES} (repérés par un point), pas les onglets Groupe et Assemblée.</span>`;
 }
 
 function syncControls() {
@@ -3153,9 +3174,6 @@ function renderVotesPanel() {
   const key = voteListKey();
   const list = voteLists.get(key);
   const status = voteStatus.get(key);
-  const themeNote = state.themeId
-    ? `<p class="source-note">Thème : <strong>${escapeHtml(themeLabel(state.themeId))}</strong> (changez-le dans la barre de l'hémicycle).</p>`
-    : `<p class="source-note">Choisissez un thème dans la barre de l'hémicycle pour n'en voir que les scrutins.</p>`;
   const controls = `
     <div class="vote-controls">
       <label class="field">
@@ -3180,7 +3198,7 @@ function renderVotesPanel() {
   } else if (status === "error") {
     body = `${note("La liste des scrutins n'a pas pu être chargée.")}<button class="gate-secondary" type="button" data-vote-retry="true">Réessayer</button>`;
   }
-  return `<div class="detail-body">${header}${themeNote}${controls}${body}</div>`;
+  return `<div class="detail-body">${header}${controls}${body}</div>`;
 }
 
 // ---------------------------------------------------------------- texts debated
@@ -3191,7 +3209,7 @@ const openTexts = new Set();
 let textSearchTimer = null;
 const TEXTS_PAGE = 20;
 
-const textsPath = () => apiPath("/api/texts");
+const textsPath = () => apiPath("/api/texts", { theme: state.themeId });
 
 async function loadTexts() {
   if (state.tab !== "textes") {
@@ -3399,7 +3417,8 @@ function renderTextsPanel() {
     shown.length < matching.length
       ? `<button type="button" class="gate-secondary" data-text-more="true">Afficher plus (${fmtInt(matching.length - shown.length)} restants)</button>`
       : "";
-  const intro = `<p class="source-note">${plural(payload.total, "texte débattu", "textes débattus")} en séance publique entre ${escapeHtml(fmtMonth(range.from))} et ${escapeHtml(fmtMonth(range.to))}, du plus discuté au moins discuté. Choisissez-en un pour voir ce qu'il prévoit et les questions qui ont divisé les groupes.</p>`;
+  const onTheme = state.themeId ? ` sur le thème « ${escapeHtml(themeLabel(state.themeId))} »` : "";
+  const intro = `<p class="source-note">${plural(payload.total, "texte débattu", "textes débattus")}${onTheme} en séance publique entre ${escapeHtml(fmtMonth(range.from))} et ${escapeHtml(fmtMonth(range.to))}, du plus discuté au moins discuté. Choisissez-en un pour voir ce qu'il prévoit et les questions qui ont divisé les groupes.</p>`;
   const controls = `
     <div class="vote-controls">
       <label class="field">
@@ -3407,10 +3426,46 @@ function renderTextsPanel() {
         <input type="search" data-text-search value="${escapeHtml(state.textQuery)}" autocomplete="off" placeholder="Budget, fin de vie, immigration…" maxlength="80" />
       </label>
     </div>`;
-  const list = shown.length
-    ? `<div class="text-list">${shown.map(textCard).join("")}</div>${more}`
-    : note("Aucun texte ne correspond.");
+  const empty = state.themeId && !payload.total ? "Aucun texte de ce thème n'a été débattu sur cette période." : "Aucun texte ne correspond.";
+  const list = shown.length ? `<div class="text-list">${shown.map(textCard).join("")}</div>${more}` : note(empty);
   return `<div class="detail-body">${header}${intro}${controls}${list}</div>`;
+}
+
+// The top of each tab says whether the chosen theme applies to it, so the
+// tabs that cover every theme (Groupe, Assemblée, Style) are not mistaken
+// for filtered ones.
+const THEME_SCOPE_WHAT = {
+  depute: "les interventions et les votes sur ce sujet",
+  votes: "les scrutins sur ce sujet",
+  textes: "les textes sur ce sujet",
+};
+
+function renderThemeScope() {
+  if (state.tab === "themes") {
+    return "";
+  }
+  const label = state.themeId ? escapeHtml(themeLabel(state.themeId)) : "";
+  const pick = `<button type="button" class="link-button" data-theme-pick="true">${state.themeId ? "Changer de thème" : "Choisir un thème"}</button>`;
+  if (THEME_TABS.has(state.tab)) {
+    if (!state.themeId) {
+      return `<p class="theme-scope">Tous les thèmes. ${pick} pour ne garder que ${THEME_SCOPE_WHAT[state.tab]}.</p>`;
+    }
+    return `
+      <div class="theme-scope is-filtered">
+        <span>Filtré par le thème</span>
+        <span class="theme-chip">${label}<button type="button" data-theme-id="" aria-label="Retirer le thème « ${label} »">×</button></span>
+        ${pick}
+      </div>`;
+  }
+  if (!state.themeId) {
+    return "";
+  }
+  return `
+    <p class="theme-scope is-unfiltered">
+      Cet onglet couvre tous les thèmes : le thème « ${label} » ne s'y applique pas.
+      Il filtre ${THEME_TAB_NAMES}.
+      <button type="button" class="link-button" data-tab="themes">Voir le thème « ${label} »</button>
+    </p>`;
 }
 
 function renderAnalysis() {
@@ -3427,7 +3482,7 @@ function renderAnalysis() {
   const focusedSearch = ["[data-deputy-search]", "[data-vote-search]", "[data-text-search]"].find(
     (selector) => document.activeElement?.matches(selector) && analysisContent.contains(document.activeElement),
   );
-  analysisContent.innerHTML = (renderers[state.tab] || renderThemePanel)() + reportLine();
+  analysisContent.innerHTML = renderThemeScope() + (renderers[state.tab] || renderThemePanel)() + reportLine();
   if (focusedSearch) {
     const input = analysisContent.querySelector(focusedSearch);
     input?.focus();
@@ -3518,9 +3573,11 @@ function selectTheme(themeId) {
   state.themeId = themeMap.has(themeId) ? themeId : "";
   state.themeQuery = "";
   state.themeMenuOpen = false;
-  if (state.tab !== "depute" || !state.themeId) {
+  // A filtered tab stays open with the new theme; another one opens the theme.
+  if (state.themeId && !THEME_TABS.has(state.tab)) {
     state.tab = "themes";
   }
+  state.textsShown = TEXTS_PAGE;
   if (dialog.open && state.tab !== "depute") {
     dialog.close();
   }
@@ -3571,6 +3628,11 @@ document.body.addEventListener("click", (event) => {
       state.tab = "themes";
     }
     commit();
+    return;
+  }
+  if (target.closest("[data-theme-pick]")) {
+    themeSearch.scrollIntoView({ block: "center", behavior: "smooth" });
+    themeSearch.focus({ preventScroll: true });
     return;
   }
   const tab = target.closest("[data-tab]");

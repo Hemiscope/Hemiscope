@@ -141,6 +141,9 @@ CREATE TABLE text_days (
 ) WITHOUT ROWID;
 CREATE INDEX text_days_date ON text_days (date);
 CREATE TABLE text_votes (tid INTEGER NOT NULL, vid INTEGER NOT NULL, PRIMARY KEY (tid, vid)) WITHOUT ROWID;
+-- Themes the title of a text names (analyze_votes.title_theme_matcher), with their parent domain.
+-- The server also files a text under its dossier's domain and under the themes of its votes.
+CREATE TABLE text_themes (tid INTEGER NOT NULL, theme TEXT NOT NULL, PRIMARY KEY (theme, tid)) WITHOUT ROWID;
 -- Legislative dossiers of reference_data.py (17th legislature, or taken up again
 -- in it). kind: projet, proposition, resolution or "". Dates are "" when the
 -- step did not happen. Steps follow dossier_steps.parse_steps order (by date).
