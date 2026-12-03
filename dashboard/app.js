@@ -86,6 +86,8 @@ const state = {
   textsShown: 20,
   // « Auditions » tab: words searched in the organ and the hearing lines.
   hearingQuery: "",
+  // Only the hearings that name no theme (when no theme is chosen).
+  hearingNoTheme: false,
 };
 
 let data = null;
@@ -3434,6 +3436,8 @@ function hearingListKey(offset = 0) {
   const params = new URLSearchParams();
   if (state.themeId) {
     params.set("theme", state.themeId);
+  } else if (state.hearingNoTheme) {
+    params.set("theme", "sans-theme");
   }
   if (state.hearingQuery.trim()) {
     params.set("q", state.hearingQuery.trim());
@@ -3494,7 +3498,7 @@ function hearingCard(hearing) {
     .map((theme) => `<button type="button" class="link-button" data-hearing-theme="${escapeHtml(theme.id)}">${escapeHtml(theme.label)}</button>`)
     .join(" · ");
   const themeOrigin = hearing.themeSource === "organe" ? "d'après le nom de la commission ou de la mission" : "d'après l'objet de l'audition";
-  const organ = hearing.organ || "Organe non publié dans les données de l'Assemblée";
+  const organ = hearing.organ || hearing.organKind;
   const report = hearing.reportUrl
     ? `<a href="${escapeHtml(hearing.reportUrl)}" target="_blank" rel="noopener">Compte rendu ↗</a>`
     : `<span>${hearing.upcoming ? "Compte rendu publié après la réunion" : "Compte rendu pas encore publié"}</span>`;
@@ -3506,7 +3510,7 @@ function hearingCard(hearing) {
         ${hearing.openToPress ? `<span class="vote-key">Ouverte à la presse</span>` : ""}
         ${hearing.video ? `<span class="vote-key">Filmée</span>` : ""}
       </div>
-      <p class="hearing-organ"><strong>${escapeHtml(organ)}</strong>${hearing.organKind ? ` <span>· ${escapeHtml(hearing.organKind)}</span>` : ""}</p>
+      <p class="hearing-organ"><strong>${escapeHtml(organ)}</strong>${hearing.organ && hearing.organKind ? ` <span>· ${escapeHtml(hearing.organKind)}</span>` : ""}</p>
       <ul class="hearing-lines">
         <li class="hearing-first">${escapeHtml(first || "")}</li>
         ${lines(shown)}
@@ -3526,12 +3530,19 @@ function renderHearingsPanel() {
   const themeNote = state.themeId
     ? `<p class="source-note">Thème : <strong>${escapeHtml(themeLabel(state.themeId))}</strong> (changez-le dans la barre de l'hémicycle). <a href="${METHOD_URL}#auditions">Comment le thème est attribué</a></p>`
     : `<p class="source-note">Choisissez un thème dans la barre de l'hémicycle pour n'en voir que les auditions.</p>`;
+  const noTheme = state.themeId
+    ? ""
+    : `<label class="toggle-field">
+        <input type="checkbox" data-hearing-no-theme ${state.hearingNoTheme ? "checked" : ""} />
+        <span>Seulement les auditions sans thème (leur intitulé n'en nomme aucun)</span>
+      </label>`;
   const controls = `
     <div class="vote-controls">
       <label class="field">
         <span>Chercher une audition</span>
         <input type="search" data-hearing-search value="${escapeHtml(state.hearingQuery)}" autocomplete="off" placeholder="Ministre, TikTok, Cour des comptes…" maxlength="80" />
       </label>
+      ${noTheme}
     </div>`;
   const key = hearingListKey();
   const list = hearingLists.get(key);
@@ -3985,6 +3996,10 @@ dialogContent.addEventListener("change", handlePanelChange);
 analysisContent.addEventListener("change", (event) => {
   if (event.target.matches("[data-vote-key]")) {
     state.voteKeyOnly = event.target.checked;
+    commit();
+  }
+  if (event.target.matches("[data-hearing-no-theme]")) {
+    state.hearingNoTheme = event.target.checked;
     commit();
   }
 });

@@ -55,6 +55,9 @@ function buildAgendaFixture(today: string): string {
   hearing.run("RUANR5L17S2026IDC4", JSON.stringify(["Table ronde <b>plateformes</b> :", "M. Un, directeur"]),
     JSON.stringify([{ id: "famille-enfance", label: "Famille et enfance" }]), "organe");
   hearingTheme.run("famille-enfance", "RUANR5L17S2026IDC4");
+  const before = addDays(today, -3);
+  meeting.run("RUANR5L17S2026IDC5", "commission", "confirme", before, `${before}T10:00:00+01:00`, "", "PO9", "", "", "", "", "", "", 0, 0, "[]");
+  hearing.run("RUANR5L17S2026IDC5", JSON.stringify(["Audition de M. Sans Sujet"]), "[]", "");
 
   const item = db.prepare("INSERT INTO agenda_items VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
   item.run("PT1", "RUANR5L17S2026IDS1", 1, "confirme", "Questions au Gouvernement", "Questions au Gouvernement", "", "", "");
@@ -128,9 +131,12 @@ describe("hearings", () => {
   test("lists held and announced hearings, newest first, with their source", () => {
     const list = hearingList(agenda, today);
     assert.ok(list);
-    assert.equal(list.total, 2);
-    assert.deepEqual(list.hearings.map((entry) => entry.uid), ["RUANR5L17S2026IDC1", "RUANR5L17S2026IDC4"]);
-    const [coming, held] = list.hearings;
+    assert.equal(list.total, 3);
+    assert.deepEqual(list.hearings.map((entry) => entry.uid), ["RUANR5L17S2026IDC1", "RUANR5L17S2026IDC4", "RUANR5L17S2026IDC5"]);
+    const [coming, held, unnamed] = list.hearings;
+    // An organ the Assembly does not publish: a committee working group.
+    assert.equal(unnamed.organ, "");
+    assert.equal(unnamed.organKind, "Groupe de travail de commission (nom non publié)");
     assert.equal(coming.upcoming, true);
     assert.equal(coming.reportUrl, "");
     assert.equal(coming.sourceUrl, "https://www.assemblee-nationale.fr/dyn/opendata/RUANR5L17S2026IDC1.json");
@@ -147,10 +153,12 @@ describe("hearings", () => {
   test("filters by theme and by words, and pages", () => {
     assert.deepEqual(hearingList(agenda, today, { theme: "famille-enfance" })?.hearings.map((entry) => entry.uid), ["RUANR5L17S2026IDC4"]);
     assert.equal(hearingList(agenda, today, { theme: "energie" })?.total, 0);
+    // « Sans thème »: the hearings whose lines and organ name no theme.
+    assert.deepEqual(hearingList(agenda, today, { noTheme: true })?.hearings.map((entry) => entry.uid), ["RUANR5L17S2026IDC5"]);
     assert.deepEqual(hearingList(agenda, today, { query: "TikTok" })?.hearings.map((entry) => entry.uid), ["RUANR5L17S2026IDC4"]);
     assert.deepEqual(hearingList(agenda, today, { query: "directeur plateformes" })?.hearings.map((entry) => entry.uid), ["RUANR5L17S2026IDC4"]);
     const page = hearingList(agenda, today, { offset: 1, limit: 1 });
-    assert.equal(page?.total, 2);
+    assert.equal(page?.total, 3);
     assert.deepEqual(page?.hearings.map((entry) => entry.uid), ["RUANR5L17S2026IDC4"]);
   });
 
@@ -221,6 +229,8 @@ describe("agenda pages", () => {
     assert.equal(payload.total, 1);
     assert.equal(payload.hearings[0].uid, "RUANR5L17S2026IDC1");
     assert.equal((await app.request("/api/auditions?theme=../x")).status, 400);
+    const none = await (await app.request("/api/auditions?theme=sans-theme")).json();
+    assert.deepEqual(none.hearings.map((entry: { uid: string }) => entry.uid), ["RUANR5L17S2026IDC5"]);
     const quota = await (await app.request("/api/quota")).json();
     assert.equal(quota.quota.used, 0);
   });

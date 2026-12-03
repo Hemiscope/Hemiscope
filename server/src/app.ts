@@ -508,6 +508,7 @@ export async function createApp(config: AppConfig) {
     }),
   );
 
+  const NO_THEME = "sans-theme";
   // « Auditions » lists the committees' hearings from the agenda (public
   // records): not metered, rate limited like the votes.
   app.get("/api/auditions", (c) => {
@@ -524,7 +525,9 @@ export async function createApp(config: AppConfig) {
     const agenda = openAgenda(config.agendaPath);
     const list = agenda
       ? hearingList(agenda, parisToday(), {
-          theme,
+          // « sans-theme »: the hearings that name no theme.
+          theme: theme === NO_THEME ? "" : theme,
+          noTheme: theme === NO_THEME,
           query: (c.req.query("q") || "").slice(0, 80),
           offset: Number(c.req.query("offset")) || 0,
         })

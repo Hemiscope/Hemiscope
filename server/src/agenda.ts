@@ -463,6 +463,11 @@ const ORGAN_KINDS: Record<string, string> = {
   CMP: "Commission mixte paritaire",
 };
 
+// Organs the agenda names but no AMO dataset publishes: no deputy holds a
+// mandate in them; their orders of business are those of committee working
+// groups (rapporteurs, « flash » missions, evaluation weeks).
+const UNPUBLISHED_ORGAN = "Groupe de travail de commission (nom non publié)";
+
 export type Hearing = {
   uid: string;
   date: string;
@@ -507,7 +512,7 @@ function hasTable(db: DatabaseSync, name: string): boolean {
 export function hearingList(
   agenda: Agenda,
   today: string,
-  options: { theme?: string; query?: string; offset?: number; limit?: number } = {},
+  options: { theme?: string; noTheme?: boolean; query?: string; offset?: number; limit?: number } = {},
 ): HearingList | null {
   if (!hasTable(agenda.db, "hearings")) {
     return null;
@@ -517,6 +522,8 @@ export function hearingList(
   if (options.theme) {
     where.push("h.meeting_uid IN (SELECT meeting_uid FROM hearing_themes WHERE theme = ?)");
     params.push(options.theme);
+  } else if (options.noTheme) {
+    where.push("h.themes = '[]'");
   }
   for (const word of (options.query || "").trim().split(/\s+/).filter((item) => item.length >= 2).slice(0, 6)) {
     where.push("(h.items LIKE ? OR m.organ_name LIKE ?)");
@@ -543,7 +550,7 @@ export function hearingList(
       state: row.state,
       upcoming: row.date > today,
       organ: row.organName,
-      organKind: ORGAN_KINDS[row.organType] || "",
+      organKind: row.organName ? ORGAN_KINDS[row.organType] || "" : UNPUBLISHED_ORGAN,
       lines: parseList(row.items),
       themes: parseThemes(row.themes),
       themeSource: row.themeSource,
