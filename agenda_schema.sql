@@ -91,3 +91,20 @@ CREATE TABLE attendance (
   PRIMARY KEY (meeting_uid, acteur_id)
 ) WITHOUT ROWID;
 CREATE INDEX attendance_acteur ON attendance (acteur_id, meeting_uid);
+-- Committee hearings (auditions and round tables), one row per committee
+-- meeting that holds one (hearings.py): items are the convocation lines shown,
+-- procedure left out; themes is a JSON list of {"id", "label"} from the curated
+-- lexicon, read from the organ's name for an organ created for one subject
+-- (theme_source 'organe') or from the hearing lines ('objet'); [] and '' when
+-- they name none. Friendship and study groups are left out.
+CREATE TABLE hearings (
+  meeting_uid TEXT PRIMARY KEY,
+  items TEXT NOT NULL,
+  themes TEXT NOT NULL,
+  theme_source TEXT NOT NULL
+);
+CREATE TABLE hearing_themes (
+  theme TEXT NOT NULL,
+  meeting_uid TEXT NOT NULL,
+  PRIMARY KEY (theme, meeting_uid)
+) WITHOUT ROWID;
