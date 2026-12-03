@@ -60,6 +60,10 @@ BOILERPLATE = re.compile(
     r"|audition commune|tables? rondes? commune|relations? avec le parlement|charge(e)? du parlement"
     r"|charge(e)?s? de recherche|directeur de recherche|directrice de recherche|affaires publiques"
     r"|\bplus eleve(e|s|es)?\b|\bmissions? (d information |flash )?commune\b"
+    # Ministry and authority names list several fields: the hearing is about none in particular.
+    r"|souverainete industrielle( energetique)?( et numerique)?|redressement productif et du numerique"
+    r"|communication audiovisuelle et numerique|affaires europeennes et institutionnelles"
+    r"|relations institutionnelles et europeennes"
 )
 
 
