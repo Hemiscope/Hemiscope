@@ -3497,7 +3497,9 @@ function hearingCard(hearing) {
   const themes = (hearing.themes || [])
     .map((theme) => `<button type="button" class="link-button" data-hearing-theme="${escapeHtml(theme.id)}">${escapeHtml(theme.label)}</button>`)
     .join(" · ");
-  const themeOrigin = hearing.themeSource === "organe" ? "d'après le nom de la commission ou de la mission" : "d'après l'objet de l'audition";
+  const themeOrigin = hearing.themeSource === "organe" ? "d'après le nom de la commission ou de la mission"
+    : hearing.themeSource === "classifieur" ? "attribué par un classifieur automatique, voir la page Méthode"
+    : "d'après l'objet de l'audition";
   const organ = hearing.organ || hearing.organKind;
   const report = hearing.reportUrl
     ? `<a href="${escapeHtml(hearing.reportUrl)}" target="_blank" rel="noopener">Compte rendu ↗</a>`

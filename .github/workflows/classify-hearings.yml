@@ -68,6 +68,19 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Print the verdicts (artifacts are not reachable from every network)
+        run: |
+          uv run python - << 'PY'
+          import json
+          report = json.load(open("hearing_classifier_report.json"))
+          for row in report["hearings"]:
+              print("VERDICT " + json.dumps({
+                  "meeting_uid": row["meeting_uid"], "organ": row.get("organ", ""), "organ_type": row.get("organ_type", ""),
+                  "lines": row.get("lines", []), "scores": {k: v for k, v in row["scores"].items() if v >= 0.3},
+                  "rules": row["rules"], "verdicts": row["verdicts"],
+              }, ensure_ascii=False))
+          PY
+
       - uses: actions/upload-artifact@v4
         with:
           name: hearing-classifier-report

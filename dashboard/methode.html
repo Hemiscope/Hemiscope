@@ -287,16 +287,20 @@
             souvent la seule liste des personnes entendues, une ligne qui nomme une personne (M., Mme, Pr, Dr…) suffit ;
             le nom d’un rapporteur ne compte pas. Les lignes de procédure (examen, nomination, désignation…) ne sont pas
             affichées. Les groupes d’amitié et d’études n’y figurent pas.</li>
-          <li><strong>Le thème :</strong> pour un organe créé pour un sujet (commission d’enquête, mission d’information,
-            délégation, commission spéciale), il est lu dans son nom ; pour une commission permanente, dans la ligne
-            « Audition… » ou « Table ronde… ». Les règles sont celles des titres de textes (§ 2), sans les formules qui
-            ne disent rien du sujet (« ouverte à la presse », « audition commune »…). Une audition qui ne nomme aucun
-            thème n’en reçoit pas : un peu plus de la moitié en ont un.</li>
-          <li><strong>Mesure :</strong> sur un échantillon tiré au hasard, un juge IA (Claude, d’Anthropic) a jugé 100
-            réunions détectées sur 100 comme de vraies auditions, et 100 thèmes attribués sur 113 comme justes, soit
-            88 %. Les 13 désaccords sont publiés avec l’échantillon (fichiers <code>themes/gold/hearing_*_sample.jsonl</code>
-            du dépôt) et attendent la relecture d’une personne. Les erreurs typiques viennent d’un mot du titre d’une
-            personne entendue (« chargée de recherche ») ou d’un nom d’organisme.</li>
+          <li><strong>Le thème :</strong> il est choisi par un classifieur, Jev, de la société TypeSafe, appelé par
+            OpenRouter. Un classifieur n’écrit rien : pour chaque thème du lexique, il répond à la question « Cette
+            audition porte-t-elle sur ce thème ? » par une probabilité. Une audition reçoit les thèmes dont la probabilité
+            atteint 0,5, trois au plus. Seuls le nom de l’organe et la convocation lui sont envoyés, une fois par
+            convocation : la réponse est gardée et réutilisée tant que le texte ne change pas. Le modèle et le seuil sont
+            inscrits dans la base de l’agenda. Sans réponse du classifieur, ce sont les règles des titres de textes (§ 2)
+            qui s’appliquent : le nom de l’organe pour un organe créé pour un sujet, sinon la ligne « Audition… » ou
+            « Table ronde… ».</li>
+          <li><strong>Mesure :</strong> sur 100 auditions tirées au hasard, un juge IA (Claude, d’Anthropic) a jugé justes
+            132 des 138 thèmes proposés par le classifieur au seuil 0,5, soit 95,7 % ; 91 auditions sur 100 reçoivent un
+            thème. Les règles du lexique, jugées sur le même échantillon, font 82,6 % et 69 sur 100. La détection des
+            auditions a été jugée juste pour 100 réunions sur 100. Les échantillons et les verdicts sont publiés dans le
+            dépôt (fichiers <code>themes/gold/hearing_*</code>) ; les désaccords attendent la relecture d’une
+            personne.</li>
           <li><strong>Organe non publié :</strong> 72 organes nommés par l’agenda n’existent dans aucune donnée ouverte de
             l’Assemblée (aucun député n’y a de mandat). D’après leurs ordres du jour, ce sont des groupes de travail de
             commission (réunions de rapporteurs, missions « flash », semaines d’évaluation) : ils apparaissent comme

@@ -96,7 +96,8 @@ CREATE INDEX attendance_acteur ON attendance (acteur_id, meeting_uid);
 -- procedure left out; themes is a JSON list of {"id", "label"} from the curated
 -- lexicon, read from the organ's name for an organ created for one subject
 -- (theme_source 'organe') or from the hearing lines ('objet'); [] and '' when
--- they name none. Friendship and study groups are left out.
+-- they name none. classify_hearings.py then replaces them with a classifier's
+-- (theme_source 'classifieur', model and threshold in meta.hearing_classifier). Friendship and study groups are left out.
 CREATE TABLE hearings (
   meeting_uid TEXT PRIMARY KEY,
   items TEXT NOT NULL,

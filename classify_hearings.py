@@ -9,7 +9,11 @@ and a hearing keeps the themes above a threshold, three at most, like the rules.
 Only the public agenda is sent (organ name and convocation lines), through
 OpenRouter's Decisions API, with ``data_collection: deny``.
 
-This first version measures, it publishes nothing. ``--sample`` reads the 100
+``--agenda`` replaces the rule themes of every hearing in agenda.sqlite (theme
+source « classifieur »), once a day after build_agenda_db.py. Answers are cached
+by text, model and questions: only new or changed convocations are sent.
+
+Without ``--agenda`` it measures and publishes nothing. ``--sample`` reads the 100
 hearings drawn at random for the detection measure
 (themes/gold/hearing_detection_sample.jsonl), asks Jev, then asks one AI judge
 whether each proposed theme (Jev's or the rules') is right. The report gives,
@@ -17,12 +21,15 @@ for each threshold, the precision and the share of hearings with a theme, next
 to the rules on the same verdicts (charter: 85 % on at least 100 results).
 
     OPENROUTER_API_KEY=... uv run python classify_hearings.py --out report.json
+    OPENROUTER_API_KEY=... uv run python classify_hearings.py --agenda analysis_outputs/agenda.sqlite
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import sqlite3
 import os
 import sys
 import time
@@ -41,6 +48,11 @@ DEFAULT_SAMPLE = Path("themes/gold/hearing_detection_sample.jsonl")
 DEFAULT_LEXICON = Path("themes/lexicon.json")
 DECISIONS_URL = os.environ.get("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1").rstrip("/").removesuffix("/v1") \
     + "/alpha/decisions"
+# Chosen on the 100-hearing measure of 3 December 2026: 95.7 % precision, 91 % of hearings themed.
+DEFAULT_THRESHOLD = 0.5
+# A full run over the legislature costs about $0.85; a day adds a few cents at most.
+DEFAULT_BUDGET_USD = 2.0
+DEFAULT_CACHE = Path("analysis_outputs/hearing-themes.jsonl")
 THRESHOLDS = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
 EXAMPLES = 8
 
@@ -83,7 +95,8 @@ def pick_themes(answers: dict[str, dict], threshold: float, limit: int = MAX_TIT
     return [theme for _, theme in sorted(scored, key=lambda item: (-item[0], item[1]))[:limit]]
 
 
-def ask_jev(body: dict, api_key: str, attempts: int = 6) -> dict:
+def ask_jev(body: dict, api_key: str, attempts: int = 6) -> tuple[dict, float]:
+    """Jev's answers and what they cost in dollars."""
     data = json.dumps(body).encode("utf-8")
     last = ""
     for attempt in range(1, attempts + 1):
@@ -97,7 +110,7 @@ def ask_jev(body: dict, api_key: str, attempts: int = 6) -> dict:
                 payload = json.load(response)
             usage = payload.get("usage") or {}
             USAGE.add(body["model"], int(usage.get("input_tokens") or 0), 0, usage.get("cost"))
-            return payload.get("answers") or {}
+            return payload.get("answers") or {}, float(usage.get("cost") or 0.0)
         except urllib.error.HTTPError as error:
             text = error.read()[:300].decode("utf-8", "replace")
             last = f"HTTP {error.code}: {text}"
@@ -156,7 +169,7 @@ def measure(rows: list[dict], verdicts: dict[str, dict[str, bool]], thresholds: 
 
 
 def classify(row: dict, questions: dict, model: str, api_key: str, lexicon: Lexicon) -> dict:
-    answers = ask_jev(decision_request(row, questions, model), api_key)
+    answers, _ = ask_jev(decision_request(row, questions, model), api_key)
     scores = {theme: round(float(answer["noul"]), 4) for theme, answer in answers.items()
               if answer.get("type") == "noul"}
     rules, _ = hearing_themes(row.get("lines") or [], row.get("organ") or "", row.get("organ_type") or "", lexicon)
@@ -172,6 +185,74 @@ def judge(row: dict, lowest: float, judge_model: str, judge_key: str, lexicon: L
     return parse_verdicts(call_model(system, user, judge_model, judge_key, max_tokens=500), candidates)
 
 
+SKIPPED_STATES = {"annule", "supprime"}
+
+
+def cache_key(row: dict, model: str, questions: dict) -> str:
+    """Same text, model and questions: same answer. A changed convocation is asked again."""
+    payload = json.dumps([model, questions, row.get("organ") or "", list(row.get("lines") or [])],
+                         ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:24]
+
+
+def read_cache(path: Path) -> dict[str, dict]:
+    if not path.is_file():
+        return {}
+    entries = (json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip())
+    return {entry["key"]: entry for entry in entries}
+
+
+def apply_to_agenda(agenda: Path, cache_path: Path, lexicon: Lexicon, model: str, ask,
+                    threshold: float, budget_usd: float | None = None) -> dict:
+    """Replace the rule themes of every hearing with the classifier's, asking only for new texts.
+
+    ``ask(body) -> (answers, cost)``. Past the budget, hearings keep their rule themes.
+    """
+    questions = theme_questions(lexicon)
+    labels = {theme["id"]: theme["label"] for theme in lexicon.themes}
+    cache = read_cache(cache_path)
+    kept: dict[str, dict] = {}
+    summary = {"asked": 0, "cached": 0, "kept_rules": 0, "cost_usd": 0.0}
+    db = sqlite3.connect(agenda)
+    rows = db.execute(
+        "SELECT h.meeting_uid, m.state, m.organ_name, h.items FROM hearings h JOIN meetings m ON m.uid = h.meeting_uid"
+        " ORDER BY m.date DESC, h.meeting_uid"
+    ).fetchall()
+    for uid, state, organ, items in rows:
+        if state in SKIPPED_STATES:
+            continue
+        row = {"organ": organ, "lines": json.loads(items)}
+        key = cache_key(row, model, questions)
+        if key in cache:
+            scores = cache[key]["scores"]
+            summary["cached"] += 1
+        elif budget_usd is not None and summary["cost_usd"] >= budget_usd:
+            summary["kept_rules"] += 1
+            continue
+        else:
+            answers, cost = ask(decision_request(row, questions, model))
+            scores = {theme: round(float(answer["noul"]), 4) for theme, answer in answers.items()
+                      if answer.get("type") == "noul"}
+            summary["asked"] += 1
+            summary["cost_usd"] += cost
+        kept[key] = {"key": key, "model": model, "scores": scores}
+        picked = pick_themes({theme: {"type": "noul", "noul": value} for theme, value in scores.items()}, threshold)
+        labelled = [{"id": theme, "label": labels.get(theme, theme)} for theme in picked]
+        db.execute("UPDATE hearings SET themes = ?, theme_source = ? WHERE meeting_uid = ?",
+                   (json.dumps(labelled, ensure_ascii=False), "classifieur" if picked else "", uid))
+        db.execute("DELETE FROM hearing_themes WHERE meeting_uid = ?", (uid,))
+        db.executemany("INSERT INTO hearing_themes VALUES (?, ?)", [(theme, uid) for theme in picked])
+    summary["cost_usd"] = round(summary["cost_usd"], 4)
+    meta = {"model": model, "threshold": threshold, **summary}
+    db.execute("INSERT OR REPLACE INTO meta VALUES ('hearing_classifier', ?)", (json.dumps(meta),))
+    db.commit()
+    db.close()
+    cache_path.parent.mkdir(parents=True, exist_ok=True)
+    cache_path.write_text("".join(json.dumps(entry, ensure_ascii=False) + "\n" for entry in kept.values()),
+                          encoding="utf-8")
+    return summary
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--sample", type=Path, default=DEFAULT_SAMPLE)
@@ -181,11 +262,24 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--limit", type=int, default=0, help="first N hearings only (smoke test)")
     parser.add_argument("--workers", type=int, default=8)
     parser.add_argument("--out", type=Path, default=Path("hearing_classifier_report.json"))
+    parser.add_argument("--agenda", type=Path, help="classify every hearing of this agenda.sqlite in place")
+    parser.add_argument("--cache", type=Path, default=DEFAULT_CACHE)
+    parser.add_argument("--threshold", type=float, default=DEFAULT_THRESHOLD)
+    parser.add_argument("--budget", type=float, default=DEFAULT_BUDGET_USD, help="dollars per run, then the rules stay")
     return parser.parse_args()
 
 
 def main() -> None:
     args = parse_args()
+    if args.agenda:
+        _, api_key = key_for(args.model)
+        if not api_key:
+            print("OPENROUTER_API_KEY is missing: hearings keep the lexicon themes.")
+            return
+        summary = apply_to_agenda(args.agenda, args.cache, load_lexicon(args.lexicon), args.model,
+                                  lambda body: ask_jev(body, api_key), args.threshold, args.budget)
+        print(json.dumps(summary))
+        return
     _, api_key = key_for(args.model)
     _, judge_key = key_for(args.judge)
     if not api_key or not judge_key:
