@@ -1,0 +1,36 @@
+# Fails when content that belongs to the private repository Hemiscope/strategie
+# appears in this public repository (rule in AGENTS.md, decision D-033).
+# It checks paths and a few known markers; it cannot judge everything, so the
+# rule "when in doubt, private" still applies.
+
+name: Confidentiality
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  confidentiality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: No private paths
+        run: |
+          set -euo pipefail
+          found="$(git ls-files | grep -E '^(docs/wiki/|design/|communication/|outreach/|docs/plans/marque/)|\.(xlsx|xls|ods|docx|pptx|key)$' || true)"
+          if [ -n "$found" ]; then
+            echo "These files belong in the private repository Hemiscope/strategie (see AGENTS.md):" >&2
+            echo "$found" >&2
+            exit 1
+          fi
+      - name: No private markers
+        run: |
+          set -euo pipefail
+          if git grep -n -I -i -E 'offre pro|h[ée]miscope pro|comptes? cibles?|mod[èe]le [ée]conomique|lettres? d.intention' -- . ':!.github/workflows/confidentiality.yml'; then
+            echo "Strategic content found above: move it to Hemiscope/strategie (see AGENTS.md)." >&2
+            exit 1
+          fi

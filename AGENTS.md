@@ -8,8 +8,39 @@ Instructions for coding agents (Claude Code, Codex, Cursor...) working on Politi
 A free, non-profit site that lets citizens read the activity of the Assemblée
 nationale (and soon the Sénat): who said what, who voted what, on which text.
 One maintainer. The product plan is `roadmap.md` (in French): start any feature
-from its case number there (R1 to R19) and from its section 10 decisions, not
+from its case number there (R1 to R25) and from its section 10 decisions, not
 from guesses.
+
+## Public or private: where a file goes
+
+This repository is **public**. The project memory (decisions, open
+questions, state of the project) is the wiki of the private repository
+`Hemiscope/strategie`: read `docs/wiki/index.md` there before any task.
+
+Hémiscope lives in two repositories (decision D-033):
+
+- **`Hemiscope/Hemiscope`, public** (AGPL-3.0): the code, tests and fixtures,
+  `roadmap.md`, methods and technical specs (`docs/plans/` for a feature,
+  `docs/superpowers/`), README, LICENSE, AGENTS.md. Anything a visitor or a
+  contributor must be able to check.
+- **`Hemiscope/strategie`, private**: the project wiki `docs/wiki/`
+  (decisions, open questions, state of the project), the brand and design
+  (`design/`: logos sources, mockups, moodboards, waiting page), strategy and
+  business plans (business model, prices, Pro offer, funding, legal setup,
+  partners, market and competitor studies), communication and social media
+  plans, any list of people or accounts (journalists, deputies, contacts),
+  meeting notes.
+
+**When in doubt, private.** Never copy a private file into the public
+repository, even in a pull request: an open pull request is public. A
+decision taken while working on the public repository is recorded in the
+private wiki through a separate pull request on `Hemiscope/strategie`.
+
+Agents work with both repositories cloned side by side (`../strategie` from
+the public one, `../Hemiscope` from the private one) and read the wiki first.
+
+CI enforces part of this rule: `.github/workflows/confidentiality.yml` fails
+when a private path or a known private marker appears in this repository.
 
 ## Layout
 
