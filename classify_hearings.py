@@ -50,9 +50,9 @@ DECISIONS_URL = os.environ.get("OPENROUTER_BASE_URL", "https://openrouter.ai/api
     + "/alpha/decisions"
 # Chosen on the 100-hearing measure of 3 December 2026: 95.7 % precision, 91 % of hearings themed.
 DEFAULT_THRESHOLD = 0.5
-# Cap chosen by the maintainer on 3 December 2026. The whole legislature costs about $0.85:
-# the first runs fill the cache over three days, newest hearings first; a day then adds a few cents.
-DEFAULT_BUDGET_USD = 0.30
+# Cap chosen by the maintainer on 3 December 2026. The whole legislature costs about $0.85,
+# so the first run fills the cache; a day then adds a few cents.
+DEFAULT_BUDGET_USD = 1.0
 DEFAULT_CACHE = Path("analysis_outputs/hearing-themes.jsonl")
 THRESHOLDS = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
 EXAMPLES = 8
