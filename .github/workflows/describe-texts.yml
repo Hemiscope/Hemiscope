@@ -63,6 +63,7 @@ jobs:
         run: uv run python extract_speeches.py "data/raw/xml/compteRendu/*.xml" extracted_texts/project_full
 
       - name: Describe the texts not yet described
+        id: describe
         run: |
           set -euo pipefail
           mkdir -p analysis_outputs/texts
@@ -83,7 +84,10 @@ jobs:
           fi
           uv run python describe_texts.py
 
+      # Also when the batch crashed: each description is appended to the file as soon
+      # as it passes its checks, so the ones written before the crash are kept.
       - name: Keep the descriptions on the data release
+        if: ${{ !cancelled() && (steps.describe.outcome == 'success' || steps.describe.outcome == 'failure') }}
         run: |
           set -euo pipefail
           for name in descriptions rejected; do

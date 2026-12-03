@@ -238,6 +238,20 @@ class DescribeTests(unittest.TestCase):
         self.assertEqual(outcome["provides"], [])
         self.assertEqual(outcome["groups"], [])
 
+    def test_malformed_items_are_dropped_not_fatal(self) -> None:
+        # Seen on 3 December 2026: the model returned a bare string where a {quote, source}
+        # object was expected, and the AttributeError ended the whole batch of 100 texts.
+        provides = ["Le texte supprime la taxe.", *self.provides[:1], {"text": "Il fixe un délai de six mois.", "source": "E1"}]
+        groups = {**GROUPS, "RN": {**GROUPS["RN"], "arguments": ["une phrase sans source", *GROUPS["RN"]["arguments"]]}}
+        questions = ["Faut-il une question sans citations ?",
+                     {"question": "Faut-il faire porter le recyclage par les communes ?", "quotes": ["Q1", 7, "Q3"]}]
+        outcome = dt.describe(corpus(), "model", "key", FORBIDDEN, ask=scripted(provides, groups, questions, all_ok))
+        self.assertEqual([p["text"] for p in outcome["provides"]],
+                         ["Le texte supprime la taxe sur les emballages.", "Il fixe un délai de six mois."])
+        rn = next(g for g in outcome["groups"] if g["group"] == "RN")
+        self.assertEqual([item["quote"] for item in rn["arguments"]], [RN_QUOTE])
+        self.assertIn("élément illisible", " | ".join(" ; ".join(item["problems"]) for item in outcome["dropped"]))
+
     def test_unreadable_answer_is_an_error(self) -> None:
         with self.assertRaises(dt.DescribeError):
             dt.describe(corpus(), "model", "key", FORBIDDEN, ask=lambda *a, **k: "Désolé, je ne peux pas.")
