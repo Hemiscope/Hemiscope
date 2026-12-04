@@ -48,7 +48,11 @@ const dialog = $("politicianDialog");
 const dialogTitle = $("dialogTitle");
 const dialogContent = $("dialogContent");
 
-const TABS = ["themes", "depute", "groupe", "assemblee", "votes", "textes", "style"];
+const TABS = ["themes", "depute", "groupe", "assemblee", "votes", "textes", "auditions", "style"];
+// The tabs a chosen theme narrows down. The others always cover every theme:
+// the theme bar says so, and so does the top of each tab.
+const THEME_TABS = new Set(["themes", "depute", "votes", "textes", "auditions"]);
+const THEME_TAB_NAMES = "l'hémicycle et les onglets Député, Votes, Textes et Auditions";
 const OTHER_PARTIES = new Set(["GOUV", "UNLABELED"]);
 const METHOD_URL = "/methode";
 // Fixed by the electoral code (art. LO 119); data.meta.deputies counts every
@@ -84,6 +88,10 @@ const state = {
   // « Textes » tab: words searched in the titles, and how many texts are shown.
   textQuery: "",
   textsShown: 20,
+  // « Auditions » tab: words searched in the organ and the hearing lines.
+  hearingQuery: "",
+  // Only the hearings that name no theme (when no theme is chosen).
+  hearingNoTheme: false,
 };
 
 let data = null;
@@ -632,6 +640,9 @@ function reportTarget(fromDialog) {
   if (state.tab === "textes") {
     return { subject: "textes", label: "La liste des textes débattus" };
   }
+  if (state.tab === "auditions") {
+    return { subject: "auditions", label: "La liste des auditions" };
+  }
   if (state.tab === "style") {
     return { subject: "style", label: "Les styles de parole" };
   }
@@ -928,6 +939,9 @@ function pageTitle() {
   if (state.tab === "textes") {
     return "Les textes débattus à l'Assemblée nationale";
   }
+  if (state.tab === "auditions") {
+    return "Les auditions des commissions de l'Assemblée nationale";
+  }
   return "La parole des députés : ce que votre député dit vraiment";
 }
 
@@ -989,6 +1003,7 @@ function commit() {
   load();
   loadVotes();
   loadTexts();
+  loadHearings();
 }
 
 // ---------------------------------------------------------------- controls
@@ -1002,12 +1017,29 @@ function renderChrome() {
     const active = tab.dataset.tab === state.tab;
     tab.classList.toggle("is-active", active);
     tab.setAttribute("aria-selected", active ? "true" : "false");
+    markThemeTab(tab);
   });
   document.querySelectorAll("[data-seat-metric]").forEach((button) => {
     const active = button.dataset.seatMetric === state.seatMetric;
     button.classList.toggle("is-active", active);
     button.setAttribute("aria-pressed", active ? "true" : "false");
   });
+}
+
+// A dot on the tabs the chosen theme filters, read out as words too.
+function markThemeTab(tab) {
+  const filtered = Boolean(state.themeId) && tab.dataset.tab !== "themes" && THEME_TABS.has(tab.dataset.tab);
+  let mark = tab.querySelector(".tab-theme-mark");
+  if (filtered && !mark) {
+    mark = document.createElement("span");
+    mark.className = "tab-theme-mark";
+    mark.innerHTML = `<span class="visually-hidden">, filtré par thème</span>`;
+    tab.append(mark);
+  }
+  if (mark) {
+    mark.hidden = !filtered;
+  }
+  tab.classList.toggle("follows-theme", filtered);
 }
 
 function renderPeriodControl() {
@@ -1110,7 +1142,7 @@ function renderThemeContext() {
       ${escapeHtml(themeLabel(state.themeId))}
       <button type="button" data-theme-id="" aria-label="Retirer le thème">×</button>
     </span>
-    <span class="theme-context-meta">${meta}. Les sièges vides n'ont pas abordé ce thème.</span>`;
+    <span class="theme-context-meta">${meta}. Les sièges vides n'ont pas abordé ce thème. Ce thème filtre ${THEME_TAB_NAMES} (repérés par un point), pas les onglets Groupe et Assemblée.</span>`;
 }
 
 function syncControls() {
@@ -3153,9 +3185,6 @@ function renderVotesPanel() {
   const key = voteListKey();
   const list = voteLists.get(key);
   const status = voteStatus.get(key);
-  const themeNote = state.themeId
-    ? `<p class="source-note">Thème : <strong>${escapeHtml(themeLabel(state.themeId))}</strong> (changez-le dans la barre de l'hémicycle).</p>`
-    : `<p class="source-note">Choisissez un thème dans la barre de l'hémicycle pour n'en voir que les scrutins.</p>`;
   const controls = `
     <div class="vote-controls">
       <label class="field">
@@ -3180,7 +3209,7 @@ function renderVotesPanel() {
   } else if (status === "error") {
     body = `${note("La liste des scrutins n'a pas pu être chargée.")}<button class="gate-secondary" type="button" data-vote-retry="true">Réessayer</button>`;
   }
-  return `<div class="detail-body">${header}${themeNote}${controls}${body}</div>`;
+  return `<div class="detail-body">${header}${controls}${body}</div>`;
 }
 
 // ---------------------------------------------------------------- texts debated
@@ -3191,7 +3220,7 @@ const openTexts = new Set();
 let textSearchTimer = null;
 const TEXTS_PAGE = 20;
 
-const textsPath = () => apiPath("/api/texts");
+const textsPath = () => apiPath("/api/texts", { theme: state.themeId });
 
 async function loadTexts() {
   if (state.tab !== "textes") {
@@ -3399,7 +3428,8 @@ function renderTextsPanel() {
     shown.length < matching.length
       ? `<button type="button" class="gate-secondary" data-text-more="true">Afficher plus (${fmtInt(matching.length - shown.length)} restants)</button>`
       : "";
-  const intro = `<p class="source-note">${plural(payload.total, "texte débattu", "textes débattus")} en séance publique entre ${escapeHtml(fmtMonth(range.from))} et ${escapeHtml(fmtMonth(range.to))}, du plus discuté au moins discuté. Choisissez-en un pour voir ce qu'il prévoit et les questions qui ont divisé les groupes.</p>`;
+  const onTheme = state.themeId ? ` sur le thème « ${escapeHtml(themeLabel(state.themeId))} »` : "";
+  const intro = `<p class="source-note">${plural(payload.total, "texte débattu", "textes débattus")}${onTheme} en séance publique entre ${escapeHtml(fmtMonth(range.from))} et ${escapeHtml(fmtMonth(range.to))}, du plus discuté au moins discuté. Choisissez-en un pour voir ce qu'il prévoit et les questions qui ont divisé les groupes.</p>`;
   const controls = `
     <div class="vote-controls">
       <label class="field">
@@ -3407,10 +3437,191 @@ function renderTextsPanel() {
         <input type="search" data-text-search value="${escapeHtml(state.textQuery)}" autocomplete="off" placeholder="Budget, fin de vie, immigration…" maxlength="80" />
       </label>
     </div>`;
-  const list = shown.length
-    ? `<div class="text-list">${shown.map(textCard).join("")}</div>${more}`
-    : note("Aucun texte ne correspond.");
+  const empty = state.themeId && !payload.total ? "Aucun texte de ce thème n'a été débattu sur cette période." : "Aucun texte ne correspond.";
+  const list = shown.length ? `<div class="text-list">${shown.map(textCard).join("")}</div>${more}` : note(empty);
   return `<div class="detail-body">${header}${intro}${controls}${list}</div>`;
+}
+
+// The top of each tab says whether the chosen theme applies to it, so the
+// tabs that cover every theme (Groupe, Assemblée, Style) are not mistaken
+// for filtered ones.
+const THEME_SCOPE_WHAT = {
+  depute: "les interventions et les votes sur ce sujet",
+  votes: "les scrutins sur ce sujet",
+  textes: "les textes sur ce sujet",
+  auditions: "les auditions sur ce sujet",
+};
+
+function renderThemeScope() {
+  if (state.tab === "themes") {
+    return "";
+  }
+  const label = state.themeId ? escapeHtml(themeLabel(state.themeId)) : "";
+  const pick = `<button type="button" class="link-button" data-theme-pick="true">${state.themeId ? "Changer de thème" : "Choisir un thème"}</button>`;
+  if (THEME_TABS.has(state.tab)) {
+    if (!state.themeId) {
+      return `<p class="theme-scope">Tous les thèmes. ${pick} pour ne garder que ${THEME_SCOPE_WHAT[state.tab]}.</p>`;
+    }
+    return `
+      <div class="theme-scope is-filtered">
+        <span>Filtré par le thème</span>
+        <span class="theme-chip">${label}<button type="button" data-theme-id="" aria-label="Retirer le thème « ${label} »">×</button></span>
+        ${pick}
+      </div>`;
+  }
+  if (!state.themeId) {
+    return "";
+  }
+  return `
+    <p class="theme-scope is-unfiltered">
+      Cet onglet couvre tous les thèmes : le thème « ${label} » ne s'y applique pas.
+      Il filtre ${THEME_TAB_NAMES}.
+      <button type="button" class="link-button" data-tab="themes">Voir le thème « ${label} »</button>
+    </p>`;
+}
+
+// ---------------------------------------------------------------- committee hearings
+
+const hearingLists = new Map();
+const hearingStatus = new Map();
+let hearingSearchTimer = null;
+// Longer lists of people heard fold under « Voir les N personnes et organismes ».
+const HEARING_LINES_SHOWN = 4;
+
+function hearingListKey(offset = 0) {
+  const params = new URLSearchParams();
+  if (state.themeId) {
+    params.set("theme", state.themeId);
+  } else if (state.hearingNoTheme) {
+    params.set("theme", "sans-theme");
+  }
+  if (state.hearingQuery.trim()) {
+    params.set("q", state.hearingQuery.trim());
+  }
+  if (offset) {
+    params.set("offset", String(offset));
+  }
+  return `/api/auditions?${params}`;
+}
+
+async function loadHearings() {
+  if (state.tab !== "auditions") {
+    return;
+  }
+  const key = hearingListKey();
+  if (hearingLists.has(key) || hearingStatus.get(key) === "loading") {
+    return;
+  }
+  hearingStatus.set(key, "loading");
+  render();
+  try {
+    const page = await fetchVoteJson(key);
+    hearingLists.set(key, { total: page.total, hearings: page.hearings });
+    hearingStatus.delete(key);
+  } catch (error) {
+    hearingStatus.set(key, error.status === 503 ? "missing" : "error");
+  }
+  render();
+}
+
+async function loadMoreHearings() {
+  const key = hearingListKey();
+  const list = hearingLists.get(key);
+  if (!list || hearingStatus.get(`${key}:more`) === "loading") {
+    return;
+  }
+  hearingStatus.set(`${key}:more`, "loading");
+  try {
+    const page = await fetchVoteJson(hearingListKey(list.hearings.length));
+    list.hearings.push(...page.hearings);
+  } finally {
+    hearingStatus.delete(`${key}:more`);
+    render();
+  }
+}
+
+function hearingTime(hearing) {
+  const time = /T(\d{2}):(\d{2})/.exec(hearing.startsAt || "");
+  return time ? ` à ${Number(time[1])} h${time[2] === "00" ? "" : ` ${time[2]}`}` : "";
+}
+
+function hearingCard(hearing) {
+  const [first, ...rest] = hearing.lines;
+  const shown = rest.slice(0, HEARING_LINES_SHOWN - 1);
+  const folded = rest.slice(HEARING_LINES_SHOWN - 1);
+  const lines = (items) => items.map((line) => `<li>${escapeHtml(line)}</li>`).join("");
+  const themes = (hearing.themes || [])
+    .map((theme) => `<button type="button" class="link-button" data-hearing-theme="${escapeHtml(theme.id)}">${escapeHtml(theme.label)}</button>`)
+    .join(" · ");
+  const themeOrigin = hearing.themeSource === "organe" ? "d'après le nom de la commission ou de la mission"
+    : hearing.themeSource === "classifieur" ? "attribué par un classifieur automatique, voir la page Méthode"
+    : "d'après l'objet de l'audition";
+  const organ = hearing.organ || hearing.organKind;
+  const report = hearing.reportUrl
+    ? `<a href="${escapeHtml(hearing.reportUrl)}" target="_blank" rel="noopener">Compte rendu ↗</a>`
+    : `<span>${hearing.upcoming ? "Compte rendu publié après la réunion" : "Compte rendu pas encore publié"}</span>`;
+  return `
+    <article class="vote-card hearing-card">
+      <div class="vote-head">
+        <span class="vote-date">${escapeHtml(fmtDate(hearing.date))}${escapeHtml(hearingTime(hearing))}</span>
+        ${hearing.upcoming ? `<span class="vote-key hearing-upcoming">À venir${hearing.state === "eventuel" ? " (à confirmer)" : ""}</span>` : ""}
+        ${hearing.openToPress ? `<span class="vote-key">Ouverte à la presse</span>` : ""}
+        ${hearing.video ? `<span class="vote-key">Filmée</span>` : ""}
+      </div>
+      <p class="hearing-organ"><strong>${escapeHtml(organ)}</strong>${hearing.organ && hearing.organKind ? ` <span>· ${escapeHtml(hearing.organKind)}</span>` : ""}</p>
+      <ul class="hearing-lines">
+        <li class="hearing-first">${escapeHtml(first || "")}</li>
+        ${lines(shown)}
+      </ul>
+      ${folded.length ? `<details class="hearing-more"><summary>Voir ${plural(folded.length, "ligne de plus", "lignes de plus")}</summary><ul class="hearing-lines">${lines(folded)}</ul></details>` : ""}
+      ${themes ? `<p class="source-note">Thème, ${themeOrigin} : ${themes}</p>` : ""}
+      <p class="vote-foot">
+        ${report}
+        <a href="${escapeHtml(hearing.sourceUrl)}" target="_blank" rel="noopener">Source : agenda de l'Assemblée ↗</a>
+      </p>
+    </article>`;
+}
+
+function renderHearingsPanel() {
+  const header = `<h2>Qui les députés écoutent</h2>
+    <p class="source-note">Avant d'examiner un texte, ou pour contrôler le Gouvernement, les commissions et missions de l'Assemblée entendent des ministres, des experts, des associations, des syndicats ou des entreprises. Ce sont les auditions et les tables rondes. Voici celles que l'Assemblée a annoncées dans son agenda, de la plus récente à la plus ancienne, telles qu'elle les a rédigées.</p>`;
+  // The theme itself is shown by the scope line above the panel.
+  const themeNote = state.themeId
+    ? `<p class="source-note"><a href="${METHOD_URL}#auditions">Comment le thème est attribué</a></p>`
+    : "";
+  const noTheme = state.themeId
+    ? ""
+    : `<label class="toggle-field">
+        <input type="checkbox" data-hearing-no-theme ${state.hearingNoTheme ? "checked" : ""} />
+        <span>Seulement les auditions sans thème (leur intitulé n'en nomme aucun)</span>
+      </label>`;
+  const controls = `
+    <div class="vote-controls">
+      <label class="field">
+        <span>Chercher une audition</span>
+        <input type="search" data-hearing-search value="${escapeHtml(state.hearingQuery)}" autocomplete="off" placeholder="Ministre, TikTok, Cour des comptes…" maxlength="80" />
+      </label>
+      ${noTheme}
+    </div>`;
+  const key = hearingListKey();
+  const list = hearingLists.get(key);
+  const status = hearingStatus.get(key);
+  let body = `<p class="source-note loading-note">Chargement des auditions…</p>`;
+  if (list) {
+    const more =
+      list.hearings.length < list.total
+        ? `<button type="button" class="gate-secondary" data-hearing-more="true">Afficher plus (${fmtInt(list.total - list.hearings.length)} restantes)</button>`
+        : "";
+    body = list.hearings.length
+      ? `<p class="source-note">${plural(list.total, "réunion d'audition", "réunions d'audition")}.</p>
+         <div class="vote-picks">${list.hearings.map(hearingCard).join("")}</div>${more}`
+      : note("Aucune audition ne correspond.");
+  } else if (status === "missing") {
+    body = note("Les auditions seront disponibles à la prochaine mise à jour de l'agenda.");
+  } else if (status === "error") {
+    body = `${note("La liste des auditions n'a pas pu être chargée.")}<button class="gate-secondary" type="button" data-hearing-retry="true">Réessayer</button>`;
+  }
+  return `<div class="detail-body">${header}${themeNote}${controls}${body}</div>`;
 }
 
 function renderAnalysis() {
@@ -3421,13 +3632,14 @@ function renderAnalysis() {
     assemblee: renderAssemblyPanel,
     votes: renderVotesPanel,
     textes: renderTextsPanel,
+    auditions: renderHearingsPanel,
     style: renderStylePanel,
   };
   // A re-render must not take the cursor out of a search box being typed in.
-  const focusedSearch = ["[data-deputy-search]", "[data-vote-search]", "[data-text-search]"].find(
+  const focusedSearch = ["[data-deputy-search]", "[data-vote-search]", "[data-text-search]", "[data-hearing-search]"].find(
     (selector) => document.activeElement?.matches(selector) && analysisContent.contains(document.activeElement),
   );
-  analysisContent.innerHTML = (renderers[state.tab] || renderThemePanel)() + reportLine();
+  analysisContent.innerHTML = renderThemeScope() + (renderers[state.tab] || renderThemePanel)() + reportLine();
   if (focusedSearch) {
     const input = analysisContent.querySelector(focusedSearch);
     input?.focus();
@@ -3518,9 +3730,11 @@ function selectTheme(themeId) {
   state.themeId = themeMap.has(themeId) ? themeId : "";
   state.themeQuery = "";
   state.themeMenuOpen = false;
-  if (state.tab !== "depute" || !state.themeId) {
+  // A filtered tab stays open with the new theme; another one opens the theme.
+  if (state.themeId && !THEME_TABS.has(state.tab)) {
     state.tab = "themes";
   }
+  state.textsShown = TEXTS_PAGE;
   if (dialog.open && state.tab !== "depute") {
     dialog.close();
   }
@@ -3573,6 +3787,11 @@ document.body.addEventListener("click", (event) => {
     commit();
     return;
   }
+  if (target.closest("[data-theme-pick]")) {
+    themeSearch.scrollIntoView({ block: "center", behavior: "smooth" });
+    themeSearch.focus({ preventScroll: true });
+    return;
+  }
   const tab = target.closest("[data-tab]");
   if (tab) {
     state.tab = tab.dataset.tab;
@@ -3603,6 +3822,21 @@ document.body.addEventListener("click", (event) => {
   if (target.closest("[data-text-retry]")) {
     textStatus.clear();
     loadTexts();
+    return;
+  }
+  if (target.closest("[data-hearing-more]")) {
+    loadMoreHearings();
+    return;
+  }
+  if (target.closest("[data-hearing-retry]")) {
+    hearingStatus.clear();
+    loadHearings();
+    return;
+  }
+  const hearingTheme = target.closest("[data-hearing-theme]");
+  if (hearingTheme && themeMap.has(hearingTheme.dataset.hearingTheme)) {
+    state.themeId = hearingTheme.dataset.hearingTheme;
+    commit();
     return;
   }
   if (target.closest("[data-vote-back]")) {
@@ -3830,6 +4064,10 @@ analysisContent.addEventListener("change", (event) => {
     state.voteKeyOnly = event.target.checked;
     commit();
   }
+  if (event.target.matches("[data-hearing-no-theme]")) {
+    state.hearingNoTheme = event.target.checked;
+    commit();
+  }
 });
 
 analysisContent.addEventListener("input", (event) => {
@@ -3837,6 +4075,12 @@ analysisContent.addEventListener("input", (event) => {
     state.voteQuery = event.target.value.slice(0, 80);
     clearTimeout(voteSearchTimer);
     voteSearchTimer = setTimeout(commit, 300);
+    return;
+  }
+  if (event.target.matches("[data-hearing-search]")) {
+    state.hearingQuery = event.target.value.slice(0, 80);
+    clearTimeout(hearingSearchTimer);
+    hearingSearchTimer = setTimeout(commit, 300);
     return;
   }
   if (event.target.matches("[data-text-search]")) {

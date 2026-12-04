@@ -124,6 +124,21 @@ class BuilderTests(TextsTestCase):
         votes = [row[0] for row in builder.db.execute("SELECT vid FROM text_votes ORDER BY vid")]
         self.assertEqual(votes, [1, 2, 3], "the vote of another text is not attached")
 
+    def test_themes_the_title_names_are_kept(self) -> None:
+        builder = self.builder()
+        builder.sids["s1"] = 1
+        builder.speech_pid["s1"] = 1
+        titles = []
+
+        def title_themes(title: str) -> list[str]:
+            titles.append(title)
+            return ["budget-etat", "finances"]
+
+        builder.add_texts(self.reference(), [speech("s1", "2026-10-06", "100")], title_themes)
+        self.assertEqual(titles, ["Projet de loi de finances pour 2027"])
+        rows = builder.db.execute("SELECT tid, theme FROM text_themes ORDER BY theme").fetchall()
+        self.assertEqual(rows, [(1, "budget-etat"), (1, "finances")])
+
     def test_speeches_the_database_dropped_are_not_counted(self) -> None:
         builder = self.builder()
         rows = [speech("s1", "2026-10-06", "100"), speech("lost", "2026-10-06", "100")]

@@ -233,6 +233,32 @@ class BuildTests(unittest.TestCase):
         # Without a convocation, the summary of the order of business is used.
         self.assertEqual(row, ("annule", "PO999", "", "", "", '["Table ronde"]'))
 
+    def test_hearings(self) -> None:
+        rows = self.db.execute("SELECT meeting_uid, items, themes, theme_source FROM hearings ORDER BY meeting_uid").fetchall()
+        # The cancelled round table is stored too: the server shows held and announced ones.
+        self.assertEqual(rows, [
+            ("RUANR5L17S2026IDC2", '["Audition du directeur"]', "[]", ""),
+            ("RUANR5L17S2026IDC3", '["Table ronde"]', "[]", ""),
+        ])
+        self.assertEqual(self.counts["hearings"], 2)
+
+    def test_hearing_themes_are_indexed(self) -> None:
+        archive = Path(self.tmp.name) / "themed.json.zip"
+        meeting = {**COMMITTEE, "uid": "RUANR5L17S2026IDC9", "ODJ": {"convocationODJ": {"item": [
+            "- Nomination d'un rapporteur", "- Audition de Mme Exemple, ministre de l'agriculture",
+        ]}}}
+        with zipfile.ZipFile(archive, "w") as zf:
+            zf.writestr("json/reunion/x.json", json.dumps({"reunion": meeting}, ensure_ascii=False))
+        out = Path(self.tmp.name) / "themed.sqlite"
+        build(out, archive, Path(self.tmp.name) / "opendata", LEXICON)
+        db = sqlite3.connect(out)
+        self.assertEqual(
+            db.execute("SELECT items, themes, theme_source FROM hearings").fetchone(),
+            ('["Audition de Mme Exemple, ministre de l\'agriculture"]', '[{"id": "agriculture", "label": "Agriculture et alimentation"}]', "objet"),
+        )
+        self.assertEqual(db.execute("SELECT theme, meeting_uid FROM hearing_themes").fetchall(), [("agriculture", "RUANR5L17S2026IDC9")])
+        db.close()
+
     def test_meta(self) -> None:
         meta = {key: json.loads(value) for key, value in self.db.execute("SELECT key, value FROM meta")}
         self.assertEqual(meta["first_date"], "2026-11-18")

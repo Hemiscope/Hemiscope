@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { buildAnalyticsFixture } from "./analytics-fixture.ts";
 import { startTestApp } from "./helpers.ts";
 
 type TextRow = {
@@ -74,4 +75,28 @@ test("looking up texts is not metered", async () => {
   }
   const quota = await (await app.request("/api/quota")).json();
   assert.equal(quota.quota.used, 0);
+});
+
+test("a theme keeps the texts of its domain, of its votes or of its title", async () => {
+  const app = await startTestApp();
+  const uids = async (query: string) =>
+    ((await (await app.request(`/api/texts?${query}`)).json()).texts as TextRow[]).map((text) => text.uid);
+  assert.deepEqual(await uids("theme=social"), ["DLR5L17N1"], "the dossier's domain");
+  assert.deepEqual(await uids("theme=fin-de-vie"), ["DLR5L17N1"], "a vote on the text carries the theme");
+  assert.deepEqual(await uids("theme=securite"), ["DLR5L17N2"]);
+  assert.deepEqual(await uids("theme=securite&from=2025-03&to=2025-03"), [], "the period still applies");
+  const body = await (await app.request("/api/texts?theme=lois")).json();
+  assert.equal(body.total, 1);
+  assert.equal(body.theme, "lois");
+  assert.equal((await app.request("/api/texts?theme=nope")).status, 400);
+
+  const titled = await startTestApp({ analyticsPath: buildAnalyticsFixture({ textThemes: [[2, "fin-de-vie"]] }) });
+  const both = await (await titled.request("/api/texts?theme=fin-de-vie")).json();
+  assert.deepEqual((both.texts as TextRow[]).map((text) => text.uid).sort(), ["DLR5L17N1", "DLR5L17N2"], "a theme named by the title");
+});
+
+test("a database built before text themes still filters by domain and votes", async () => {
+  const app = await startTestApp({ analyticsPath: buildAnalyticsFixture({ withoutTextThemes: true }) });
+  const body = await (await app.request("/api/texts?theme=fin-de-vie")).json();
+  assert.deepEqual((body.texts as TextRow[]).map((text) => text.uid), ["DLR5L17N1"]);
 });

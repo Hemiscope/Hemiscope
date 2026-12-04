@@ -19,7 +19,7 @@ import argparse
 from collections import Counter
 from pathlib import Path
 
-from analyze_themes import DEFAULT_LEXICON, load_lexicon, title_themes
+from analyze_themes import DEFAULT_LEXICON, Lexicon, load_lexicon, title_themes
 from reference_data import DEFAULT_OPEN_DATA_DIR, Dossier, ReferenceData, Vote, fold
 
 
@@ -31,13 +31,29 @@ def is_key_vote(vote: Vote) -> bool:
     return vote.vote_type in KEY_VOTE_TYPES or fold(vote.title).startswith(KEY_TITLE_PREFIXES)
 
 
+def themes_with_parents(title: str, lexicon: Lexicon) -> tuple[list[str], list[str]]:
+    """Themes a title names, and their parent domains."""
+    found = title_themes(title, lexicon)
+    return found, [lexicon.parent[theme] for theme in found if lexicon.parent.get(theme)]
+
+
+def title_theme_matcher(lexicon_path: Path = DEFAULT_LEXICON):
+    """Themes the title of a text names, each followed by its parent domain."""
+    lexicon = load_lexicon(lexicon_path)
+
+    def themes(title: str) -> list[str]:
+        found, parents = themes_with_parents(title, lexicon)
+        return list(dict.fromkeys(found + parents))
+
+    return themes
+
+
 def vote_theme_matcher(lexicon_path: Path = DEFAULT_LEXICON):
     lexicon = load_lexicon(lexicon_path)
 
     def themes(vote: Vote, dossier: Dossier | None) -> list[str]:
         text = " | ".join(part for part in (vote.title, dossier.title if dossier else "") if part)
-        found = title_themes(text, lexicon)
-        parents = [lexicon.parent[theme] for theme in found if lexicon.parent.get(theme)]
+        found, parents = themes_with_parents(text, lexicon)
         if not parents and dossier and dossier.domain:
             parents.append(dossier.domain)
         return list(dict.fromkeys(found + parents))

@@ -34,7 +34,9 @@ const EXCERPT =
 
 // A tiny corpus with known answers: Alice 0 says "justice fiscale" a lot,
 // Alice 11 votes against her group on the key vote, Bob is the only RN member.
-export function buildAnalyticsFixture(options: { withoutJoinCoverage?: boolean } = {}): string {
+export function buildAnalyticsFixture(
+  options: { withoutJoinCoverage?: boolean; withoutTextThemes?: boolean; textThemes?: Array<[number, string]> } = {},
+): string {
   const dir = mkdtempSync(path.join(os.tmpdir(), "polititia-analytics-"));
   const file = path.join(dir, "analytics.sqlite");
   const db = new DatabaseSync(file);
@@ -253,6 +255,13 @@ export function buildAnalyticsFixture(options: { withoutJoinCoverage?: boolean }
   const insertTextVote = db.prepare("INSERT INTO text_votes VALUES (?, ?)");
   insertTextVote.run(1, 1);
   insertTextVote.run(2, 3);
+  const insertTextTheme = db.prepare("INSERT INTO text_themes VALUES (?, ?)");
+  for (const [tid, theme] of options.textThemes || []) {
+    insertTextTheme.run(tid, theme);
+  }
+  if (options.withoutTextThemes) {
+    db.exec("DROP TABLE text_themes");
+  }
   const origin = { speech_id: "S13", author: "Mme Ministre", role: "ministre", party: "GOUV", date: "2025-03-10" };
   const description = (review: string) => [
     JSON.stringify([{ text: "Le texte crée un droit à l'aide à mourir.", ...origin }]),

@@ -109,7 +109,11 @@ uv run python build_agenda_db.py
   (`analyze_themes.title_themes`). Organ names, authors and groups come from
   AMO and dossiers from the dossiers download; a name or title missing from
   them is left empty (information missions, for instance, are not all in AMO,
-  and publish no attendance). It only needs
+  and publish no attendance). It also fills `hearings` and `hearing_themes`:
+  the committee meetings that hold an audition or a round table, the
+  convocation lines shown and their lexicon themes (rules and measured
+  precision in `hearings.py`; samples in `themes/gold/hearing_*_sample.jsonl`),
+  served by `/api/auditions` to the « Auditions » tab. It only needs
   `download_open_data.py --only amo dossiers agenda`, so it can run on its own.
 
 `uv run --extra topics --with pytest pytest -q` runs the Python tests.
@@ -238,6 +242,39 @@ quota. The admin page measures the chain instead of guessing it:
 5. Sign up with a test address and check that the IP in the signup
    notification is yours.
 
+#### Cloudflare edge cache
+
+The site's own domain can sit behind a Cloudflare zone that keeps the public
+pages and the open-data API reads close to visitors. The server decides what
+may be kept: it adds `Cloudflare-CDN-Cache-Control: max-age=N` (an instruction
+for the edge only, removed before the browser) to GET answers that are the same
+for everyone, and browsers still receive `Cache-Control: no-store`. The rules
+live in `server/src/edge-cache.ts`: home page and agenda 15 minutes; other
+pages, scripts, images, share cards, `/api/votes`, `/api/texts`,
+`/api/vote/<n>` and `/api/communes` one day. Metered analyses
+(`/api/politician`, `/api/party`, `/api/theme`, `/api/assembly`), accounts,
+`/admin`, error answers, answers setting a cookie and campaign links
+(`utm_*`) are never marked: the quota and the campaign counts must see every
+request.
+
+Setup, once:
+
+1. Add the domain to Cloudflare, proxied (orange cloud), pointing at the
+   Render service.
+2. Caching > Cache Rules: one rule for the hostname, « Eligible for cache »,
+   Edge TTL « Use cache-control header if present, bypass cache if not ».
+   Without it Cloudflare does not keep HTML or JSON.
+3. Create an API token limited to « Zone > Cache Purge » on that zone, then
+   set `CLOUDFLARE_ZONE_ID` and `CLOUDFLARE_API_TOKEN` on Render.
+4. Set `TRUST_PROXY` again with the `/admin` check above: the zone adds a hop.
+
+Each deploy (hence each data collection, which redeploys) purges the whole
+zone 90 seconds after the server starts, once Render has switched traffic to
+the new instance. The log says « Cloudflare cache purged. » or that the purge
+failed, in which case pages refresh at the latest when their age runs out.
+Check a page with `curl -sI https://<domain>/api/votes | grep -i cf-cache-status`:
+`MISS` then `HIT`. A metered route must answer `DYNAMIC` or `BYPASS`.
+
 Do not serve `dashboard/` with a static server in production: the analyses
 would bypass the quota.
 
@@ -363,6 +400,7 @@ Environment (`server/.env`):
 | `COMMUNES_PATH` | Commune table for « Trouver mon député » (default `dashboard/data/communes.json`) |
 | `AGENDA_DB_URL` | Where the server downloads `agenda.sqlite.gz` (https). Production defaults to the `data` release of this repository; `off` disables the download. Unset elsewhere |
 | `AGENDA_DB_PATH` | The agenda database (default `DATA_DIR/agenda.sqlite` when downloading, else `analysis_outputs/agenda.sqlite`) |
+| `CLOUDFLARE_ZONE_ID`, `CLOUDFLARE_API_TOKEN` | Optional: purge the Cloudflare edge cache after each deploy (both or neither, see « Cloudflare edge cache ») |
 | `AUTH_TRUSTED_ORIGINS`, `ALLOW_INSECURE_HTTP` | Extra allowed origins; plain HTTP outside production |
 | `STANCE_LLM_URL`, `STANCE_LLM_MODEL`, `STANCE_LLM_KEY` | Optional LLM classifier for `analyze_stances.py` |
 
@@ -377,6 +415,8 @@ Production checklist:
   `TRUST_PROXY` set to the number of proxies (or `cloudflare`), checked on
   `/admin` (see « Setting TRUST_PROXY on Render »)
 - `SIGNUP_NOTIFY_EMAIL` if new accounts should be notified
+- behind your own Cloudflare zone: the Cache Rule and `CLOUDFLARE_*` (see
+  « Cloudflare edge cache »)
 - `server/data/` is not published (gitignored)
 - add the publisher's contact address to `dashboard/conditions.html`
 

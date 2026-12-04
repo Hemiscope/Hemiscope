@@ -82,6 +82,14 @@ download data or call a paid API.
   before adding one.
 - Code, comments, identifiers and README are in English. Everything a visitor
   reads (pages, emails) and `roadmap.md` are in French.
+- The home page shows only features already live. Each home block carries a
+  `data-feature` attribute naming its feature (from the Hemiscope redesign
+  on). A pull request that ships or
+  removes an R case says in its description which home block it adds,
+  changes or removes (or "none").
+- Production sits behind Cloudflare, which caches what `server/src/edge-cache.ts`
+  allows. A new route is not cached unless added there; never add a metered,
+  personal or admin route, nor one whose answer depends on the visitor.
 - Small pull requests, one subject each, title in French. Update `roadmap.md`
   when a case changes status, and the README when a command or variable changes.
 - Never commit data or secrets: `data/`, `*.sqlite`, `.env`, `outreach/`
@@ -108,6 +116,8 @@ one is a bug, even if the tests pass.
 - AI models: text descriptions use DeepSeek V4.1 Flash through OpenRouter,
   temperature 0, nightly batch; R19 uses Mistral Small 4, called at Mistral directly,
   with SQLite FTS5 search (no vectors). Monthly caps with automatic cut-off: $50 for texts, $20 for questions.
+  Hearing themes use TypeSafe Jev through OpenRouter's Decisions API, threshold 0.5, answers cached,
+  capped at $1 per daily run (classify_hearings.py).
   Do not change a model, a provider or a cap without the maintainer's decision.
 - No new AI-written feature goes live in the eight weeks before a national
   election (for 2027: from mid-February 2027).

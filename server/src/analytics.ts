@@ -157,6 +157,8 @@ export class Analytics {
   private readonly hasTexts: boolean;
   private readonly hasDescriptions: boolean;
   private readonly hasGroupPositions: boolean;
+  // Databases built before text themes file a text only under its domain and its votes' themes.
+  private readonly hasTextThemes: boolean;
   private cache = new Map<string, unknown>();
   private voteGroups = new Map<number, { majority: Record<string, string>; counts: Record<string, GroupCounts> }>();
 
@@ -191,6 +193,7 @@ export class Analytics {
       (this.db.prepare("PRAGMA table_info(reactions)").all() as Array<{ name: string }>).some((column) => column.name === "other_camps");
     this.hasTexts = ["texts", "text_days", "text_votes"].every((name) => tables.has(name));
     this.hasDescriptions = this.hasTexts && tables.has("text_descriptions");
+    this.hasTextThemes = this.hasTexts && tables.has("text_themes");
     // Prompt v2 adds the same three headings for every group; older databases have no such column.
     this.hasGroupPositions =
       this.hasDescriptions &&
@@ -443,11 +446,22 @@ export class Analytics {
   // The « Textes » tab: the legislative texts debated in the chamber during the
   // period, the most debated first. A description (what the text provides, the
   // questions the debate raised) comes only once a person has read it, unless
-  // the server is told to show the others too.
-  texts(period: Period, options: { showUnreviewed?: boolean } = {}) {
+  // the server is told to show the others too. A theme keeps the texts filed
+  // under it the same way the « Votes » tab files votes: the dossier's domain,
+  // the themes of the votes on the text, and the themes its title names.
+  texts(period: Period, options: { showUnreviewed?: boolean; theme?: string } = {}) {
+    const theme = options.theme || "";
     if (!this.hasTexts) {
-      return { available: false, total: 0, described: 0, texts: [] };
+      return { available: false, theme: theme || null, total: 0, described: 0, texts: [] };
     }
+    const themeClauses = theme
+      ? [
+          "t.domain = ?",
+          "t.tid IN (SELECT tv.tid FROM text_votes tv JOIN vote_themes vt ON vt.vid = tv.vid WHERE vt.theme = ?)",
+          ...(this.hasTextThemes ? ["t.tid IN (SELECT tid FROM text_themes WHERE theme = ?)"] : []),
+        ]
+      : [];
+    const themeWhere = themeClauses.length ? `AND (${themeClauses.join(" OR ")})` : "";
     const rows = this.db
       .prepare(
         `SELECT t.tid, t.uid, t.title, t.procedure, t.committee, t.domain, t.bill_numbers AS billNumbers, t.url,
@@ -455,11 +469,11 @@ export class Analytics {
                 SUM(d.speeches) AS speeches, SUM(d.words) AS words, COUNT(*) AS days,
                 MIN(d.date) AS fromDay, MAX(d.date) AS toDay
          FROM texts t JOIN text_days d ON d.tid = t.tid
-         WHERE d.date BETWEEN ? AND ?
+         WHERE d.date BETWEEN ? AND ? ${themeWhere}
          GROUP BY t.tid
          ORDER BY words DESC, t.title`,
       )
-      .all(period.firstDay, period.lastDay) as Array<{
+      .all(period.firstDay, period.lastDay, ...themeClauses.map(() => theme)) as Array<{
       tid: number;
       uid: string;
       title: string;
@@ -540,7 +554,7 @@ export class Analytics {
             : null,
       };
     });
-    return { available: true, total: texts.length, described, texts };
+    return { available: true, theme: theme || null, total: texts.length, described, texts };
   }
 
   // -- votes --------------------------------------------------------------
