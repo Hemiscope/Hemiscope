@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import json
 import os
 import random
@@ -483,8 +484,8 @@ def build_request(system: str, user: str, model: str, api_key: str, max_tokens: 
         return urllib.request.Request(OPENROUTER_URL, data=json.dumps(body).encode("utf-8"), method="POST", headers={
             "content-type": "application/json", "authorization": f"Bearer {api_key}",
             # OpenRouter's edge refuses urllib's default agent (Cloudflare "error code: 1010"): say who calls.
-            "user-agent": "Polititia/1.0 (+https://github.com/paulmerz/Polititia)",
-            "http-referer": "https://github.com/paulmerz/Polititia", "x-title": "Polititia",
+            "user-agent": "Hemiscope/1.0 (+https://github.com/Hemiscope/Hemiscope)",
+            "http-referer": "https://github.com/Hemiscope/Hemiscope", "x-title": "Hemiscope",
         })
     body = {
         "model": model, "max_tokens": max_tokens, "temperature": 0, "system": system,
@@ -521,8 +522,9 @@ def call_model(system: str, user: str, model: str, api_key: str, max_tokens: int
                 raise AuthError(last) from error
             if error.code not in (408, 429, 500, 502, 503, 504, 529):
                 raise DescribeError(last) from error
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
-            last = str(error)
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException, json.JSONDecodeError) as error:
+            # Also an answer cut mid-way (IncompleteRead) or left unreadable: the same request is sent again.
+            last = f"{type(error).__name__}: {error}"
         time.sleep(min(60, 3 * 2 ** attempt))
     raise DescribeError(f"API unreachable after {attempts} attempts: {last}")
 
@@ -852,6 +854,8 @@ def main() -> None:
                 return corpus, None, str(error)
             except DescribeError as error:
                 return corpus, None, str(error)
+            except Exception as error:  # noqa: BLE001 - one text must never end the batch of the night
+                return corpus, None, f"unexpected {type(error).__name__}: {error}"
 
         try:
             with ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool, \

@@ -1,9 +1,23 @@
-# Polititia NLP Project
+# Hémiscope
 
-"La parole des députés": what each deputy and group says, votes and announces
-in the Assemblée nationale, for any period of the 17th legislature. Built from
-the Assemblée nationale open data (Syceron debate XML, actors and organs,
-public votes, legislative files).
+Hémiscope (formerly Polititia) lets anyone read the activity of the Assemblée
+nationale: what each deputy and group says, votes and announces, on which
+text, for any period of the 17th legislature. Built only from official open
+data (Syceron debate XML, actors and organs, public votes, legislative files,
+agenda, amendments and questions). Free and non-profit.
+
+- Site: https://hemiscope.fr (launch page for now)
+- Code: https://github.com/Hemiscope/Hemiscope, under the AGPL-3.0 (see
+  [License](#license))
+- Project context for people and agents (decisions, product, brand, stack):
+  `docs/wiki/` (added by the wiki pull request)
+- Product plan and case numbers (R1 to R19): [`roadmap.md`](roadmap.md), in French
+- Working rules for contributors and coding agents: [`AGENTS.md`](AGENTS.md);
+  contribution agreement: [`CONTRIBUTING.md`](CONTRIBUTING.md)
+
+The project started in 2026 with students of the Università della Svizzera
+italiana (USI), whose first dashboard and n-gram analysis are still part of
+the code.
 
 ## Data Sources
 
@@ -95,7 +109,11 @@ uv run python build_agenda_db.py
   (`analyze_themes.title_themes`). Organ names, authors and groups come from
   AMO and dossiers from the dossiers download; a name or title missing from
   them is left empty (information missions, for instance, are not all in AMO,
-  and publish no attendance). It only needs
+  and publish no attendance). It also fills `hearings` and `hearing_themes`:
+  the committee meetings that hold an audition or a round table, the
+  convocation lines shown and their lexicon themes (rules and measured
+  precision in `hearings.py`; samples in `themes/gold/hearing_*_sample.jsonl`),
+  served by `/api/auditions` to the « Auditions » tab. It only needs
   `download_open_data.py --only amo dossiers agenda`, so it can run on its own.
 
 `uv run --extra topics --with pytest pytest -q` runs the Python tests.
@@ -415,3 +433,13 @@ Bluesky, Facebook, LinkedIn, email, copy link); deputy pages have « Suivre ».
 - `analysis_outputs/`
 - `dashboard/data/`
 - `outreach/`
+
+## License
+
+The code is released under the GNU Affero General Public License v3
+(`AGPL-3.0-only`, see [`LICENSE`](LICENSE)). Anyone who runs a modified version
+online must publish its source. Commercial licenses are reserved to the
+association behind Hémiscope. Generated content is CC BY-SA 4.0; source data
+from the Assemblée nationale, the Sénat and the HATVP stays under the Licence
+Ouverte Etalab 2.0. Details in [`LICENSING.md`](LICENSING.md); contributions
+follow [`CONTRIBUTING.md`](CONTRIBUTING.md).

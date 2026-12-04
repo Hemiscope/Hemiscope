@@ -441,3 +441,123 @@ export function agendaView(
     dossiers,
   };
 }
+
+// ---------------------------------------------------------------- hearings
+
+// Committee hearings (auditions and round tables), read from the hearings
+// table build_agenda_db.py fills (hearings.py): held and announced ones,
+// newest first, by theme or by words of the organ and the hearing lines.
+
+const OPEN_DATA_URL = "https://www.assemblee-nationale.fr/dyn/opendata/";
+const HEARINGS_PAGE = 20;
+const ORGAN_KINDS: Record<string, string> = {
+  COMPER: "Commission permanente",
+  CNPE: "Commission d’enquête",
+  CNPS: "Commission spéciale",
+  MISINFO: "Mission d’information",
+  MISINFOCOM: "Mission d’information commune",
+  MISINFOPRE: "Mission d’information de la Conférence des présidents",
+  DELEG: "Délégation",
+  COMNL: "Commission",
+  OFFPAR: "Office parlementaire",
+  CMP: "Commission mixte paritaire",
+};
+
+// Organs the agenda names but no AMO dataset publishes: no deputy holds a
+// mandate in them; their orders of business are those of committee working
+// groups (rapporteurs, « flash » missions, evaluation weeks).
+const UNPUBLISHED_ORGAN = "Groupe de travail de commission (nom non publié)";
+
+export type Hearing = {
+  uid: string;
+  date: string;
+  startsAt: string;
+  state: string;
+  upcoming: boolean;
+  organ: string;
+  organKind: string;
+  lines: string[];
+  themes: Theme[];
+  // 'organe' when the themes come from the organ's name, 'objet' from the lines.
+  themeSource: string;
+  openToPress: boolean;
+  video: boolean;
+  // The compte rendu, once published; the meeting's open data record always.
+  reportUrl: string;
+  sourceUrl: string;
+};
+
+export type HearingList = { total: number; offset: number; hearings: Hearing[] };
+
+type HearingRow = {
+  uid: string;
+  date: string;
+  startsAt: string;
+  state: string;
+  organName: string;
+  organType: string;
+  reportRef: string;
+  openToPress: number;
+  video: number;
+  items: string;
+  themes: string;
+  themeSource: string;
+};
+
+function hasTable(db: DatabaseSync, name: string): boolean {
+  return Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name));
+}
+
+// null when the agenda was built before hearings were read.
+export function hearingList(
+  agenda: Agenda,
+  today: string,
+  options: { theme?: string; noTheme?: boolean; query?: string; offset?: number; limit?: number } = {},
+): HearingList | null {
+  if (!hasTable(agenda.db, "hearings")) {
+    return null;
+  }
+  const where = [`m.state IN (${SHOWN_STATES.map(() => "?").join(", ")})`];
+  const params: string[] = [...SHOWN_STATES];
+  if (options.theme) {
+    where.push("h.meeting_uid IN (SELECT meeting_uid FROM hearing_themes WHERE theme = ?)");
+    params.push(options.theme);
+  } else if (options.noTheme) {
+    where.push("h.themes = '[]'");
+  }
+  for (const word of (options.query || "").trim().split(/\s+/).filter((item) => item.length >= 2).slice(0, 6)) {
+    where.push("(h.items LIKE ? OR m.organ_name LIKE ?)");
+    params.push(`%${word}%`, `%${word}%`);
+  }
+  const from = `FROM hearings h JOIN meetings m ON m.uid = h.meeting_uid WHERE ${where.join(" AND ")}`;
+  const limit = Math.min(Math.max(options.limit || HEARINGS_PAGE, 1), 100);
+  const offset = Math.max(Math.floor(options.offset || 0), 0);
+  const total = (agenda.db.prepare(`SELECT COUNT(*) AS n ${from}`).get(...params) as { n: number }).n;
+  const rows = agenda.db
+    .prepare(
+      `SELECT m.uid, m.date, m.starts_at AS startsAt, m.state, m.organ_name AS organName, m.organ_type AS organType,
+              m.report_ref AS reportRef, m.open_to_press AS openToPress, m.video, h.items, h.themes, h.theme_source AS themeSource
+       ${from} ORDER BY m.starts_at DESC, m.uid DESC LIMIT ? OFFSET ?`,
+    )
+    .all(...params, limit, offset) as HearingRow[];
+  return {
+    total,
+    offset,
+    hearings: rows.map((row) => ({
+      uid: row.uid,
+      date: row.date,
+      startsAt: row.startsAt,
+      state: row.state,
+      upcoming: row.date > today,
+      organ: row.organName,
+      organKind: row.organName ? ORGAN_KINDS[row.organType] || "" : UNPUBLISHED_ORGAN,
+      lines: parseList(row.items),
+      themes: parseThemes(row.themes),
+      themeSource: row.themeSource,
+      openToPress: Boolean(row.openToPress),
+      video: Boolean(row.video),
+      reportUrl: row.reportRef ? `${OPEN_DATA_URL}${encodeURIComponent(row.reportRef)}.html` : "",
+      sourceUrl: `${OPEN_DATA_URL}${encodeURIComponent(row.uid)}.json`,
+    })),
+  };
+}
