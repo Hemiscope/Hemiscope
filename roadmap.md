@@ -35,9 +35,9 @@ arrivent en dernier, une fois le socle factuel en place, et sous des règles str
 | Phase | Contenu | Risque |
 | --- | --- | --- |
 | 0. Socle de données | Amendements, agenda, questions, le dossier législatif comme pivot | — |
-| 1. Le texte au centre | Fiche texte, agenda et mémoire du sujet, suivre un texte ou un thème et « Mon fil », pédagogie, journal des corrections | 🟢 |
-| 2. Qui fait quoi | Activité du député, contrôle du gouvernement, sujets et attention par période, application des lois, indicateurs de procédure, scrutins en clair, circonscription, participation, déontologie, Sénat | 🟢 🟡 |
-| 3. Synthèses et mise en regard | Parole face aux votes (étendue), éclairages sourcés, contexte d'un texte, synthèse de l'activité d'un député, questions en langage naturel | 🟡 🟠 |
+| 1. Le texte au centre | Fiche texte, agenda et mémoire du sujet, suivre un texte ou un thème et « Mon fil », pédagogie, journal des corrections, jauges des votes et des textes | 🟢 |
+| 2. Qui fait quoi | Activité du député, contrôle du gouvernement, sujets et attention par période, application des lois, indicateurs de procédure, scrutins en clair, circonscription, participation, déontologie et déclarations d'intérêts, Sénat, répertoire des lobbyistes, lobbying et fabrique de la loi | 🟢 🟡 |
+| 3. Synthèses et mise en regard | Parole face aux votes (étendue), éclairages sourcés, contexte d'un texte, synthèse de l'activité d'un député, questions en langage naturel, intérêts déclarés en rapport avec un texte, amendements quasi identiques entre groupes | 🟡 🟠 |
 
 Ce qui est écarté, et pourquoi (détail au § 5.5) : le fact-checking « vrai / faux » (remplacé par des éclairages
 sourcés, sans verdict), toute note ou tout classement de députés, l'activité des collaborateurs, la recherche web
@@ -199,8 +199,8 @@ Les cas 62 et 63 ont été ajoutés après la première version (§ 4.2.1).
 | 42 | Rappels au règlement, suspensions de séance, motions de procédure (rejet préalable, renvoi en commission) | Lisibles dans les comptes rendus et les scrutins. | ✅ R10 |
 | 43 | Outils du gouvernement et de la majorité : procédure accélérée, 49.3, vote bloqué, seconde délibération, temps législatif programmé, irrecevabilités | Sans eux, R10 ne montrerait qu'un camp. La symétrie est indispensable. | ✅ R10, R11 |
 | 44 | Questions écrites : délai de réponse par ministère, part restée sans réponse dans le délai du Règlement | Contrôle de l'exécutif, données officielles. | ✅ R11 |
-| 45 | Amendements identiques déposés par des groupes différents | Peut signaler une origine commune, mais ne doit jamais l'imputer. | ⏸ |
-| 46 | Croisement avec le répertoire des représentants d'intérêts | Imputation d'influence, risque de diffamation. | ❌ |
+| 45 | Amendements identiques déposés par des groupes différents | Peut signaler une origine commune, mais ne doit jamais l'imputer. Repris le 3 décembre 2026 (§ 4.2.2). | ~~⏸~~ 🔁 R24 |
+| 46 | Croisement avec le répertoire des représentants d'intérêts | Imputation d'influence, risque de diffamation. Repris le 3 décembre 2026 sous une forme qui juxtapose des déclarations officielles sans conclure (§ 4.2.2). | ~~❌~~ 🔁 R21, R22, R23 |
 | 47 | Coalitions de vote, texte par texte | Intéressant ; Datan propose déjà une approche proche. | ⏸ |
 | 63 | Sujets et attention par période : ce qui est déposé, inscrit, débattu et questionné, thème par thème, gouvernement et parlementaires | Les 29 thèmes et leur rattachement existent déjà. Un camembert à 29 parts serait illisible ; le budget écrase l'automne ; un dépôt ne dit rien de l'importance d'un texte. | ✅ R18 |
 | 64 | « Mon fil » : une page qui rassemble, comme un fil d'actualité, tout ce que la personne suit (députés, textes, thèmes) : interventions, votes, inscriptions à l'ordre du jour | Prolonge « Suivre mon député » et R4. Aucun contenu éditorial ; l'ordre est chronologique, sans algorithme de recommandation. | ✅ R4 |
@@ -249,6 +249,21 @@ Les cas 62 et 63 ont été ajoutés après la première version (§ 4.2.1).
 | Éclairer ce qui est dit par des études scientifiques et par la concordance de sources journalistiques, toutes citées, y compris celles qui contredisent, sans commentaire ni prise de position | Citer plutôt que juger ; montrer toutes les sources, y compris les démentis | Les affirmations éclairées sont choisies par une règle publique, indépendante de leur contenu. Les sources sont classées par nature, jamais comptées : cinq articles qui reprennent une même enquête ne sont qu'une source. Seules les synthèses scientifiques comptent, pas une étude isolée. La presse vient d'un panel de médias de toutes sensibilités, fixé à l'avance sur des critères de qualité, sans étiquette gauche ou droite. Quand les sources n'emploient pas les mêmes termes (arme ou composant, licence ou livraison), une alerte le signale en citant les mots de chacune et la définition officielle s'il y en a une. Travail éditorial humain, piloté sur une dizaine de cas. | 🟠 R17 |
 | Catégoriser les textes et montrer par période, en camembert, les sujets qui occupent le gouvernement et les parlementaires | La vue par période, la distinction entre gouvernement et parlementaires, la lecture en un coup d'œil | Quatre angles plutôt qu'un : ce qui est déposé, inscrit à l'ordre du jour, débattu, et demandé au gouvernement. Des barres triées plutôt qu'un camembert à 29 parts ; un anneau à 6 parts plus « autres » seulement pour l'accueil et les cartes de partage. Le budget est montré à part. | 🟢 R18 |
 
+#### 4.2.2 Idées ajoutées le 3 décembre 2026
+
+Demande de Polo : rendre l'information plus visuelle et plus facile à trier, et inclure une veille sur le lobbying. Spec détaillée, formules et risques : `docs/plans/2026-12-03-jauges-et-veille-lobbying.md`.
+
+| # | Idée | Critique | Verdict |
+| --- | --- | --- | --- |
+| 66 | Jauge pour, contre, abstention sur chaque scrutin, tri des votes du plus serré au plus consensuel, et par date | Données déjà en base. « Bagarre » est un jugement : à l'écran, « votes les plus serrés ». Un scrutin de nuit à 12 contre 11 ne doit pas passer devant tout : seuil de votants par défaut. | ✅ R20 |
+| 67 | Jauge « débattu » sur chaque texte (jours de séance, interventions, scrutins publics), tri par niveau de débat et par date | Score en rangs centiles à poids égaux, pour que le budget n'écrase pas tout ; les trois chiffres bruts restent affichés. Mesure un volume, pas l'importance d'un texte. | ✅ R20 |
+| 68 | Répertoire des lobbyistes déclarés à la HATVP, recherche par lobbyiste, secteur, client, type d'action, et budget de lobbying par thème | Open data officiel, nocturne. Dépenses par tranches : toujours une fourchette. Les fiches ne nomment ni la personne rencontrée ni l'amendement : pas de « rendez-vous » nominatif possible. | 🟡 R21 |
+| 69 | Lier les lobbyistes aux textes et aux amendements, cartographier les secteurs qui pèsent sur un texte, y joindre auditions et contributions annexées | Le texte visé n'est qu'en texte libre : rapprochement automatique soumis au protocole de validation (85 %). Décalage d'un an des déclarations. | 🟡 R22 |
+| 70 | Déclarations d'intérêts et d'activités (DIA) sur la fiche député | Officiel et déjà prévu en lien (R15) : on affiche le contenu, sans commentaire. | 🟢 R15 |
+| 71 | Repérer des conflits d'intérêts potentiels en croisant votes, amendements et DIA | Le mot « conflit » impute. Forme retenue : « intérêts déclarés en rapport avec ce texte », seulement quand trois déclarations officielles se rejoignent sur la même organisation, ou sur le même secteur pour un intérêt encore détenu ; AIPD et relecture juridique avant mise en ligne. | 🟠 R23 |
+| 73 | Interroger les données d'Hemiscope depuis Claude ou un autre assistant, par un connecteur MCP, avec un skill qui apprend la méthode (lire un scrutin, précautions sur le lobbying, citer les sources) | Canal vers journalistes et associations. Lecture seule, requêtes préparées, chaque résultat avec sa source. Ajouté le 3 décembre 2026. | 🟡 R25 |
+| 72 | Détecter les « amendements clés en main » : rédactions quasi identiques entre groupes, comparaison avec les publications des lobbyistes | Mesurable sans IA (MinHash, seuil publié). Ne jamais imputer une source externe. Les livres blancs pris sur les sites des lobbyistes heurtent la règle 1 (sources officielles) : d'abord les contributions publiées par l'Assemblée. | 🟠 R24 |
+
 ### 4.3 Livrer : les 19 cas retenus
 
 | Réf. | Cas retenu | Issu de | Risque | Phase |
@@ -267,11 +282,19 @@ Les cas 62 et 63 ont été ajoutés après la première version (§ 4.2.1).
 | R12 | Parole face aux votes, étendue | 50, 53 | 🟡 | 3 |
 | R13 | Confiance : corrections, droit de réponse, datation, exports | 55 à 58 | 🟢 | 1 |
 | R14 | Pédagogie : glossaire et parcours d'un texte | 17, 18 | 🟢 | 1 |
-| R15 | Déontologie : liens HATVP et registre des déports | 34 | 🟢 | 2 |
+| R15 | Déontologie : déclarations d'intérêts (HATVP) et registre des déports | 34, 70 | 🟢 | 2 |
 | R16 | Scrutins en clair | 14 | 🟡 | 2 |
 | R17 | Éclairages sourcés, sans verdict | 51, 52, 62 | 🟠 | 3 |
 | R18 | Sujets et attention par période | 63 | 🟢 | 2 |
 | R19 | Questions en langage naturel, réponses sourcées | 65 | 🟠 | 3 |
+| R20 | Jauges et tris : votes les plus serrés, textes les plus débattus | 66, 67 | 🟢 | 1 |
+| R21 | Répertoire des lobbyistes et lobbying déclaré par thème | 68 | 🟡 | 2 |
+| R22 | Lobbying et fabrique de la loi | 46, 69 | 🟡 | 2 |
+| R23 | Intérêts déclarés en rapport avec un texte | 46, 71 | 🟠 | 3 |
+| R24 | Amendements de rédaction quasi identique entre groupes | 45, 72 | 🟠 | 3 |
+| R25 | Connecteur MCP en lecture seule et skill Claude | 73 | 🟡 | 2 |
+
+R15 s'étend au contenu des déclarations d'intérêts (cas 70). Depuis le 3 décembre 2026 : 73 cas d'usage, 25 retenus.
 
 ---
 
@@ -301,6 +324,12 @@ Notes données pour le cas tel qu'il sera construit, garde-fous compris.
 | R8 | Participation | 3 | 5 | 4 | 3 | 3 | 2 | **20** | 🟡 |
 | R17 | Éclairages sourcés | 4 | 4 | 3 | 2 | 2 | 5 | **20** | 🟠 |
 | R7 | Synthèse du député | 4 | 3 | 3 | 2 | 3 | 4 | **19** | 🟠 |
+| R20 | Jauges et tris | 5 | 3 | 5 | 4 | 5 | 3 | **25** | 🟢 |
+| R21 | Répertoire des lobbyistes | 4 | 4 | 4 | 3 | 4 | 4 | **23** | 🟡 |
+| R22 | Lobbying et fabrique de la loi | 4 | 5 | 3 | 3 | 2 | 5 | **22** | 🟡 |
+| R23 | Intérêts déclarés et texte | 3 | 5 | 3 | 2 | 2 | 5 | **20** | 🟠 |
+| R24 | Amendements quasi identiques | 3 | 4 | 4 | 2 | 3 | 5 | **21** | 🟠 |
+| R25 | Connecteur MCP et skill | 3 | 4 | 5 | 4 | 4 | 5 | **25** | 🟡 |
 
 ### 5.2 🟢 Sûrs et peu critiquables
 
@@ -489,7 +518,7 @@ Conditions de lancement : un jeu de 200 questions de test avec leurs réponses a
 | 31 | Score ou classement d'assiduité | Contraire à la charte ; effet Goodhart. |
 | 35 | Frais de mandat | Non publics. |
 | 36 | Promesses de campagne et votes | Interprétation partisane inévitable. |
-| 46 | Croisement avec les représentants d'intérêts | Imputation, diffamation. |
+| ~~46~~ | ~~Croisement avec les représentants d'intérêts~~ | ~~Imputation, diffamation.~~ Repris le 3 décembre 2026 sous une autre forme : R21 à R23 (§ 4.2.2). |
 | 48, 49 | Fact-checking automatique ou éditorial, avec verdict | Exposition juridique, volume, parti pris perçu, autre métier. Remplacé par R17, sans verdict. |
 | 54 | Indice de « probité » | Non mesurable dans un discours ; diffamatoire. |
 | 60 | Quiz « Qui a dit ? » | Sélection éditoriale, ludification du débat. |
@@ -626,6 +655,13 @@ Script reproductible : [`scripts/spike_commission_presence.py`](scripts/spike_co
   - Première version possible avec les données actuelles (interventions, scrutins, agenda) ; les amendements (0.1), les questions (0.3) et les étapes des dossiers (0.4) enrichissent le fil ensuite.
   - *Fait quand* : chaque événement du fil renvoie à sa source ; les alertes par email et le fil reposent sur les mêmes événements.
 
+**R20. Jauges et tris : votes les plus serrés, textes les plus débattus** (onglets Votes et Textes, ajouté le 3 décembre 2026). **S** + **S**
+- Votes : barre pour, contre, abstention sur chaque scrutin (couleurs de vote du design system) ; indice d'équilibre E = min(pour, contre) / max(pour, contre), tri par E arrondi au centième puis par part d'abstention croissante ; tri par date.
+- Textes : jauge de 0 à 100, moyenne des rangs centiles des jours de séance, des interventions et des scrutins publics ; tri par niveau de débat et par date ; option « exclure le budget ».
+- Formules, cas limites et noms à l'écran : `docs/plans/2026-12-03-jauges-et-veille-lobbying.md` § 1. Aucune IA, aucune nouvelle donnée.
+- *Fait quand* : les deux formules et leurs limites sont sur la page Méthode, avec leur version ; chaque jauge montre ses chiffres bruts.
+- À livrer avec le site Hemiscope, avant mi-janvier 2027. Le filtre par thème de l'onglet Textes vient du fil « Filtrer les textes par thème ».
+
 **R14. Pédagogie.** **S**
 - Page `/glossaire`, infobulles dans les fiches, frise « comment se fait une loi » appliquée au texte consulté.
 
@@ -660,8 +696,26 @@ Script reproductible : [`scripts/spike_commission_presence.py`](scripts/spike_co
 - Commissions : le spike 0.5 est concluant (§ 6.1). On publie les commissions permanentes, les commissions d'enquête, les commissions spéciales, les délégations et les CMP, avec trois statuts (présent, excusé, absent) et un lien vers le compte rendu. Les missions d'information sont exclues, faute de liste.
 - Garde-fous du § 5.3.
 
-**R15. Déontologie.** **S**
+**R15. Déontologie.** **S-M**
 - Liens vers la déclaration d'intérêts et d'activités (HATVP) et vers le registre des déports.
+- Étendu le 3 décembre 2026 : le contenu de la DIA s'affiche par rubrique sur la fiche député (activités, participations, fonctions), brut et daté, depuis l'open data de la HATVP. Les rubriques qui touchent des tiers restent au lien. Jamais de déclaration de patrimoine.
+
+**R21. Répertoire des lobbyistes** (ajouté le 3 décembre 2026). **M**
+- Import nocturne du répertoire des représentants d'intérêts (JSON HATVP, Licence Ouverte) dans `lobbying.sqlite`, publiée sur la release `data`.
+- Page « Lobbying » : recherche par représentant, secteur, client, type d'action, responsable visé (par catégorie), exercice ; dépenses en fourchettes ; personnes physiques non affichées.
+- Onglet Thèmes : bloc « Lobbying déclaré », fourchette de dépenses et nombre de fiches par thème, par ordre décroissant ; table de correspondance des 31 domaines HATVP vers les 29 thèmes, faite à la main ; estimation présentée comme telle.
+- *Fait quand* : chaque chiffre renvoie à la fiche HATVP ; la page Méthode explique les tranches, la répartition par thème, le décalage d'un an et les acteurs non tenus de s'inscrire.
+
+**R22. Lobbying et fabrique de la loi** (ajouté le 3 décembre 2026). **L**
+- Bloc « Représentants d'intérêts déclarés sur ce texte » de la fiche texte : fiches d'activité rattachées au dossier, rapports de force par secteur (organisations, fiches, actions, fourchette de dépenses), organisations auditionnées reliées au répertoire, contributions écrites annexées aux rapports.
+- Rapprochements soumis au protocole de validation (identifiants, règle, juge IA, contrôle humain de l'échantillon et des désaccords, 85 %).
+- Dépend de la PR #22 (dossiers, amendements), des auditions (fil « Inclure les auditions parlementaires ») et de R21.
+
+**R25. Connecteur MCP en lecture seule et skill Claude** (ajouté le 3 décembre 2026, après la mise en ligne du site). **M**
+- Couche MCP sur le serveur Hono : outils de recherche et de lecture sur ce que la base contient déjà, chaque résultat avec son lien source et sa date. Aucune écriture, aucune donnée de compte, aucune IA côté serveur.
+- Skill livré avec : lecture d'un scrutin, limites des jauges, règles sur le lobbying, citation des sources.
+- Empaqueté en plugins pour Claude Code, Codex, Cursor et les agents qui lisent le format portable « Agent Plugins » (VS Code, Copilot) : un dépôt public, un seul serveur MCP distant, un seul skill ; soumission aux répertoires de connecteurs et de plugins (demande de Polo, 3 décembre 2026).
+- Quota gratuit, au-delà conditions à fixer ; clé et limite de débit par compte ; requêtes préparées et plafonnées, cache Cloudflare. Test de charge avant l'ouverture. Détail : `docs/plans/2026-12-03-jauges-et-veille-lobbying.md` § 4.
 
 **Sénat (cas 20, avancé du backlog le 30 novembre 2026).** **M**
 - Après la fiche texte (R1). On commence par les scrutins du Sénat et la navette (étapes du texte au Sénat, CMP) affichés sur la fiche texte, à partir de data.senat.fr. Les débats du Sénat viendront plus tard.
@@ -709,6 +763,16 @@ Prérequis : charte IA publiée (§ 7), relecture ouverte en place (§ 7, règle
 - Recherche : index plein texte SQLite FTS5 sur les interventions découpées en paragraphes, puis sur les textes de loi (0.4) et les fiches de R5 ; sans vecteurs ; à rouvrir seulement si l'évaluation le demande (§ 5.4). Modèle : Mistral Small 4.
 - *Fait quand* : le jeu de 200 questions de test et le taux de réponses exactes sont publiés sur la page Méthode ; chaque réponse affiche sa requête et ses sources.
 
+**R23. Intérêts déclarés en rapport avec un texte** (ex-cas 46, ajouté le 3 décembre 2026). **M**
+- Une ligne seulement quand trois déclarations officielles se rejoignent sur la même organisation : la DIA du député, une action déclarée ou une audition sur le texte, et un vote, un amendement ou une intervention du député sur ce texte. Rapprochement validé à 95 %.
+- Par secteur (décision du 3 décembre 2026) : seulement pour un intérêt encore détenu (participation, activité ou fonction conservée), jamais pour une activité passée.
+- Jamais « conflit d'intérêts » ; registre des déports et droit de réponse affichés ; aucun compteur par député ni par groupe.
+- Avant mise en ligne : AIPD, relecture par un avocat en droit de la presse, préavis de sept jours aux députés concernés.
+
+**R24. Amendements de rédaction quasi identique entre groupes** (ex-cas 45, ajouté le 3 décembre 2026). **M**
+- Comparaison par passages, pas par documents : fenêtres de deux ou trois phrases ; copies littérales par suites de 8 mots (MinHash) et reformulations par embeddings calculés en local ; formules courantes et citations de la loi existante écartées ; passage commun d'au moins 25 mots. Amendements identiques de l'Assemblée repris tels quels, passages communs surlignés.
+- Affichage : « Rédaction quasi identique déposée par N groupes », jamais d'origine imputée. Comparaison avec les contributions annexées aux rapports d'abord ; livres blancs des lobbyistes seulement après une décision sur la règle 1.
+
 ### Backlog ⏸
 
 | # | Cas | Condition pour le reprendre |
@@ -720,7 +784,7 @@ Prérequis : charte IA publiée (§ 7), relecture ouverte en place (§ 7, règle
 | 33 | Réseau des cosignatures | Après R6 |
 | 37 | Bilan PDF par député | Décision hors période électorale |
 | 38 | « Écrire à mon député » | Protection anti-abus éprouvée |
-| 45 | Amendements identiques entre groupes | Après R10 ; strictement factuel |
+| ~~45~~ | ~~Amendements identiques entre groupes~~ | Devenu R24 le 3 décembre 2026 |
 | 47 | Coalitions de vote par texte | Après R1 |
 | 61 | « Quel député vote comme moi ? » | Méthode de choix des questions publiée et non éditoriale (par exemple tous les votes clés d'une période) |
 
@@ -759,7 +823,9 @@ S'applique à R5, R7b, R19, à toute reformulation automatique et, pour R17, à 
 | Assemblée : registre des déports (dans AMO, dossier `deport/`) | Déports déclarés par les députés | ⬜ à intégrer | R15 |
 | Légifrance (API PISTE, DILA) | JORF, textes consolidés, échéanciers d'application, décisions du Conseil constitutionnel | ⬜ à intégrer | R2, 15 |
 | Sénat (data.senat.fr) | Dossiers et scrutins du Sénat | ⬜ phase 2, après R1 | 20 |
-| HATVP (open data) | Déclarations d'intérêts et d'activités | ⬜ liens | R15 |
+| HATVP (open data) | Déclarations d'intérêts et d'activités, XML complet sur data.gouv.fr | ⬜ liens, puis contenu | R15, R23 |
+| HATVP : répertoire des représentants d'intérêts (open data, JSON mis à jour chaque nuit) | Organisations, secteurs, clients, dépenses par tranches, fiches d'activité | ⬜ à intégrer | R21, R22, R23 |
+| Assemblée : rapports parlementaires (annexes) | Personnes auditionnées, contributions écrites annexées | ⬜ à intégrer | R22, R24 |
 | Vie-publique.fr (DILA) | Fiches explicatives | ⬜ liens ; conditions de réutilisation à vérifier | R5, R14 |
 | Fact Check Tools (ClaimReview) | Vérifications publiées par des médias | ⏸ phase 3 | R17 |
 | Rapports officiels thématiques (rapport au Parlement sur les exportations d'armement, Cour des comptes, expertises collectives…) | Sources primaires et synthèses pour les éclairages | ⬜ au cas par cas | R17 |
@@ -829,4 +895,5 @@ Les neuf décisions ouvertes au lancement ont été tranchées le 30 novembre 20
 | 2026-12-01 | Modèles choisis : DeepSeek V4.1 Flash pour R5, en lot chaque soir (comparatif sur 27 textes) ; Mistral Small 4 pour R19. Fiches R5 en version 2 : map-reduce, même grille de citations pour chaque groupe, température 0, ancrage strict. Recherche de R19 par SQLite FTS5 seul (RAGFlow étudié, non retenu) ; fiches R5 publiées sans relecture humaine, avec mention « générée par IA » ; coupures de presse limitées aux liens et citations courtes. |
 | 2026-12-01 | Phase 0 terminée : 0.1, 0.3, 0.4 et 0.7 faits (3 458 dossiers, 154 557 amendements, 23 029 questions) ; la page Méthode publie la couverture des jointures ; coupure de dépense de R5 à 50 $ implémentée. |
 | 2026-12-02 | Validation des méthodes automatiques (§ 2.1, règle 3, et § 7, règle 3) : un juge IA note l'échantillon et une personne relit seulement les désaccords ; seuil de 85 % maintenu. Plus de mesure entièrement à la main. |
+| 2026-12-03 | Demande de Polo : jauges et tris des votes et des textes (R20, 🟢, phase 1) ; veille sur le lobbying : répertoire (R21) et lobbying sur les textes (R22), 🟡, phase 2 ; DIA affichées sur la fiche député (R15 étendu) ; intérêts déclarés en rapport avec un texte (R23) et amendements quasi identiques (R24), 🟠, phase 3. Les cas 45 et 46 sont repris. 72 cas d'usage, 24 retenus. Le même jour, connecteur MCP et skill Claude (R25, 🟡, phase 2, après la mise en ligne du site) : 73 cas, 25 retenus. Spec : `docs/plans/2026-12-03-jauges-et-veille-lobbying.md`. |
 | 2026-12-03 | Auditions des commissions en ligne (R3, idée 2) : onglet « Auditions », filtré par thème ; thème juste à 88 % selon un juge IA, désaccords à relire. |
