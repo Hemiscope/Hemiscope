@@ -79,6 +79,13 @@ class ThemeTests(unittest.TestCase):
             ([], ""),
         )
 
+    def test_ministry_names_are_not_the_subject(self) -> None:
+        # « Souveraineté industrielle, énergétique et numérique » names the minister, not the hearing.
+        minister = "Audition de M. Roland Lescure, ministre de l’Économie, des Finances et de la Souveraineté industrielle, énergétique et numérique."
+        self.assertEqual(hearing_themes([minister], "", "COMPER", LEXICON), ([], ""))
+        budget = "Audition de M. Bruno Le Maire, ministre de l’économie, des finances et de la souveraineté industrielle et numérique, sur la situation budgétaire 2024"
+        self.assertEqual(hearing_themes([budget], "", "COMPER", LEXICON), (["budget"], "objet"))
+
 
 if __name__ == "__main__":
     unittest.main()
