@@ -1102,6 +1102,50 @@ h1 {
   font-weight: 900;
 }
 
+/* Top of a tab: does the chosen theme apply here? */
+.theme-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+.theme-scope.is-filtered {
+  background: #fff8f3;
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.theme-scope.is-unfiltered {
+  display: block;
+  background: var(--panel-soft);
+}
+
+.theme-scope .link-button {
+  font-weight: 700;
+}
+
+/* The dot on the tabs a chosen theme filters. */
+.tab-theme-mark {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  vertical-align: middle;
+}
+
+.tab-theme-mark[hidden] {
+  display: none;
+}
+
 .theme-context-meta {
   color: var(--muted);
   font-size: 0.78rem;
