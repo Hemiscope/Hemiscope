@@ -77,6 +77,8 @@ one is a bug, even if the tests pass.
 - AI models: text descriptions use DeepSeek V4.1 Flash through OpenRouter,
   temperature 0, nightly batch; R19 uses Mistral Small 4, called at Mistral directly,
   with SQLite FTS5 search (no vectors). Monthly caps with automatic cut-off: $50 for texts, $20 for questions.
+  Hearing themes use TypeSafe Jev through OpenRouter's Decisions API, threshold 0.5, answers cached,
+  capped at $1 per daily run (classify_hearings.py).
   Do not change a model, a provider or a cap without the maintainer's decision.
 - No new AI-written feature goes live in the eight weeks before a national
   election (for 2027: from mid-February 2027).
