@@ -195,7 +195,8 @@
         "creches",
         "inceste",
         "violences faites aux enfants",
-        "pedocriminalite"
+        "pedocriminalite",
+        "natalite"
       ],
       "aliases": [
         "protection de l enfance",
@@ -223,7 +224,9 @@
         "naturalisation",
         "mariages simules",
         "droit du sol",
-        "retention"
+        "retention",
+        "migrant",
+        "migrantes"
       ],
       "aliases": [
         "immigration",
@@ -270,7 +273,10 @@
         "terrorisme",
         "drogue",
         "stupefiants",
-        "legitime defense"
+        "legitime defense",
+        "terroriste",
+        "antiterroriste",
+        "radicalisation"
       ],
       "aliases": [
         "forces de l ordre",
@@ -606,7 +612,10 @@
         "pme",
         "artisans",
         "consommateurs",
-        "banques"
+        "banques",
+        "reindustrialisation",
+        "industrielle",
+        "souverainete industrielle"
       ],
       "aliases": [
         "petites et moyennes entreprises",
@@ -619,6 +628,25 @@
         "délocalisations",
         "plans sociaux"
       ]
+    },
+    {
+      "id": "numerique-ia",
+      "label": "Numérique et intelligence artificielle",
+      "parent": "economie",
+      "title_keywords": [
+        "numerique",
+        "intelligence artificielle",
+        "ia",
+        "plateformes numeriques",
+        "plateformes en ligne",
+        "reseaux sociaux",
+        "donnees personnelles",
+        "cybersecurite",
+        "cyberattaques",
+        "cybermalveillance",
+        "algorithmes"
+      ],
+      "aliases": []
     },
     {
       "id": "education",
@@ -848,7 +876,9 @@
         "europeen",
         "europeenne",
         "conseil europeen",
-        "commission europeenne"
+        "commission europeenne",
+        "europeens",
+        "europeennes"
       ],
       "aliases": [
         "union européenne",
@@ -878,7 +908,8 @@
         "iran",
         "diplomatie",
         "geopolitique",
-        "etats unis"
+        "etats unis",
+        "diplomatique"
       ],
       "aliases": [
         "guerre en ukraine",
