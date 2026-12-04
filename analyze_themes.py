@@ -171,8 +171,23 @@ def contains_phrase(padded_text: str, phrase: str) -> bool:
     return f" {phrase} " in padded_text
 
 
+# « élevés » (high) and « élèves » (pupils) fold to the same word. After one of
+# these adverbs it is the adjective: « les revenus les plus élevés ».
+ADJECTIVE_ELEVE = {"eleve", "eleves", "elevee", "elevees"}
+DEGREE_ADVERBS = {"plus", "moins", "tres", "trop", "si", "aussi", "assez", "particulierement"}
+
+
+def without_homographs(tokens: list[str]) -> list[str]:
+    """Tokens where a folded homograph that names no theme cannot match."""
+    return [
+        "" if token in ADJECTIVE_ELEVE and position and tokens[position - 1] in DEGREE_ADVERBS else token
+        for position, token in enumerate(tokens)
+    ]
+
+
 def find_matches(tokens: list[str], index: dict[str, list[Rule]]) -> list[tuple[int, int, Rule]]:
     """Non-overlapping rule matches; the longest expression wins a span."""
+    tokens = without_homographs(tokens)
     candidates: list[tuple[int, int, Rule]] = []
     for start, token in enumerate(tokens):
         for rule in index.get(token, ()):
