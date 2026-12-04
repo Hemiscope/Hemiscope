@@ -373,7 +373,7 @@ Pourquoi c'est sûr : données officielles, et la critique vise aussi l'exécuti
 **R15. Déontologie.** Liens vers les documents officiels, sans aucune interprétation.
 
 **R18. Sujets et attention par période.**
-Pourquoi c'est sûr : des comptes de données officielles, classés par les 29 thèmes publics du lexique, dont la précision est déjà mesurée (98,9 %).
+Pourquoi c'est sûr : des comptes de données officielles, classés par les 31 thèmes publics du lexique, dont la précision est déjà mesurée (98,9 %).
 - *« Votre classement thématique est arbitraire. »* Le lexique est public ; chaque part est cliquable et mène à la liste des textes ou des interventions qu'elle compte.
 - *« Le budget écrase tout. »* D'octobre à décembre, le PLF et le PLFSS occupent l'essentiel du temps de séance : le budget est montré à part, et on peut l'exclure.
 - *« Vous suggérez que le gouvernement confisque l'ordre du jour. »* On montre côte à côte ce que déposent les députés et ce que dépose le gouvernement. Le cadre de l'article 48 de la Constitution (deux semaines sur quatre réservées au gouvernement, une au contrôle, un jour par mois aux groupes d'opposition et minoritaires) est expliqué dans le glossaire (R14), sans commentaire.
@@ -703,7 +703,7 @@ Script reproductible : [`scripts/spike_commission_presence.py`](scripts/spike_co
 **R21. Répertoire des lobbyistes** (ajouté le 3 décembre 2026). **M**
 - Import nocturne du répertoire des représentants d'intérêts (JSON HATVP, Licence Ouverte) dans `lobbying.sqlite`, publiée sur la release `data`.
 - Page « Lobbying » : recherche par représentant, secteur, client, type d'action, responsable visé (par catégorie), exercice ; dépenses en fourchettes ; personnes physiques non affichées.
-- Onglet Thèmes : bloc « Lobbying déclaré », fourchette de dépenses et nombre de fiches par thème, par ordre décroissant ; table de correspondance des 31 domaines HATVP vers les 29 thèmes, faite à la main ; estimation présentée comme telle.
+- Onglet Thèmes : bloc « Lobbying déclaré », fourchette de dépenses et nombre de fiches par thème, par ordre décroissant ; table de correspondance des 31 domaines HATVP vers les 31 thèmes, faite à la main ; estimation présentée comme telle.
 - *Fait quand* : chaque chiffre renvoie à la fiche HATVP ; la page Méthode explique les tranches, la répartition par thème, le décalage d'un an et les acteurs non tenus de s'inscrire.
 
 **R22. Lobbying et fabrique de la loi** (ajouté le 3 décembre 2026). **L**
@@ -721,7 +721,7 @@ Script reproductible : [`scripts/spike_commission_presence.py`](scripts/spike_co
 - Après la fiche texte (R1). On commence par les scrutins du Sénat et la navette (étapes du texte au Sénat, CMP) affichés sur la fiche texte, à partir de data.senat.fr. Les débats du Sénat viendront plus tard.
 
 **R18. Sujets et attention par période** (vue « De quoi parle l'Assemblée », dans l'onglet Assemblée, avec un résumé sur l'accueil). **M**
-- Pour la période choisie, la part de chacun des 29 thèmes selon quatre angles :
+- Pour la période choisie, la part de chacun des 31 thèmes selon quatre angles :
   1. **déposé** : propositions de loi des députés (par groupe) et projets de loi du gouvernement ;
   2. **inscrit** à l'ordre du jour, à partir d'`agenda.sqlite`. Les codes de nature des points (`ODJPR`, `ODJAN`, `ODJSN`) ne seront interprétés qu'une fois leur sens confirmé ;
   3. **débattu** : part du temps de parole en séance, déjà calculée ;
@@ -898,3 +898,4 @@ Les neuf décisions ouvertes au lancement ont été tranchées le 30 novembre 20
 | 2026-12-03 | Demande de Polo : jauges et tris des votes et des textes (R20, 🟢, phase 1) ; veille sur le lobbying : répertoire (R21) et lobbying sur les textes (R22), 🟡, phase 2 ; DIA affichées sur la fiche député (R15 étendu) ; intérêts déclarés en rapport avec un texte (R23) et amendements quasi identiques (R24), 🟠, phase 3. Les cas 45 et 46 sont repris. 72 cas d'usage, 24 retenus. Le même jour, connecteur MCP et skill Claude (R25, 🟡, phase 2, après la mise en ligne du site) : 73 cas, 25 retenus. Spec : `docs/plans/2026-12-03-jauges-et-veille-lobbying.md`. |
 | 2026-12-03 | Auditions des commissions en ligne (R3, idée 2) : onglet « Auditions », filtré par thème ; thème juste à 88 % selon un juge IA, désaccords à relire. |
 | 2026-12-03 | Lexique : nouveau thème « Numérique et intelligence artificielle » (titres seulement, pas encore les discours) et formes ajoutées (natalité, réindustrialisation, diplomatique, migrants, terroriste, européennes...). Auditions avec thème : 2 782 → 3 199 sur 4 724 ; précision des ajouts 98/100 (juge IA). Votes : 264 changent de thème, tous dans 4 dossiers vérifiés (ArcelorMittal, cybersécurité, réseaux sociaux et mineurs). |
+| 2026-12-04 | Lexique : 31e et dernier thème « Religion et laïcité » (titres seulement), puis liste des thèmes figée à 31 sur décision du mainteneur : un nouveau sujet se range dans un thème existant. Auditions : 46 gagnent le thème, 45 à raison après relecture des 46 (l'erreur : une adjointe « en charge des cultes » auditionnée sur les musées). Votes : 33 gagnent le thème, tous sur la proposition de loi contre l'antisémitisme dans l'enseignement supérieur. |

@@ -39,6 +39,25 @@ class TitleTests(unittest.TestCase):
         self.assertNotIn("defense", themes)
         self.assertIn("securite", themes)
 
+    def test_theme_list_is_frozen(self) -> None:
+        # The maintainer froze the list at 31 broad themes on 4 December 2026: map a new
+        # subject to an existing theme instead of adding one. Changing this number needs his decision.
+        self.assertEqual(len(self.lexicon.themes), 31)
+
+    def test_religion_and_secularism_titles(self) -> None:
+        # Added on 4 December 2026 at the maintainer's request, as the 31st and last theme.
+        cases = [
+            "Proposition de loi visant à renforcer le respect de la laïcité dans le sport",
+            "Commission d’enquête sur les dérives sectaires",
+            "Audition des représentants des cultes",
+            "Lutte contre l’antisémitisme",
+            "Conforter le respect des principes de la République et lutter contre le séparatisme",
+        ]
+        for title in cases:
+            with self.subTest(title=title):
+                self.assertIn("religion-laicite", title_themes(title, self.lexicon))
+        self.assertNotIn("religion-laicite", title_themes("Soutien à la culture et aux secteurs créatifs", self.lexicon))
+
     def test_digital_and_ai_titles(self) -> None:
         # Added on 3 December 2026 for committee hearings: AI, digital dependency, social networks.
         self.assertEqual(

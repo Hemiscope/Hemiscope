@@ -1,5 +1,5 @@
 {
-  "description": "Taxonomie des enjeux. Les domaines reprennent les 8 commissions permanentes de l'Assemblée. Chaque enjeu est rattaché d'abord par le titre du débat (title_keywords, comparés au titre du point de l'ordre du jour, à la question posée et au dossier législatif), puis, à défaut, par le texte de l'intervention (aliases) sous condition de densité et de pertinence. Un alias peut exiger (requires) ou interdire (excludes) des mots dans la même intervention pour lever une ambiguïté. Les expressions « weak » désignent des acteurs souvent cités en passant (maires, loi de finances…) : elles comptent pour la densité mais ne suffisent jamais seules à rattacher une intervention.",
+  "description": "Taxonomie des enjeux. Les domaines reprennent les 8 commissions permanentes de l'Assemblée. Chaque enjeu est rattaché d'abord par le titre du débat (title_keywords, comparés au titre du point de l'ordre du jour, à la question posée et au dossier législatif), puis, à défaut, par le texte de l'intervention (aliases) sous condition de densité et de pertinence. Un alias peut exiger (requires) ou interdire (excludes) des mots dans la même intervention pour lever une ambiguïté. Les expressions « weak » désignent des acteurs souvent cités en passant (maires, loi de finances…) : elles comptent pour la densité mais ne suffisent jamais seules à rattacher une intervention. La liste est figée à 31 enjeux larges depuis le 4 décembre 2026 : un nouveau sujet se range dans un enjeu existant.",
   "domains": [
     {
       "id": "lois",
@@ -434,6 +434,36 @@
         "culture du viol",
         "agressions sexuelles"
       ]
+    },
+    {
+      "id": "religion-laicite",
+      "label": "Religion et laïcité",
+      "parent": "lois",
+      "title_keywords": [
+        "laicite",
+        "religion",
+        "religions",
+        "religieux",
+        "religieuse",
+        "religieuses",
+        "culte",
+        "cultes",
+        "cultuel",
+        "cultuelle",
+        "cultuelles",
+        "derives sectaires",
+        "sectaire",
+        "sectaires",
+        "antisemitisme",
+        "antisemites",
+        "islamisme",
+        "islamiste",
+        "islamistes",
+        "separatisme",
+        "separatismes",
+        "principes de la republique"
+      ],
+      "aliases": []
     },
     {
       "id": "budget",
