@@ -7,14 +7,16 @@
 # The server downloads the file itself every three hours (AGENDA_DB_URL, see
 # README): no redeploy is needed.
 #
-# 05:30 UTC every day, or by hand from the Actions tab. The job only runs on main.
+# Every day at 04:13, 06:13 and 08:13 UTC (GitHub delays or drops busy scheduled
+# slots; a repeat only republishes the same day's data), or by hand from the
+# Actions tab. The job only runs on main.
 
 name: Refresh agenda
 
 on:
   workflow_dispatch:
   schedule:
-    - cron: "30 5 * * *"
+    - cron: "13 4,6,8 * * *"
 
 concurrency:
   group: refresh-agenda
@@ -26,6 +28,8 @@ permissions:
 jobs:
   refresh:
     runs-on: ubuntu-latest
+    # For OPENROUTER_API_KEY: hearing themes (classify_hearings.py).
+    environment: production
     timeout-minutes: 30
     steps:
       - name: Stay on main
@@ -49,6 +53,23 @@ jobs:
 
       - name: Build the agenda database
         run: uv run python build_agenda_db.py
+
+      - name: Theme the hearings with the classifier
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          set -euo pipefail
+          # Cached answers: only new or changed convocations are sent (a few cents a day).
+          if gh release view data --json assets --jq '.assets[].name' | grep -qx hearing-themes.jsonl.gz; then
+            gh release download data --pattern hearing-themes.jsonl.gz --dir analysis_outputs --clobber
+            gunzip -f analysis_outputs/hearing-themes.jsonl.gz
+          fi
+          uv run python classify_hearings.py --agenda analysis_outputs/agenda.sqlite
+          if [ -s analysis_outputs/hearing-themes.jsonl ]; then
+            gzip -c analysis_outputs/hearing-themes.jsonl > hearing-themes.jsonl.gz
+            gh release upload data hearing-themes.jsonl.gz --clobber
+          fi
 
       - name: Refuse a database that is too small to publish
         run: |

@@ -238,6 +238,20 @@ class DescribeTests(unittest.TestCase):
         self.assertEqual(outcome["provides"], [])
         self.assertEqual(outcome["groups"], [])
 
+    def test_malformed_items_are_dropped_not_fatal(self) -> None:
+        # Seen on 3 December 2026: the model returned a bare string where a {quote, source}
+        # object was expected, and the AttributeError ended the whole batch of 100 texts.
+        provides = ["Le texte supprime la taxe.", *self.provides[:1], {"text": "Il fixe un délai de six mois.", "source": "E1"}]
+        groups = {**GROUPS, "RN": {**GROUPS["RN"], "arguments": ["une phrase sans source", *GROUPS["RN"]["arguments"]]}}
+        questions = ["Faut-il une question sans citations ?",
+                     {"question": "Faut-il faire porter le recyclage par les communes ?", "quotes": ["Q1", 7, "Q3"]}]
+        outcome = dt.describe(corpus(), "model", "key", FORBIDDEN, ask=scripted(provides, groups, questions, all_ok))
+        self.assertEqual([p["text"] for p in outcome["provides"]],
+                         ["Le texte supprime la taxe sur les emballages.", "Il fixe un délai de six mois."])
+        rn = next(g for g in outcome["groups"] if g["group"] == "RN")
+        self.assertEqual([item["quote"] for item in rn["arguments"]], [RN_QUOTE])
+        self.assertIn("élément illisible", " | ".join(" ; ".join(item["problems"]) for item in outcome["dropped"]))
+
     def test_unreadable_answer_is_an_error(self) -> None:
         with self.assertRaises(dt.DescribeError):
             dt.describe(corpus(), "model", "key", FORBIDDEN, ask=lambda *a, **k: "Désolé, je ne peux pas.")
@@ -313,6 +327,18 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(request["body"]["system"], "système")
         self.assertEqual(request["body"]["temperature"], 0)
 
+    def test_a_cut_answer_is_retried(self) -> None:
+        # Seen on 3 December 2026: the connection dropped mid-answer (IncompleteRead) and ended a batch of 100.
+        import http.client
+        body = io.BytesIO(json.dumps({"content": [{"type": "text", "text": "bonjour"}]}).encode())
+        answer = mock.MagicMock()
+        answer.__enter__.return_value = body
+        with mock.patch.object(dt.urllib.request, "urlopen",
+                               side_effect=[http.client.IncompleteRead(b"{", 10), answer]) as urlopen, \
+                mock.patch.object(dt.time, "sleep"):
+            self.assertEqual(dt.call_model("système", "utilisateur", "claude-sonnet-5-5", "secret"), "bonjour")
+        self.assertEqual(urlopen.call_count, 2)
+
     def test_client_error_is_not_retried(self) -> None:
         url, seen = self.serve([400])
         with mock.patch.object(dt, "API_URL", url), mock.patch.object(dt.time, "sleep"):
@@ -336,7 +362,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(answer, "bonjour")
         request = seen[-1]
         self.assertEqual(request["headers"]["authorization"], "Bearer or-key")
-        self.assertTrue(request["headers"]["user-agent"].startswith("Polititia/"), "not urllib's default agent")
+        self.assertTrue(request["headers"]["user-agent"].startswith("Hemiscope/"), "not urllib's default agent")
         self.assertEqual(request["body"]["messages"][0], {"role": "system", "content": "système"})
         self.assertEqual(request["body"]["temperature"], 0)
         self.assertGreaterEqual(request["body"]["max_tokens"], dt.OPENROUTER_MIN_TOKENS)
@@ -416,7 +442,7 @@ class SpendCapTests(unittest.TestCase):
             self.assertIn("Monthly cap of $50 reached: 2 texts left for next month.", out.getvalue())
             self.assertEqual(json.loads((directory / "spend.json").read_text())[month], 50.0)
 
-    def test_a_crash_in_the_pool_still_saves_the_ledger(self) -> None:
+    def test_a_crash_on_one_text_skips_it_and_saves_the_ledger(self) -> None:
         def crash(*args, **kwargs):
             dt.LEDGER.add(0.5)
             raise RuntimeError("boom")
@@ -435,8 +461,10 @@ class SpendCapTests(unittest.TestCase):
                     mock.patch.object(dt, "build_corpus", side_effect=lambda group, resolver: built), \
                     mock.patch.object(dt, "describe", side_effect=crash), \
                     contextlib.redirect_stdout(io.StringIO()):
-                with self.assertRaises(RuntimeError):
-                    dt.main()
+                dt.main()
+            # An unexpected error on one text skips that text: it no longer ends the batch.
+            checks = (directory / "checks.jsonl").read_text()
+            self.assertIn("RuntimeError: boom", checks)
             saved = json.loads((directory / "spend.json").read_text())
             self.assertAlmostEqual(saved[dt.current_month()], 0.5)
 

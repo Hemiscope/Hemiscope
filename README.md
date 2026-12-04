@@ -1,9 +1,23 @@
-# Polititia NLP Project
+# Hémiscope
 
-"La parole des députés": what each deputy and group says, votes and announces
-in the Assemblée nationale, for any period of the 17th legislature. Built from
-the Assemblée nationale open data (Syceron debate XML, actors and organs,
-public votes, legislative files).
+Hémiscope (formerly Polititia) lets anyone read the activity of the Assemblée
+nationale: what each deputy and group says, votes and announces, on which
+text, for any period of the 17th legislature. Built only from official open
+data (Syceron debate XML, actors and organs, public votes, legislative files,
+agenda, amendments and questions). Free and non-profit.
+
+- Site: https://hemiscope.fr (launch page for now)
+- Code: https://github.com/Hemiscope/Hemiscope, under the AGPL-3.0 (see
+  [License](#license))
+- Project context for people and agents (decisions, product, brand, stack):
+  `docs/wiki/` (added by the wiki pull request)
+- Product plan and case numbers (R1 to R19): [`roadmap.md`](roadmap.md), in French
+- Working rules for contributors and coding agents: [`AGENTS.md`](AGENTS.md);
+  contribution agreement: [`CONTRIBUTING.md`](CONTRIBUTING.md)
+
+The project started in 2026 with students of the Università della Svizzera
+italiana (USI), whose first dashboard and n-gram analysis are still part of
+the code.
 
 ## Data Sources
 
@@ -95,7 +109,11 @@ uv run python build_agenda_db.py
   (`analyze_themes.title_themes`). Organ names, authors and groups come from
   AMO and dossiers from the dossiers download; a name or title missing from
   them is left empty (information missions, for instance, are not all in AMO,
-  and publish no attendance). It only needs
+  and publish no attendance). It also fills `hearings` and `hearing_themes`:
+  the committee meetings that hold an audition or a round table, the
+  convocation lines shown and their lexicon themes (rules and measured
+  precision in `hearings.py`; samples in `themes/gold/hearing_*_sample.jsonl`),
+  served by `/api/auditions` to the « Auditions » tab. It only needs
   `download_open_data.py --only amo dossiers agenda`, so it can run on its own.
 
 `uv run --extra topics --with pytest pytest -q` runs the Python tests.
@@ -103,7 +121,8 @@ uv run python build_agenda_db.py
 ### Daily agenda refresh
 
 `.github/workflows/refresh-agenda.yml` rebuilds `agenda.sqlite` every day at
-05:30 UTC (or by hand from the Actions tab) and publishes it on the `data`
+04:13, 06:13 and 08:13 UTC, since GitHub delays or drops busy scheduled slots
+(or by hand from the Actions tab), and publishes it on the `data`
 release as `agenda.sqlite.gz`, next to the weekly `analytics.sqlite.gz`. It
 refuses to publish a database smaller than the current legislature
 (800 sittings, 5,000 committee meetings, 4,000 agenda items, 100,000
@@ -222,6 +241,39 @@ quota. The admin page measures the chain instead of guessing it:
    it). If it fails, the value is too high.
 5. Sign up with a test address and check that the IP in the signup
    notification is yours.
+
+#### Cloudflare edge cache
+
+The site's own domain can sit behind a Cloudflare zone that keeps the public
+pages and the open-data API reads close to visitors. The server decides what
+may be kept: it adds `Cloudflare-CDN-Cache-Control: max-age=N` (an instruction
+for the edge only, removed before the browser) to GET answers that are the same
+for everyone, and browsers still receive `Cache-Control: no-store`. The rules
+live in `server/src/edge-cache.ts`: home page and agenda 15 minutes; other
+pages, scripts, images, share cards, `/api/votes`, `/api/texts`,
+`/api/vote/<n>` and `/api/communes` one day. Metered analyses
+(`/api/politician`, `/api/party`, `/api/theme`, `/api/assembly`), accounts,
+`/admin`, error answers, answers setting a cookie and campaign links
+(`utm_*`) are never marked: the quota and the campaign counts must see every
+request.
+
+Setup, once:
+
+1. Add the domain to Cloudflare, proxied (orange cloud), pointing at the
+   Render service.
+2. Caching > Cache Rules: one rule for the hostname, « Eligible for cache »,
+   Edge TTL « Use cache-control header if present, bypass cache if not ».
+   Without it Cloudflare does not keep HTML or JSON.
+3. Create an API token limited to « Zone > Cache Purge » on that zone, then
+   set `CLOUDFLARE_ZONE_ID` and `CLOUDFLARE_API_TOKEN` on Render.
+4. Set `TRUST_PROXY` again with the `/admin` check above: the zone adds a hop.
+
+Each deploy (hence each data collection, which redeploys) purges the whole
+zone 90 seconds after the server starts, once Render has switched traffic to
+the new instance. The log says « Cloudflare cache purged. » or that the purge
+failed, in which case pages refresh at the latest when their age runs out.
+Check a page with `curl -sI https://<domain>/api/votes | grep -i cf-cache-status`:
+`MISS` then `HIT`. A metered route must answer `DYNAMIC` or `BYPASS`.
 
 Do not serve `dashboard/` with a static server in production: the analyses
 would bypass the quota.
@@ -348,6 +400,7 @@ Environment (`server/.env`):
 | `COMMUNES_PATH` | Commune table for « Trouver mon député » (default `dashboard/data/communes.json`) |
 | `AGENDA_DB_URL` | Where the server downloads `agenda.sqlite.gz` (https). Production defaults to the `data` release of this repository; `off` disables the download. Unset elsewhere |
 | `AGENDA_DB_PATH` | The agenda database (default `DATA_DIR/agenda.sqlite` when downloading, else `analysis_outputs/agenda.sqlite`) |
+| `CLOUDFLARE_ZONE_ID`, `CLOUDFLARE_API_TOKEN` | Optional: purge the Cloudflare edge cache after each deploy (both or neither, see « Cloudflare edge cache ») |
 | `AUTH_TRUSTED_ORIGINS`, `ALLOW_INSECURE_HTTP` | Extra allowed origins; plain HTTP outside production |
 | `STANCE_LLM_URL`, `STANCE_LLM_MODEL`, `STANCE_LLM_KEY` | Optional LLM classifier for `analyze_stances.py` |
 
@@ -362,6 +415,8 @@ Production checklist:
   `TRUST_PROXY` set to the number of proxies (or `cloudflare`), checked on
   `/admin` (see « Setting TRUST_PROXY on Render »)
 - `SIGNUP_NOTIFY_EMAIL` if new accounts should be notified
+- behind your own Cloudflare zone: the Cache Rule and `CLOUDFLARE_*` (see
+  « Cloudflare edge cache »)
 - `server/data/` is not published (gitignored)
 - add the publisher's contact address to `dashboard/conditions.html`
 
@@ -414,3 +469,13 @@ Bluesky, Facebook, LinkedIn, email, copy link); deputy pages have « Suivre ».
 - `analysis_outputs/`
 - `dashboard/data/`
 - `outreach/`
+
+## License
+
+The code is released under the GNU Affero General Public License v3
+(`AGPL-3.0-only`, see [`LICENSE`](LICENSE)). Anyone who runs a modified version
+online must publish its source. Commercial licenses are reserved to the
+association behind Hémiscope. Generated content is CC BY-SA 4.0; source data
+from the Assemblée nationale, the Sénat and the HATVP stays under the Licence
+Ouverte Etalab 2.0. Details in [`LICENSING.md`](LICENSING.md); contributions
+follow [`CONTRIBUTING.md`](CONTRIBUTING.md).

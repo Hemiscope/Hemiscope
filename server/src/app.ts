@@ -48,8 +48,9 @@ import { escapeHtml } from "./mailer.ts";
 import { campaignOf, campaignReport, isCrawler, recordCampaignVisit } from "./campaigns.ts";
 import { closeReport, createReport, listReports, notifyReport, parseReport, REPORTS_PER_HOUR, type Report } from "./reports.ts";
 import { LANDING_PAGE, opensDashboard, withLandingFigures } from "./landing.ts";
-import { openAgenda, parisToday } from "./agenda.ts";
+import { hearingList, openAgenda, parisToday } from "./agenda.ts";
 import { AGENDA_PAGE, withAgenda, withAgendaTeaser } from "./agenda-page.ts";
+import { EDGE_CACHE_HEADER, edgeCacheValue } from "./edge-cache.ts";
 
 type SessionUser = { id?: string; email?: string | null } | null;
 type NodeBindings = { incoming?: IncomingMessage };
@@ -255,6 +256,16 @@ export async function createApp(config: AppConfig) {
     if (c.res.status === 200) {
       c.res.headers.set("Cache-Control", `public, max-age=${CARD_MAX_AGE_SECONDS}`);
       c.res.headers.set("Cross-Origin-Resource-Policy", "cross-origin");
+    }
+  });
+
+  // Marks answers the Cloudflare edge may keep; see edge-cache.ts.
+  app.use("*", async (c, next) => {
+    await next();
+    const url = new URL(c.req.url);
+    const value = edgeCacheValue(c.req.method, url.pathname, url.searchParams, c.res);
+    if (value) {
+      c.res.headers.set(EDGE_CACHE_HEADER, value);
     }
   });
 
@@ -511,6 +522,33 @@ export async function createApp(config: AppConfig) {
       }
     }),
   );
+
+  const NO_THEME = "sans-theme";
+  // « Auditions » lists the committees' hearings from the agenda (public
+  // records): not metered, rate limited like the votes.
+  app.get("/api/auditions", (c) => {
+    if (!sameOriginOrSafeGet(config, c.req.raw)) {
+      return c.json({ error: "forbidden" }, 403);
+    }
+    if (ipRateLimited(db, config.secret, "votes", requestIp(), VOTE_LOOKUPS_PER_MINUTE)) {
+      return c.json({ error: "rate_limited" }, 429);
+    }
+    const theme = c.req.query("theme") || "";
+    if (theme && !/^[a-z-]{1,40}$/.test(theme)) {
+      return c.json({ error: "unknown_theme" }, 400);
+    }
+    const agenda = openAgenda(config.agendaPath);
+    const list = agenda
+      ? hearingList(agenda, parisToday(), {
+          // « sans-theme »: the hearings that name no theme.
+          theme: theme === NO_THEME ? "" : theme,
+          noTheme: theme === NO_THEME,
+          query: (c.req.query("q") || "").slice(0, 80),
+          offset: Number(c.req.query("offset")) || 0,
+        })
+      : null;
+    return list ? c.json(list) : c.json({ error: "agenda_missing" }, 503);
+  });
 
   app.get("/api/vote/:number{[0-9]{1,6}}", (c) =>
     voteLookup(c, (analytics) => {
