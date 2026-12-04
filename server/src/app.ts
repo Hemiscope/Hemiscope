@@ -50,6 +50,7 @@ import { closeReport, createReport, listReports, notifyReport, parseReport, REPO
 import { LANDING_PAGE, opensDashboard, withLandingFigures } from "./landing.ts";
 import { hearingList, openAgenda, parisToday } from "./agenda.ts";
 import { AGENDA_PAGE, withAgenda, withAgendaTeaser } from "./agenda-page.ts";
+import { EDGE_CACHE_HEADER, edgeCacheValue } from "./edge-cache.ts";
 
 type SessionUser = { id?: string; email?: string | null } | null;
 type NodeBindings = { incoming?: IncomingMessage };
@@ -255,6 +256,16 @@ export async function createApp(config: AppConfig) {
     if (c.res.status === 200) {
       c.res.headers.set("Cache-Control", `public, max-age=${CARD_MAX_AGE_SECONDS}`);
       c.res.headers.set("Cross-Origin-Resource-Policy", "cross-origin");
+    }
+  });
+
+  // Marks answers the Cloudflare edge may keep; see edge-cache.ts.
+  app.use("*", async (c, next) => {
+    await next();
+    const url = new URL(c.req.url);
+    const value = edgeCacheValue(c.req.method, url.pathname, url.searchParams, c.res);
+    if (value) {
+      c.res.headers.set(EDGE_CACHE_HEADER, value);
     }
   });
 
@@ -496,9 +507,13 @@ export async function createApp(config: AppConfig) {
   // descriptions written from those debates: not metered, rate limited.
   app.get("/api/texts", (c) =>
     voteLookup(c, (analytics) => {
+      const theme = c.req.query("theme") || "";
+      if (theme && !analytics.themeIds.has(theme)) {
+        return c.json({ error: "unknown_theme" }, 400);
+      }
       try {
         const period = analytics.period(c.req.query("from"), c.req.query("to"));
-        return c.json(analytics.texts(period, { showUnreviewed: config.showUnreviewedTexts }));
+        return c.json(analytics.texts(period, { showUnreviewed: config.showUnreviewedTexts, theme }));
       } catch (error) {
         if (error instanceof PeriodError) {
           return c.json({ error: error.message }, 400);

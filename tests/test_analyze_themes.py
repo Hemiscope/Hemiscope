@@ -61,6 +61,13 @@ class TitleTests(unittest.TestCase):
             with self.subTest(title=title):
                 self.assertIn(theme, title_themes(title, self.lexicon))
 
+    def test_high_incomes_are_not_pupils(self) -> None:
+        # « élevés » and « élèves » fold to the same word: after « plus », « très »… it is the adjective.
+        title = "Imposition des plus hauts patrimoines et des revenus les plus élevés"
+        self.assertNotIn("education", title_themes(title, self.lexicon))
+        self.assertNotIn("education", title_themes("Des taux d'intérêt très élevés", self.lexicon))
+        self.assertIn("education", title_themes("Protéger les élèves", self.lexicon))
+
     def test_omnibus_title_names_no_theme(self) -> None:
         title = (
             "Adaptation au droit de l’Union européenne en matière économique, financière, "
@@ -72,6 +79,11 @@ class TitleTests(unittest.TestCase):
 class TextRuleTests(unittest.TestCase):
     def setUp(self) -> None:
         self.lexicon = load_lexicon(LEXICON_PATH)
+
+    def test_high_prices_are_not_pupils(self) -> None:
+        text = "Les prix sont trop élevés, les loyers plus élevés encore, les marges si élevées."
+        self.assertNotIn("education", text_hits(text, self.lexicon))
+        self.assertIn("education", text_hits("Les élèves et les enseignants", self.lexicon))
 
     def test_single_mention_is_not_enough(self) -> None:
         text = (

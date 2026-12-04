@@ -4,6 +4,7 @@ import { loadDotEnv } from "./load-env.ts";
 import { assertSafeHostBinding, loadConfig } from "./config.ts";
 import { createApp, unfilledPages } from "./app.ts";
 import { startAgendaRefresh } from "./agenda.ts";
+import { schedulePurge } from "./edge-cache.ts";
 
 loadDotEnv();
 
@@ -34,6 +35,7 @@ if (config.isProduction) {
 
 const { app } = await createApp(config);
 startAgendaRefresh(config);
+schedulePurge(config);
 
 serve(
   {

@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from analyze_votes import is_key_vote, vote_theme_matcher
+from analyze_votes import is_key_vote, title_theme_matcher, vote_theme_matcher
 from reference_data import ReferenceData, Vote, majority_position
 
 
@@ -93,6 +93,11 @@ class KeyVoteTests(unittest.TestCase):
     def test_vote_themes_include_the_parent_domain(self) -> None:
         themes = vote_theme_matcher()(vote("l'ensemble de la proposition de loi relative au droit à l'aide à mourir"), None)
         self.assertEqual(themes[:2], ["fin-de-vie", "social"])
+
+    def test_text_titles_name_themes_with_their_domain(self) -> None:
+        themes = title_theme_matcher()("Proposition de loi relative au droit à l'aide à mourir")
+        self.assertEqual(themes[:2], ["fin-de-vie", "social"])
+        self.assertEqual(title_theme_matcher()("Ordre du jour"), [])
 
 
 if __name__ == "__main__":
