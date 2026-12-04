@@ -47,6 +47,8 @@ export type AppConfig = {
   proxyHops: number;
   // Cloudflare is the only way in: CF-Connecting-IP, CF-IPCountry and CF-IPCity are trusted.
   trustCloudflare: boolean;
+  cloudflareZoneId: string;
+  cloudflareApiToken: string;
   hasMailer: boolean;
   // Without a mailer (development on this machine and tests only) the magic
   // link is returned to the browser instead of being emailed.
@@ -195,6 +197,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       throw new Error("RESEND_API_KEY and EMAIL_FROM are required in production: every email is verified.");
     }
   }
+  const cloudflareZoneId = (env.CLOUDFLARE_ZONE_ID || "").trim();
+  const cloudflareApiToken = (env.CLOUDFLARE_API_TOKEN || "").trim();
+  if (Boolean(cloudflareZoneId) !== Boolean(cloudflareApiToken)) {
+    throw new Error("Set both CLOUDFLARE_ZONE_ID and CLOUDFLARE_API_TOKEN, or neither.");
+  }
+  if (cloudflareZoneId && !/^[0-9a-f]{32}$/.test(cloudflareZoneId)) {
+    throw new Error("CLOUDFLARE_ZONE_ID must be the zone's 32 hexadecimal characters.");
+  }
   if (Boolean(turnstileSiteKey) !== Boolean(turnstileSecretKey)) {
     throw new Error("Set both TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY, or neither.");
   }
@@ -223,6 +233,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     trustProxy: proxyHops > 0 || trustCloudflare,
     proxyHops,
     trustCloudflare,
+    cloudflareZoneId,
+    cloudflareApiToken,
     hasMailer,
     // Anyone who can reach the server could sign in as anyone, admins included.
     exposeMagicLink: !isProduction && !hasMailer && localOnly,
