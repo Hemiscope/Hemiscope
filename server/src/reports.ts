@@ -10,7 +10,7 @@ import type { Store } from "./store.ts";
 export const REPORT_MIN_LENGTH = 10;
 export const REPORT_MAX_LENGTH = 2000;
 export const REPORTS_PER_HOUR = 5;
-const SUBJECT = /^(depute|groupe|theme|assemblee|scrutin|textes|style|accueil)(:[A-Za-z0-9_.-]{1,80})?$/;
+const SUBJECT = /^(depute|groupe|theme|assemblee|scrutin|textes|auditions|style|accueil)(:[A-Za-z0-9_.-]{1,80})?$/;
 const PAGE = /^\?[A-Za-z0-9=&_.%+-]{1,400}$/;
 const DONE_SHOWN = 20;
 

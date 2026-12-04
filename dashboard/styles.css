@@ -3608,3 +3608,48 @@ button.party-pill {
   text-transform: uppercase;
   letter-spacing: 0.03em;
 }
+
+/* « Auditions » tab */
+.hearing-card {
+  display: grid;
+  gap: 8px;
+}
+
+.hearing-organ {
+  margin: 0;
+  line-height: 1.35;
+}
+
+.hearing-organ span {
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.hearing-lines {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 18px;
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+.hearing-first {
+  font-weight: 700;
+}
+
+.hearing-more summary {
+  color: var(--accent-dark);
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.hearing-more .hearing-lines {
+  margin-top: 4px;
+}
+
+.hearing-upcoming {
+  background: #fff1d6;
+  color: #7a5200;
+}

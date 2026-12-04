@@ -271,8 +271,43 @@
         <p>Rien sur cette page ne classe ni ne qualifie un texte : elle rapporte ce que les données officielles disent.</p>
       </section>
 
+      <section class="page-card" id="auditions">
+        <h2>9. Les auditions</h2>
+        <p>
+          L’onglet « Auditions » liste les auditions et tables rondes des commissions, commissions d’enquête, missions
+          d’information et délégations, passées et annoncées depuis juillet 2024. La source est la même que celle de
+          l’agenda (§ 8) : la convocation de chaque réunion, telle que le secrétariat de la commission l’a rédigée,
+          reprise mot pour mot, avec deux retouches de lecture seulement : les puces de début de ligne sont retirées, et un tiret
+          sépare un organisme du nom qui lui est collé (« Ifremer – M. … »). Les réunions annulées ne sont pas affichées.
+          Chaque audition renvoie à son compte rendu une fois publié, et à la fiche officielle de la réunion.
+        </p>
+        <ul>
+          <li><strong>Ce qui compte comme audition :</strong> une réunion dont une ligne commence par « Audition » ou
+            « Table ronde ». Dans une commission d’enquête, une mission d’information ou une délégation, qui publient
+            souvent la seule liste des personnes entendues, une ligne qui nomme une personne (M., Mme, Pr, Dr…) suffit ;
+            le nom d’un rapporteur ne compte pas. Les lignes de procédure (examen, nomination, désignation…) ne sont pas
+            affichées. Les groupes d’amitié et d’études n’y figurent pas.</li>
+          <li><strong>Le thème :</strong> pour un organe créé pour un sujet (commission d’enquête, mission d’information,
+            délégation, commission spéciale), il est lu dans son nom ; pour une commission permanente, dans la ligne
+            « Audition… » ou « Table ronde… ». Les règles sont celles des titres de textes (§ 2), sans les formules qui
+            ne disent rien du sujet (« ouverte à la presse », « audition commune »…). Une audition qui ne nomme aucun
+            thème n’en reçoit pas : un peu plus de la moitié en ont un.</li>
+          <li><strong>Mesure :</strong> sur un échantillon tiré au hasard, un juge IA (Claude, d’Anthropic) a jugé 100
+            réunions détectées sur 100 comme de vraies auditions. Pour les thèmes, il en a jugé 100 sur 113 justes ; une
+            personne a relu les 13 désaccords et en a jugé 3 justes, soit 103 sur 113 (91 %). L’échantillon, les verdicts
+            du juge et ceux de la relecture sont publiés dans le dépôt (fichiers <code>themes/gold/hearing_*_sample.jsonl</code>).
+            Les erreurs typiques viennent d’un mot du titre d’une personne entendue (« chargée de recherche ») ou d’un nom
+            d’organisme.</li>
+          <li><strong>Organe non publié :</strong> 72 organes nommés par l’agenda n’existent dans aucune donnée ouverte de
+            l’Assemblée (aucun député n’y a de mandat). D’après leurs ordres du jour, ce sont des groupes de travail de
+            commission (réunions de rapporteurs, missions « flash », semaines d’évaluation) : ils apparaissent comme
+            « Groupe de travail de commission (nom non publié) ». Une case permet aussi de n’afficher que les auditions
+            sans thème.</li>
+        </ul>
+      </section>
+
       <section class="page-card" id="limites">
-        <h2>9. Les limites</h2>
+        <h2>10. Les limites</h2>
         <ul>
           <li>Seule la parole en séance publique est analysée : les travaux en commission ne sont pas pris en compte.
             Les amendements et les questions (écrites, orales, au gouvernement) entrent dans le périmètre des données

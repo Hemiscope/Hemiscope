@@ -35,6 +35,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from analyze_themes import load_lexicon, title_themes
+from hearings import hearing_items, hearing_themes
 from reference_data import GROUP_CODES, ReferenceData
 
 DEFAULT_ARCHIVE = Path("data/raw/opendata/agenda.json.zip")
@@ -50,6 +51,9 @@ KINDS = {
     "reunionInitParlementaire_type": "initiative",
 }
 ATTENDANCE = {"present": "present", "excuse": "excuse", "absent": "absent"}
+# Friendship and study groups and international assemblies: not committee work,
+# as on the agenda page (server/src/agenda.ts).
+NOT_COMMITTEE_WORK = {"GA", "GE", "GEVI", "API"}
 
 
 def parse_args() -> argparse.Namespace:
@@ -281,6 +285,21 @@ def meeting_row(meeting: dict, organs: Organs) -> tuple:
     )
 
 
+def add_hearing(db: sqlite3.Connection, row: tuple, dossiers: Dossiers) -> None:
+    """A hearings row when the committee meeting holds one (hearings.py)."""
+    uid, organ_name, organ_type, topics = row[0], row[7], row[9], json.loads(row[15])
+    items = hearing_items(topics, organ_type)
+    if not items:
+        return
+    themes, source = hearing_themes(items, organ_name, organ_type, dossiers.lexicon) if dossiers.lexicon else ([], "")
+    labelled = [{"id": theme, "label": dossiers.labels.get(theme, theme)} for theme in themes]
+    db.execute(
+        "INSERT INTO hearings VALUES (?, ?, ?, ?)",
+        (uid, json.dumps(items, ensure_ascii=False), json.dumps(labelled, ensure_ascii=False), source),
+    )
+    db.executemany("INSERT OR IGNORE INTO hearing_themes VALUES (?, ?)", [(theme, uid) for theme in themes])
+
+
 def build(out: Path, archive: Path, open_data: Path, lexicon: Path = DEFAULT_LEXICON) -> dict[str, int]:
     organs = Organs(open_data)
     dossiers = Dossiers(open_data, organs, lexicon)
@@ -297,7 +316,10 @@ def build(out: Path, archive: Path, open_data: Path, lexicon: Path = DEFAULT_LEX
             meeting = json.loads(zf.read(name)).get("reunion")
             if not meeting or not meeting.get("uid"):
                 continue
-            db.execute("INSERT INTO meetings VALUES (" + ",".join("?" * 16) + ")", meeting_row(meeting, organs))
+            row = meeting_row(meeting, organs)
+            db.execute("INSERT INTO meetings VALUES (" + ",".join("?" * 16) + ")", row)
+            if row[1] == "commission" and row[9] not in NOT_COMMITTEE_WORK:
+                add_hearing(db, row, dossiers)
             points = ((meeting.get("ODJ") or {}).get("pointsODJ") or {}).get("pointODJ")
             for position, point in enumerate(as_list(points), start=1):
                 subject = (point.get("objet") or "").strip()
@@ -347,6 +369,7 @@ def build(out: Path, archive: Path, open_data: Path, lexicon: Path = DEFAULT_LEX
         "item_dossiers": int(scalar("SELECT COUNT(*) FROM agenda_item_dossiers")),
         "dossiers": int(scalar("SELECT COUNT(*) FROM dossiers")),
         "attendance": int(scalar("SELECT COUNT(*) FROM attendance")),
+        "hearings": int(scalar("SELECT COUNT(*) FROM hearings")),
     }
     meta = {
         "built_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -378,7 +401,7 @@ def main() -> int:
     print(
         f"Wrote {args.out}: {counts['meetings']} meetings ({counts['sittings']} sittings, "
         f"{counts['committee_meetings']} committee meetings), {counts['agenda_items']} agenda items, "
-        f"{counts['dossiers']} dossiers, {counts['attendance']} attendance rows"
+        f"{counts['dossiers']} dossiers, {counts['attendance']} attendance rows, {counts['hearings']} hearings"
     )
     return 0
 
