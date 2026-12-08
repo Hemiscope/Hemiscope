@@ -1031,6 +1031,12 @@ function renderChrome() {
     const active = tab.dataset.tab === state.tab;
     tab.classList.toggle("is-active", active);
     tab.setAttribute("aria-selected", active ? "true" : "false");
+    // Roving tabindex: Tab reaches the active tab, the arrows the others.
+    tab.tabIndex = active ? 0 : -1;
+    if (active) {
+      analysisContent.setAttribute("aria-labelledby", tab.id);
+      revealTab(tab);
+    }
     markThemeTab(tab);
   });
   document.querySelectorAll("[data-seat-metric]").forEach((button) => {
@@ -1038,6 +1044,19 @@ function renderChrome() {
     button.classList.toggle("is-active", active);
     button.setAttribute("aria-pressed", active ? "true" : "false");
   });
+}
+
+// On phones the tab row scrolls sideways: keep the active tab in view
+// without scrolling the page itself.
+function revealTab(tab) {
+  const list = tab.parentElement;
+  if (!list || list.scrollWidth <= list.clientWidth) {
+    return;
+  }
+  const left = tab.offsetLeft; // .tabs is positioned (styles.css)
+  if (left < list.scrollLeft || left + tab.offsetWidth > list.scrollLeft + list.clientWidth) {
+    list.scrollLeft = Math.max(0, left - 16);
+  }
 }
 
 // A dot on the tabs the chosen theme filters, read out as words too.
@@ -1176,27 +1195,25 @@ function renderSummary() {
   const assembly = views.get(assemblyPath());
   const metrics = assembly
     ? [
-        ["Interventions", fmtCompact(assembly.totals.speeches)],
-        ["Mots prononcés", fmtCompact(assembly.totals.words)],
-        ["Séances", fmtInt(assembly.totals.sittings)],
-        ["Scrutins", fmtInt(assembly.totals.votes)],
+        [fmtCompact(assembly.totals.speeches), "interventions"],
+        [fmtCompact(assembly.totals.words), "mots prononcés"],
+        [fmtInt(assembly.totals.sittings), "séances"],
+        [fmtInt(assembly.totals.votes), "scrutins"],
       ]
     : [
-        ["Députés", fmtInt(SEATS)],
-        ["Interventions", fmtCompact(data.meta.totalSpeeches)],
-        ["Mots prononcés", fmtCompact(data.meta.totalWords)],
-        ["Groupes", fmtInt(data.parties.filter((party) => party.politicianCount > 0 && !isOtherParty(party.id)).length)],
+        [fmtInt(SEATS), "député·es"],
+        [fmtCompact(data.meta.totalSpeeches), "interventions"],
+        [fmtCompact(data.meta.totalWords), "mots prononcés"],
+        [fmtInt(data.parties.filter((party) => party.politicianCount > 0 && !isOtherParty(party.id)).length), "groupes"],
       ];
+  // One light line of figures: it scrolls sideways on a phone rather than
+  // taking the first screen.
   $("summaryStrip").innerHTML = `
-    ${metrics
-      .map(
-        ([label, value]) => `
-          <div class="metric">
-            <span class="metric-value">${escapeHtml(value)}</span>
-            <span class="metric-label">${escapeHtml(label)}</span>
-          </div>`,
-      )
-      .join("")}
+    <ul class="summary-figures" aria-label="En chiffres">
+      ${metrics
+        .map(([value, label]) => `<li class="metric"><strong class="metric-value">${escapeHtml(value)}</strong> <span class="metric-label">${escapeHtml(label)}</span></li>`)
+        .join("")}
+    </ul>
     <p class="summary-period">Période : <span>${escapeHtml(periodLabel())}</span></p>`;
 }
 
@@ -1611,7 +1628,7 @@ function renderSeatScaleNote(scale) {
     })
     .join("");
   seatScaleNote.innerHTML = `
-    <span>Chaque cercle est une personne ; sa taille suit le nombre de ${unit} sur ${escapeHtml(periodLabel())}.</span>
+    <span>Chaque cercle est une personne ; sa taille suit le nombre de ${unit} sur ${escapeHtml(periodLabel())}. <span class="seat-touch-hint">Touchez un siège, ou cherchez un·e député·e par son nom ou sa commune.</span></span>
     <span class="seat-size-key" aria-label="Légende de taille des sièges">${key}</span>`;
 }
 
@@ -1788,7 +1805,7 @@ function groupChips(groups) {
         .map(
           (party) => `
             <span class="group-chip pos-${escapeHtml(groups[party])}" title="${escapeHtml(partyLabel(party))} : ${escapeHtml(POSITION_LABELS[groups[party]] || groups[party])}">
-              <span class="swatch" data-style="background:${partyColor(party)}"></span>${escapeHtml(partyLabel(party))}
+              <span class="swatch" data-style="background:${partyColor(party)}"></span>${escapeHtml(partyLabel(party))}<span class="visually-hidden"> : ${escapeHtml(POSITION_LABELS[groups[party]] || groups[party])}</span>
             </span>`,
         )
         .join("")}
@@ -2350,15 +2367,23 @@ function renderPoliticianDetail(personId) {
   }
   const path = politicianPath(person.id);
   const view = views.get(path);
+  // Two tags at most (DESIGN.md § 6): the kind of person in Lavande, the
+  // group as an outline attribute; then the actions, Suivre first.
+  const kind = isOtherParty(person.party)
+    ? person.party === "GOUV"
+      ? "Gouvernement"
+      : "Intervenant·e"
+    : isFeminine(person)
+      ? "Députée"
+      : "Député";
   const header = `
-    <button class="back-link" type="button" data-clear-politician>← Tous les députés</button>
+    <button class="back-link" type="button" data-clear-politician>← Tous les député·es</button>
     <div class="detail-header">
-      <div class="person-title-row">
-        <h2>${escapeHtml(person.name)}</h2>
-        <div class="title-actions">${partyPill(person.party)}${followButton(person)}${shareButton("depute", person.id)}</div>
-      </div>
+      <h2 class="person-name">${escapeHtml(person.name)}</h2>
+      <p class="tag-row"><span class="tag tag-lavande">${escapeHtml(kind)}</span>${partyPill(person.party)}</p>
       ${person.seat ? `<p class="seat-line">${escapeHtml(seatText(person.seat))}${person.seat.current ? "" : " · mandat terminé"}</p>` : ""}
       <p class="source-note">Sur ${escapeHtml(periodLabel())}${state.themeId ? ` · thème « ${escapeHtml(themeLabel(state.themeId))} »` : ""}</p>
+      <div class="title-actions">${followButton(person)}${shareButton("depute", person.id)}</div>
     </div>`;
   if (!view) {
     return `<div class="detail-body">${header}${statusBlock(path)}</div>`;
@@ -2525,7 +2550,7 @@ function renderThemeList() {
       <ul>
         <li><strong>Cliquez sur un siège</strong> pour ouvrir la fiche d'une personne : ses sujets, ses votes, ses annonces de vote et ses mots.</li>
         <li><strong>Choisissez un thème</strong> ci-dessous pour voir qui en parle, comment votent les groupes et ce qu'ils en disent.</li>
-        <li><strong>Changez la période</strong> en haut de la page pour comparer une session, les derniers mois ou des dates précises.</li>
+        <li><strong>Changez la période</strong> dans « Filtrer » pour comparer une session, les derniers mois ou des dates précises.</li>
       </ul>
       <p class="source-note">Hemiscope est gratuit. Les ${fmtInt(Gate.state.quota?.limit || 10)} premières analyses se font sans inscription ; ensuite, une simple confirmation d'email suffit (pour tenir les robots à distance). <a href="${METHOD_URL}">Méthode et limites</a></p>
     </div>`;
@@ -3109,8 +3134,7 @@ function selectVote(number) {
   state.voteNumber = number;
   state.tab = "votes";
   commit();
-  const panel = analysisContent.closest(".analysis-panel");
-  panel.scrollTop = 0;
+  analysisContent.scrollTop = 0;
 }
 
 function renderVoteLegend(tally) {
@@ -3738,10 +3762,10 @@ function clearPolitician() {
 
 function pickPolitician(personId) {
   selectPolitician(personId, false);
-  const panel = analysisContent.closest(".analysis-panel");
-  panel.scrollTop = 0;
-  if (panel.getBoundingClientRect().top < 0) {
-    panel.scrollIntoView({ block: "start" });
+  // On desktop the tab panel scrolls on its own; on phones the page does.
+  analysisContent.scrollTop = 0;
+  if (analysisContent.getBoundingClientRect().top < 0) {
+    analysisContent.scrollIntoView({ block: "start" });
   }
 }
 
@@ -3822,6 +3846,7 @@ document.body.addEventListener("click", (event) => {
     return;
   }
   if (target.closest("[data-theme-pick]")) {
+    filtersPanel.open = true;
     themeSearch.scrollIntoView({ block: "center", behavior: "smooth" });
     themeSearch.focus({ preventScroll: true });
     return;
@@ -4003,6 +4028,63 @@ chamberSvg.addEventListener("keydown", (event) => {
     selectPolitician(dot.dataset.politicianId);
   }
 });
+
+// On a phone, seats are a few pixels wide: a tap that lands between seats
+// picks the nearest one within a finger's reach.
+const SEAT_TAP_REACH_PX = 14;
+
+chamberSvg.addEventListener("click", (event) => {
+  if (event.target.closest?.("[data-politician-id]")) {
+    return;
+  }
+  const matrix = chamberSvg.getScreenCTM();
+  if (!matrix) {
+    return;
+  }
+  let nearest = null;
+  let best = SEAT_TAP_REACH_PX;
+  chamberSvg.querySelectorAll(".seat-dot:not(.is-filtered)").forEach((dot) => {
+    const point = new DOMPoint(Number(dot.getAttribute("cx")), Number(dot.getAttribute("cy"))).matrixTransform(matrix);
+    const distance = Math.hypot(point.x - event.clientX, point.y - event.clientY);
+    if (distance < best) {
+      best = distance;
+      nearest = dot;
+    }
+  });
+  if (nearest) {
+    selectPolitician(nearest.dataset.politicianId);
+  }
+});
+
+// The tabs follow the WAI-ARIA tabs pattern: arrows, Home and End move to a
+// tab and open it.
+const TAB_KEYS = { ArrowRight: 1, ArrowLeft: -1, Home: "first", End: "last" };
+
+$("analysisTabs").addEventListener("keydown", (event) => {
+  const move = TAB_KEYS[event.key];
+  if (move === undefined || !event.target.closest("[role=tab]")) {
+    return;
+  }
+  const tabs = [...document.querySelectorAll("#analysisTabs [role=tab]")].filter((tab) => tab.getClientRects().length);
+  const index = tabs.indexOf(event.target.closest("[role=tab]"));
+  const next =
+    move === "first" ? 0 : move === "last" ? tabs.length - 1 : (index + move + tabs.length) % tabs.length;
+  event.preventDefault();
+  tabs[next].focus();
+  state.tab = tabs[next].dataset.tab;
+  commit();
+});
+
+// The filters panel is collapsed on phones and always open on wider screens.
+const filtersPanel = $("filtersPanel");
+const wideScreen = window.matchMedia("(min-width: 901px)");
+function syncFiltersPanel() {
+  if (wideScreen.matches) {
+    filtersPanel.open = true;
+  }
+}
+wideScreen.addEventListener("change", syncFiltersPanel);
+syncFiltersPanel();
 
 partyFilter.addEventListener("change", () => {
   state.partyFilter = partyFilter.value;

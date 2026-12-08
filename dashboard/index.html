@@ -6,93 +6,102 @@
     <title>Hemiscope : ce que font vos député·es à l’Assemblée</title>
     <link rel="icon" href="/assets/hemiscope-symbole-nuit.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/tokens.css?v=hemiscope-1" />
-    <link rel="stylesheet" href="/styles.css?v=entete-1" />
+    <link rel="stylesheet" href="/styles.css?v=outil-1" />
     <script src="/site-menu.js?v=entete-1"></script>
   </head>
   <body data-mode="citizen">
     <!-- site-header -->
     <div class="topbar">
-      <h1 id="appTitle" class="visually-hidden">La parole des députés</h1>
+      <h1 id="appTitle" class="visually-hidden">La parole des député·es</h1>
       <div class="summary-strip" id="summaryStrip"></div>
-      <div class="topbar-controls">
-        <div class="period-control" id="periodControl">
-          <label class="field">
-            <span>Période</span>
-            <select id="periodSelect"></select>
-          </label>
-          <div class="period-custom" id="periodCustom" hidden>
-            <label class="field">
-              <span>Du</span>
-              <input id="periodFrom" type="month" />
-            </label>
-            <label class="field">
-              <span>Au</span>
-              <input id="periodTo" type="month" />
-            </label>
-          </div>
-        </div>
-        <div class="mode-toggle" role="group" aria-label="Niveau de détail">
-          <button class="mode-button is-active" type="button" data-audience-mode="citizen">Simple</button>
-          <button class="mode-button" type="button" data-audience-mode="scientific">Détaillé</button>
-        </div>
-        <span class="quota-chip" id="quotaChip" tabindex="0">Gratuit · 10 analyses sans inscription</span>
-      </div>
+      <span class="quota-chip" id="quotaChip" tabindex="0">Gratuit · 10 analyses sans inscription</span>
     </div>
 
     <main class="app-shell" id="contenu" tabindex="-1">
-      <section class="chamber-panel" id="chamberPanel" aria-label="Carte de l'hémicycle">
+      <section class="tool-find" aria-label="Chercher et filtrer">
         <div class="toolbar">
           <label class="field search-field">
-            <span>Chercher un député</span>
+            <span>Chercher un·e député·e</span>
             <input id="searchInput" type="search" autocomplete="off" placeholder="Nom ou commune" />
           </label>
-          <label class="field">
-            <span>Groupe</span>
-            <select id="partyFilter"></select>
-          </label>
-          <label class="field theme-field">
-            <span>Thème</span>
-            <div class="theme-combobox">
-              <input id="themeSearch" type="search" autocomplete="off" placeholder="Tous les thèmes" />
-              <div class="theme-menu" id="themeMenu" hidden></div>
+          <details class="filters" id="filtersPanel">
+            <summary class="filters-toggle">
+              <svg class="filters-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4" /></svg>
+              Filtrer
+            </summary>
+            <div class="filters-body">
+              <label class="field">
+                <span>Groupe</span>
+                <select id="partyFilter"></select>
+              </label>
+              <label class="field theme-field">
+                <span>Thème</span>
+                <div class="theme-combobox">
+                  <input id="themeSearch" type="search" autocomplete="off" placeholder="Tous les thèmes" />
+                  <div class="theme-menu" id="themeMenu" hidden></div>
+                </div>
+              </label>
+              <div class="period-control" id="periodControl">
+                <label class="field">
+                  <span>Période</span>
+                  <select id="periodSelect"></select>
+                </label>
+                <div class="period-custom" id="periodCustom" hidden>
+                  <label class="field">
+                    <span>Du</span>
+                    <input id="periodFrom" type="month" />
+                  </label>
+                  <label class="field">
+                    <span>Au</span>
+                    <input id="periodTo" type="month" />
+                  </label>
+                </div>
+              </div>
+              <div class="field">
+                <span>Taille des sièges</span>
+                <div class="segmented" id="seatSizeGroup" role="group" aria-label="Taille des sièges">
+                  <button type="button" data-seat-metric="speeches" aria-pressed="false">Interventions</button>
+                  <button type="button" data-seat-metric="words" class="is-active" aria-pressed="true">Mots</button>
+                </div>
+              </div>
+              <div class="field">
+                <span>Niveau de détail</span>
+                <div class="segmented mode-toggle" role="group" aria-label="Niveau de détail">
+                  <button class="mode-button is-active" type="button" data-audience-mode="citizen">Simple</button>
+                  <button class="mode-button" type="button" data-audience-mode="scientific">Détaillé</button>
+                </div>
+              </div>
+              <label class="toggle-field">
+                <input id="showOthers" type="checkbox" />
+                <span>Inclure le gouvernement et les autres intervenant·es</span>
+              </label>
             </div>
-          </label>
-          <div class="field">
-            <span>Taille des sièges</span>
-            <div class="segmented" id="seatSizeGroup" role="group" aria-label="Taille des sièges">
-              <button type="button" data-seat-metric="speeches" aria-pressed="false">Interventions</button>
-              <button type="button" data-seat-metric="words" class="is-active" aria-pressed="true">Mots</button>
-            </div>
-          </div>
-          <label class="toggle-field">
-            <input id="showOthers" type="checkbox" />
-            <span>Afficher le gouvernement et les autres intervenants</span>
-          </label>
+          </details>
         </div>
-
         <div class="search-results" id="searchResults"></div>
         <div class="theme-context" id="themeContext" hidden></div>
-
-        <div class="chamber-wrap">
-          <p class="seat-scale-note" id="seatScaleNote"></p>
-          <svg id="chamberSvg" viewBox="0 0 1000 640" role="img" aria-label="Répartition des groupes en hémicycle"></svg>
-          <div class="legend" id="partyLegend"></div>
-        </div>
       </section>
 
-      <aside class="analysis-panel">
+      <div class="analysis-panel">
         <div class="tabs" id="analysisTabs" role="tablist" aria-label="Sections d'analyse">
-          <button class="tab is-active" data-tab="themes" type="button">Thèmes</button>
-          <button class="tab" data-tab="depute" type="button">Député</button>
-          <button class="tab" data-tab="groupe" type="button">Groupe</button>
-          <button class="tab" data-tab="assemblee" type="button">Assemblée</button>
-          <button class="tab" data-tab="votes" type="button">Votes</button>
-          <button class="tab" data-tab="textes" type="button">Textes</button>
-          <button class="tab" data-tab="auditions" type="button">Auditions</button>
-          <button class="tab scientific-only" data-tab="style" type="button">Style</button>
+          <button class="tab is-active" id="tab-themes" role="tab" aria-selected="true" aria-controls="analysisContent" data-tab="themes" type="button">Thèmes</button>
+          <button class="tab" id="tab-depute" role="tab" aria-selected="false" aria-controls="analysisContent" tabindex="-1" data-tab="depute" type="button">Député·e</button>
+          <button class="tab" id="tab-groupe" role="tab" aria-selected="false" aria-controls="analysisContent" tabindex="-1" data-tab="groupe" type="button">Groupe</button>
+          <button class="tab" id="tab-assemblee" role="tab" aria-selected="false" aria-controls="analysisContent" tabindex="-1" data-tab="assemblee" type="button">Assemblée</button>
+          <button class="tab" id="tab-votes" role="tab" aria-selected="false" aria-controls="analysisContent" tabindex="-1" data-tab="votes" type="button">Votes</button>
+          <button class="tab" id="tab-textes" role="tab" aria-selected="false" aria-controls="analysisContent" tabindex="-1" data-tab="textes" type="button">Textes</button>
+          <button class="tab" id="tab-auditions" role="tab" aria-selected="false" aria-controls="analysisContent" tabindex="-1" data-tab="auditions" type="button">Auditions</button>
+          <button class="tab scientific-only" id="tab-style" role="tab" aria-selected="false" aria-controls="analysisContent" tabindex="-1" data-tab="style" type="button">Style</button>
         </div>
-        <div id="analysisContent"></div>
-      </aside>
+        <div id="analysisContent" role="tabpanel" aria-labelledby="tab-themes" tabindex="0"></div>
+        <section class="chamber-panel" id="chamberPanel" aria-label="Carte de l'hémicycle">
+          <div class="chamber-wrap">
+            <p class="seat-scale-note" id="seatScaleNote"></p>
+            <svg id="chamberSvg" viewBox="0 0 1000 640" role="img" aria-label="Répartition des groupes en hémicycle"></svg>
+            <div class="legend" id="partyLegend"></div>
+          </div>
+        </section>
+      </div>
     </main>
 
     <!-- site-footer -->
@@ -200,6 +209,6 @@
     <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
     <script src="quota-gate.js?v=entete-1"></script>
-    <script src="app.js?v=entete-1"></script>
+    <script src="app.js?v=outil-1"></script>
   </body>
 </html>

@@ -406,13 +406,13 @@ main:focus {
   }
 }
 
+/* The tool's figures: one light line under the header, never the first
+   thing a phone shows. */
 .topbar {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "summary controls";
-  align-items: end;
-  gap: 14px 24px;
-  padding: 16px 28px 14px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) 18px;
   border-bottom: 1px solid var(--line);
   background: var(--bg-surface);
 }
@@ -443,34 +443,6 @@ main:focus {
   height: 26px;
 }
 
-.mode-toggle {
-  display: inline-flex;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--bg-surface);
-}
-
-.mode-button {
-  min-height: 32px;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-  font-size: 0.78rem;
-  font-weight: 800;
-  padding: 6px 13px;
-}
-
-.mode-button.is-active {
-  background: var(--accent-soft);
-  color: var(--accent-dark);
-}
-
-.mode-button:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -2px;
-}
 
 .eyebrow {
   margin: 0 0 5px;
@@ -505,47 +477,74 @@ h3 {
 }
 
 .summary-strip {
-  grid-area: summary;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(96px, auto)) minmax(120px, 190px);
-  gap: 8px;
-}
-
-.metric {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-4);
   min-width: 0;
-  padding: 8px 11px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--bg-surface);
-}
-
-.metric-value {
-  display: block;
-  font-size: 1.02rem;
-  font-weight: 800;
-  line-height: 1.1;
-}
-
-.metric-label {
-  display: block;
-  margin-top: 3px;
-  color: var(--muted);
-  font-size: 0.72rem;
+  overflow-x: auto;
+  scrollbar-width: none;
   white-space: nowrap;
 }
 
-.app-shell {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(380px, 470px);
-  gap: 18px;
-  padding: 18px;
+.summary-strip::-webkit-scrollbar {
+  display: none;
 }
 
-.chamber-panel,
+.summary-figures {
+  display: flex;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.metric {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.metric-value {
+  color: var(--text-primary);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The tool, mobile first: search and filters, the tabs, the hemicycle as a
+   preview, then the tab panel. On wider screens the hemicycle moves to the
+   left and the tabs with their panel to the right. */
+.app-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-3) var(--space-8);
+}
+
 .analysis-panel {
+  display: contents;
+}
+
+/* The hemicycle follows the tab panel in the page (keyboard users reach the
+   panel before 577 seats) but shows above it on phones, as a preview. */
+.tabs {
+  order: 1;
+}
+
+.chamber-panel {
+  order: 2;
+}
+
+#analysisContent {
+  order: 3;
+}
+
+.tool-find,
+.chamber-panel,
+#analysisContent {
   min-width: 0;
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   background: var(--panel);
   box-shadow: var(--shadow);
 }
@@ -554,35 +553,93 @@ h3 {
   overflow: hidden;
 }
 
-.analysis-panel {
-  align-self: start;
-  max-height: calc(100vh - 148px);
-  overflow: auto;
+#analysisContent:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
-  gap: 10px 12px;
-  padding: 14px;
-  border-bottom: 1px solid var(--line);
-  background: var(--bg-surface);
+  gap: var(--space-3);
+  padding: var(--space-3);
 }
 
 .search-field {
-  flex: 1 1 180px;
-  min-width: min(180px, 100%);
-}
-
-.theme-field {
   flex: 1 1 220px;
   min-width: min(220px, 100%);
 }
 
-.toolbar > .field,
-.toolbar > .toggle-field {
-  flex: 0 0 auto;
+/* « Filtrer »: one panel, folded on phones (no script needed), open as a
+   toolbar on wider screens (app.js opens it). */
+.filters {
+  flex: 1 1 100%;
+}
+
+.filters-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--strong-line);
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 700;
+  list-style: none;
+}
+
+.filters-toggle::-webkit-details-marker {
+  display: none;
+}
+
+.filters-toggle::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin-left: var(--space-1);
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.filters[open] > .filters-toggle {
+  background: var(--brand-nuit);
+  border-color: var(--brand-nuit);
+  color: var(--brand-glace);
+}
+
+.filters[open] > .filters-toggle::after {
+  transform: translateY(2px) rotate(-135deg);
+}
+
+.filters-toggle:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.filters-icon {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.filters-body {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.filters-body > .field,
+.filters-body > .period-control {
+  min-width: 0;
 }
 
 .field {
@@ -628,24 +685,31 @@ h3 {
 }
 
 .toggle-field {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 39px;
+  gap: var(--space-2);
+  min-height: 44px;
+  min-width: 0;
   color: var(--ink);
+  font-size: 14px;
   font-weight: 700;
+  line-height: 20px;
+  cursor: pointer;
 }
 
 .toggle-field input {
-  width: 17px;
-  height: 17px;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
   accent-color: var(--accent);
 }
 
 .segmented {
   display: inline-flex;
   flex-shrink: 0;
-  min-height: 39px;
+  width: fit-content;
+  min-height: 44px;
   overflow: hidden;
   border: 1px solid var(--strong-line);
   border-radius: var(--radius-pill);
@@ -659,8 +723,14 @@ h3 {
   background: transparent;
   color: var(--ink);
   cursor: pointer;
+  font-size: 14px;
   font-weight: 700;
-  padding: 8px 12px;
+  padding: 8px 14px;
+}
+
+.segmented button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -4px;
 }
 
 .segmented button:last-child {
@@ -798,14 +868,13 @@ h3 {
 
 .chamber-wrap {
   position: relative;
-  min-height: 610px;
-  padding: 6px 12px 16px;
+  padding: var(--space-2) var(--space-3) var(--space-4);
 }
 
 #chamberSvg {
   display: block;
   width: 100%;
-  min-height: 560px;
+  height: auto;
 }
 
 .grid-arc {
@@ -969,24 +1038,12 @@ span.swatch.vote-mark.vote-abstention {
   border: 1px solid var(--border-subtle);
 }
 
-.tabs,
 .subtabs {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  padding: 12px;
-  border-bottom: 1px solid var(--line);
-  background: var(--bg-surface);
 }
 
-.subtabs {
-  flex-wrap: wrap;
-  padding: 0;
-  border-bottom: 0;
-  background: transparent;
-}
-
-.tab,
 .subtab {
   min-height: 34px;
   border: 1px solid var(--line);
@@ -998,7 +1055,6 @@ span.swatch.vote-mark.vote-abstention {
   padding: 7px 11px;
 }
 
-.tab.is-active,
 .subtab.is-active {
   border-color: var(--accent);
   background: var(--accent-soft);
@@ -1727,34 +1783,7 @@ span.swatch.vote-mark.vote-abstention {
   cursor: wait;
 }
 
-@media (max-width: 1080px) {
-  .topbar {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      "controls controls"
-      "summary summary";
-  }
-
-  .summary-strip {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-
-  .app-shell {
-    grid-template-columns: 1fr;
-  }
-
-  .analysis-panel {
-    max-height: none;
-  }
-}
-
 @media (max-width: 720px) {
-  .topbar,
-  .app-shell {
-    padding-left: 12px;
-    padding-right: 12px;
-  }
-
   /* The free quota only shows on small screens once it runs low. */
   .quota-chip:not(.is-low) {
     display: none;
@@ -1762,18 +1791,6 @@ span.swatch.vote-mark.vote-abstention {
 
   .brand-logo img {
     height: 20px;
-  }
-
-  .chamber-wrap {
-    min-height: 430px;
-  }
-
-  #chamberSvg {
-    min-height: 390px;
-  }
-
-  .summary-strip {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .stat-grid,
@@ -1993,24 +2010,15 @@ body:not([data-mode="scientific"]) .scientific-only {
   display: none;
 }
 
-.topbar-controls {
-  grid-area: controls;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  justify-content: end;
-  gap: 10px;
-}
-
 .period-control {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
-.period-control .field select {
-  min-width: 210px;
+.period-control > .field {
+  flex: 1 1 200px;
 }
 
 .period-custom {
@@ -2023,19 +2031,19 @@ body:not([data-mode="scientific"]) .scientific-only {
 }
 
 .period-custom input {
-  min-width: 150px;
+  min-width: 0;
 }
 
 .summary-period {
-  align-self: center;
-  margin: 0 0 0 4px;
+  margin: 0;
   color: var(--muted);
-  font-size: 0.76rem;
-  line-height: 1.35;
+  font-size: 14px;
+  line-height: 20px;
 }
 
 .summary-period span {
-  display: block;
+  color: var(--text-primary);
+  font-weight: 700;
 }
 
 .source-note a,
@@ -2044,15 +2052,21 @@ body:not([data-mode="scientific"]) .scientific-only {
 }
 
 .fiche-block {
-  margin-top: 8px;
-  padding-top: 4px;
+  margin-top: var(--space-6);
+  padding-top: var(--space-6);
   border-top: 1px solid var(--line);
 }
 
+/* Section titles of the deputy sheet: h3 of the brand, sentence case. */
 .fiche-block > .section-title {
-  margin-top: 14px;
-  font-size: 0.95rem;
-  color: var(--accent-dark);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  color: var(--text-primary);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 26px;
 }
 
 .sub-title {
@@ -2399,60 +2413,101 @@ button.party-pill {
   font-size: 0.78rem;
 }
 
-.pos-badge {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: 6px;
-  font-size: 0.74rem;
-  font-weight: 800;
-  vertical-align: 1px;
-}
-
-.pos-pour,
 .level-favorable,
 .level-plutot-favorable {
   background: var(--vote-pour);
   color: var(--text-on-highlight);
   box-shadow: inset 0 0 0 1.5px var(--vote-contour);
 }
-.pos-contre,
 .level-defavorable,
 .level-plutot-defavorable {
   background: var(--vote-contre);
   color: var(--brand-glace);
 }
+
+/* A position (pour, contre, abstention...) is a neutral pill with its vote
+   mark (DESIGN.md § 7): shape and written label carry the camp, so a list of
+   votes never floods the screen in Surligneur. */
+.pos-pour { --pos-mark: var(--vote-pour); --pos-edge: var(--vote-contour); }
+.pos-contre {
+  --pos-mark: linear-gradient(135deg, var(--vote-contre) 0 42%, var(--brand-glace) 42% 58%, var(--vote-contre) 58%);
+  --pos-edge: var(--vote-contre);
+}
 .pos-abstention {
-  background: var(--vote-abstention);
-  color: var(--text-primary);
-  box-shadow: inset 0 0 0 1.5px var(--vote-contour);
+  --pos-mark:
+    linear-gradient(to top, var(--vote-abstention) 50%, transparent 50%),
+    repeating-linear-gradient(135deg, var(--vote-contour) 0 1px, var(--vote-abstention) 1px 3px);
+  --pos-edge: var(--vote-contour);
+}
+.pos-non-votant { --pos-mark: var(--bg-surface); --pos-edge: var(--border-control); }
+.pos-absent { --pos-mark: var(--border-subtle); --pos-edge: var(--border-subtle); }
+.pos-none { --pos-mark: transparent; --pos-edge: var(--border-control); }
+
+.pos-badge::before,
+.group-chip::after,
+.vote-group-pos::before {
+  content: "";
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--pos-mark);
+  box-shadow: inset 0 0 0 1.5px var(--pos-edge);
 }
 
-.pos-non-votant,
-.pos-absent,
-.pos-none {
-  background: var(--bg-soft);
-  color: var(--muted);
+.pos-none::before,
+.pos-none .vote-group-pos::before {
+  box-shadow: none;
+  border: 1.5px dashed var(--pos-edge);
+}
+
+.pos-absent::before {
+  width: 6px;
+  height: 6px;
+  margin-inline: 3px;
+}
+
+.pos-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px 2px 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 20px;
 }
 
 .group-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .group-chip {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 7px 2px 5px;
-  border-radius: 999px;
-  font-size: 0.72rem;
+  gap: 5px;
+  padding: 2px 6px 2px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface);
+  font-size: 12px;
   font-weight: 700;
+  line-height: 18px;
 }
 
 .group-chip .swatch {
   width: 9px;
   height: 9px;
+}
+
+.group-chip::after {
+  width: 10px;
+  height: 10px;
 }
 
 .more-block summary {
@@ -2678,43 +2733,50 @@ button.party-pill {
   gap: 6px;
 }
 
-.share-button {
-  border: 1px solid var(--accent);
-  border-radius: 999px;
-  background: var(--panel);
-  color: var(--accent-dark);
+/* Suivre is the primary action (Nuit pill), Partager the secondary one
+   (outline pill), as the Button component of DESIGN.md § 6. */
+.share-button,
+.follow-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 var(--space-4);
+  border: 1.5px solid var(--brand-nuit);
+  border-radius: var(--radius-pill);
   cursor: pointer;
-  padding: 5px 11px;
   font: inherit;
-  font-size: 0.78rem;
-  font-weight: 800;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: transform 120ms ease;
 }
 
-.share-button:hover,
-.share-button:focus-visible,
-.share-button[aria-expanded="true"] {
-  background: var(--accent);
-  color: var(--brand-glace);
-  outline: none;
+.share-button {
+  border-color: var(--border-control);
+  background: var(--bg-surface);
+  color: var(--text-primary);
 }
 
 .follow-button {
-  border: 1px solid var(--accent);
-  border-radius: 999px;
-  background: var(--accent);
+  background: var(--brand-nuit);
   color: var(--brand-glace);
-  cursor: pointer;
-  padding: 5px 11px;
-  font: inherit;
-  font-size: 0.78rem;
-  font-weight: 800;
 }
 
-.follow-button:hover,
+.share-button:hover,
+.follow-button:hover {
+  transform: translateY(-1px);
+}
+
+.share-button[aria-expanded="true"] {
+  border-color: var(--brand-nuit);
+  background: var(--bg-soft);
+}
+
+.share-button:focus-visible,
 .follow-button:focus-visible {
-  background: var(--accent-dark);
-  border-color: var(--accent-dark);
-  outline: none;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .follow-button.is-on {
@@ -2865,29 +2927,9 @@ button.party-pill {
   font-size: 0.82rem;
 }
 
-@media (max-width: 1080px) {
-  .topbar-controls {
-    justify-content: start;
-  }
-
-  .summary-period {
-    grid-column: 1 / -1;
-    margin-left: 0;
-  }
-
-  .summary-period span {
-    display: inline;
-  }
-}
-
 @media (max-width: 720px) {
   .group-grid {
     grid-template-columns: 1fr;
-  }
-
-  .period-control .field select,
-  .period-custom input {
-    min-width: 0;
   }
 }
 
@@ -3477,19 +3519,30 @@ span.vote-mark.vote-abstention {
 
 .vote-group-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 6px;
-  margin: 8px 0 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(176px, 100%), 1fr));
+  gap: var(--space-2);
+  margin: var(--space-2) 0 var(--space-3);
 }
 
+/* Neutral cells: the group's color is a small data dot, the position a vote
+   mark next to its written label. */
 .vote-group-cell {
   display: flex;
-  gap: 6px;
+  gap: var(--space-2);
   align-items: center;
-  padding: 5px 9px;
-  border-radius: 999px;
-  font-size: 0.85rem;
+  min-height: 40px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 20px;
   cursor: help;
+}
+
+.vote-group-cell .swatch {
+  flex: none;
 }
 
 .vote-group-name {
@@ -3497,7 +3550,11 @@ span.vote-mark.vote-abstention {
 }
 
 .vote-group-pos {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   margin-left: auto;
+  color: var(--text-muted);
   font-weight: 700;
 }
 
@@ -3508,15 +3565,56 @@ span.vote-mark.vote-abstention {
   align-items: center;
 }
 
-/* Five main tabs share one row in the side panel. */
+/* The analysis tabs: a pill segmented control, the active tab in Nuit. On
+   a phone the row scrolls sideways instead of wrapping. */
 .tabs {
-  gap: 4px;
+  position: relative;
+  display: flex;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-1);
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow);
+  scrollbar-width: none;
+  scroll-padding-inline: var(--space-4);
 }
 
-.tabs .tab {
-  flex: 1 1 auto;
-  padding: 7px 6px;
-  font-size: 0.86rem;
+.tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.tab {
+  position: relative;
+  flex: 1 0 auto;
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.tab:hover {
+  color: var(--text-primary);
+  background: var(--bg-soft);
+}
+
+.tab.is-active {
+  background: var(--brand-nuit);
+  color: var(--brand-glace);
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+  box-shadow: inset 0 0 0 4px var(--bg-surface);
 }
 
 /* « Textes » tab */
@@ -3676,6 +3774,291 @@ span.vote-mark.vote-abstention {
 .hearing-upcoming {
   background: var(--brand-surligneur);
   color: var(--text-on-highlight);
+}
+
+/* ------------------------------------------------------------------ tool */
+/* /hemicycle after the Hemiscope redesign (audit of 2026-12-08, step 4). */
+
+.quota-chip {
+  flex: none;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.seat-touch-hint {
+  display: none;
+}
+
+.toolbar .search-field input {
+  min-height: 44px;
+  border-radius: var(--radius-pill);
+  padding-inline: var(--space-4);
+}
+
+/* The chosen theme closes the search card. */
+.tool-find .theme-context {
+  border-top: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+
+.theme-context[hidden] {
+  display: none;
+}
+
+/* Tags (DESIGN.md § 6): Lavande for the kind, outline for an attribute. */
+.tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-pill);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 18px;
+}
+
+.tag-lavande {
+  background: var(--tag-bg);
+  color: var(--brand-nuit);
+}
+
+.tag-row .party-pill {
+  min-height: 28px;
+  padding: 0 var(--space-3);
+  border: 1.5px solid var(--text-primary);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* The deputy sheet: name, tags, seat, period, then the two actions. */
+.fiche .detail-header {
+  gap: var(--space-2);
+  margin-bottom: 0;
+}
+
+.person-name {
+  margin: var(--space-1) 0 0;
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 34px;
+  letter-spacing: -0.01em;
+}
+
+.fiche .detail-header .seat-line {
+  margin: var(--space-1) 0 0;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.fiche .detail-header .source-note {
+  margin: 0;
+}
+
+.fiche .title-actions {
+  justify-content: start;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.fiche .title-actions .follow-button,
+.fiche .title-actions .share-button {
+  min-height: 44px;
+  padding-inline: var(--space-6);
+}
+
+.back-link {
+  min-height: 44px;
+}
+
+.back-link:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.fiche .sub-title {
+  margin: var(--space-4) 0 var(--space-2);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 24px;
+}
+
+.close-button {
+  width: 44px;
+  height: 44px;
+  font-size: 20px;
+}
+
+.close-button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@media (max-width: 900px) {
+  /* The hemicycle bleeds to the screen edges: every pixel of width makes the
+     seats bigger. */
+  .chamber-panel {
+    margin-inline: calc(-1 * var(--space-3));
+    border-inline: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .chamber-wrap {
+    padding: var(--space-2) var(--space-1) var(--space-3);
+  }
+
+  .seat-scale-note,
+  .legend {
+    padding-inline: var(--space-3);
+  }
+
+  .seat-touch-hint {
+    display: inline;
+    color: var(--text-primary);
+  }
+
+  .tabs {
+    position: sticky;
+    top: var(--space-2);
+    z-index: 3;
+  }
+
+  .search-results {
+    padding: 0 var(--space-3) var(--space-3);
+  }
+
+  .search-field {
+    flex: 1 1 150px;
+    min-width: 0;
+  }
+
+  /* The group legend scrolls sideways instead of taking four rows. */
+  .legend {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: var(--space-1);
+  }
+
+  .legend .legend-item {
+    flex: none;
+  }
+
+  .filters {
+    flex-basis: auto;
+  }
+
+  .filters[open] {
+    flex-basis: 100%;
+  }
+
+  .toolbar:has(.filters[open]) .search-field {
+    flex-basis: 100%;
+  }
+
+  /* On a phone the deputy sheet takes the whole screen, its close button
+     always in reach. */
+  .detail-dialog#politicianDialog {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+  }
+}
+
+@media (min-width: 901px) {
+  .topbar {
+    padding-inline: var(--space-6);
+  }
+
+  .app-shell {
+    grid-template-columns: minmax(0, 1fr) minmax(420px, 580px);
+    grid-template-rows: auto auto 1fr;
+    grid-template-areas:
+      "find find"
+      "chamber tabs"
+      "chamber content";
+    column-gap: var(--space-4);
+    row-gap: 0;
+    padding: var(--space-4) var(--space-6) var(--space-8);
+  }
+
+  .tool-find {
+    grid-area: find;
+    margin-bottom: var(--space-4);
+  }
+
+  .tool-find .toolbar {
+    align-items: start;
+  }
+
+  .tab {
+    padding-inline: 10px;
+  }
+
+  .chamber-panel {
+    grid-area: chamber;
+    align-self: start;
+  }
+
+  .tabs {
+    grid-area: tabs;
+    margin-bottom: var(--space-3);
+  }
+
+  #analysisContent {
+    grid-area: content;
+    align-self: start;
+    max-height: calc(100vh - 120px);
+    overflow: auto;
+  }
+
+  /* Wide screens: the filters form one toolbar, always open. */
+  .filters {
+    flex: 3 1 640px;
+  }
+
+  .filters[open] > .filters-toggle {
+    display: none;
+  }
+
+  .filters-body {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: var(--space-3);
+    margin-top: 0;
+  }
+
+  .filters-body > .field,
+  .filters-body > .period-control {
+    flex: 1 1 160px;
+  }
+
+  .filters-body > .theme-field {
+    flex-basis: 200px;
+  }
+
+  .filters-body > .field:has(.segmented) {
+    flex: 0 0 auto;
+  }
+
+  .filters-body > .toggle-field {
+    flex: 1 1 100%;
+    min-height: 32px;
+  }
 }
 
 /* ------------------------------------------------------------------ home */
