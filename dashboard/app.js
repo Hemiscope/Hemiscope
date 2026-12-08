@@ -1413,6 +1413,14 @@ function renderChamber() {
   const vote = currentVote();
   const showSeatNames = state.partyFilter !== "ALL";
   chamberSvg.replaceChildren();
+  if (vote) {
+    // Abstention seats carry a hatched half-disc, drawn in Nuit (DESIGN.md § 7).
+    const defs = svgEl("defs");
+    const hatch = svgEl("pattern", { id: "voteHatch", width: 3, height: 3, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" });
+    hatch.appendChild(svgEl("rect", { width: 1.1, height: 3, class: "vote-hatch-line" }));
+    defs.appendChild(hatch);
+    chamberSvg.appendChild(defs);
+  }
 
   SEAT_ROW_RADII.forEach((radius) => {
     chamberSvg.appendChild(svgEl("path", { d: arcPath(500, 585, radius, 160, 20), class: "grid-arc" }));
@@ -1516,6 +1524,24 @@ function renderChamber() {
     title.textContent = label;
     dot.appendChild(title);
     dots.appendChild(dot);
+    // The shape, not only the color, tells the camps apart: contre is barred,
+    // abstention is a hatched half-disc.
+    if (voteClass.includes("vote-contre") || voteClass.includes("vote-abstention")) {
+      const r = radius * 0.72;
+      const mark = voteClass.includes("vote-contre")
+        ? svgEl("line", {
+            x1: (x - r * 0.7).toFixed(2),
+            y1: (y + r * 0.7).toFixed(2),
+            x2: (x + r * 0.7).toFixed(2),
+            y2: (y - r * 0.7).toFixed(2),
+            class: `vote-shape vote-shape-contre${filtered ? " is-filtered" : ""}`,
+          })
+        : svgEl("path", {
+            d: `M ${(x - radius).toFixed(2)} ${y.toFixed(2)} A ${radius.toFixed(2)} ${radius.toFixed(2)} 0 0 0 ${(x + radius).toFixed(2)} ${y.toFixed(2)} Z`,
+            class: `vote-shape vote-shape-abstention${filtered ? " is-filtered" : ""}`,
+          });
+      dots.appendChild(mark);
+    }
     if (showSeatNames && !filtered) {
       const point = seatLabelPoint(x, y, 7 + radius);
       const text = svgEl("text", { x: point.x.toFixed(1), y: point.y.toFixed(1), class: "seat-name", "font-size": String(nameSize) });

@@ -453,10 +453,51 @@ h3 {
 }
 
 .seat-dot.vote-mark:hover,
-.seat-dot.vote-mark:focus,
+.seat-dot.vote-mark:focus {
+  stroke: var(--text-accent);
+  stroke-width: 2.4;
+}
+
 .seat-dot.vote-mark.is-selected {
   stroke: var(--text-accent);
-  stroke-width: 2.6;
+  stroke-width: 3.4;
+}
+
+.vote-shape {
+  pointer-events: none;
+}
+
+.vote-shape-contre {
+  stroke: var(--brand-glace);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.vote-shape-abstention {
+  fill: url(#voteHatch);
+}
+
+.vote-hatch-line {
+  fill: var(--vote-contour);
+}
+
+.vote-shape.is-filtered {
+  opacity: 0.12;
+}
+
+span.swatch.vote-contre {
+  background: linear-gradient(
+    135deg,
+    var(--vote-contre) 0 44%,
+    var(--brand-glace) 44% 56%,
+    var(--vote-contre) 56%
+  );
+}
+
+span.swatch.vote-mark.vote-abstention {
+  background:
+    linear-gradient(to top, var(--vote-abstention) 50%, transparent 50%),
+    repeating-linear-gradient(135deg, var(--vote-contour) 0 1px, var(--vote-abstention) 1px 3px);
 }
 
 .party-arc {
@@ -1673,7 +1714,12 @@ h3 {
   padding: 72px 56px 60px;
   border-radius: 14px;
   background:
-    linear-gradient(90deg, var(--bg-overlay) 0%, var(--bg-overlay) 50%, var(--bg-overlay) 100%),
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--brand-nuit) 90%, transparent) 0%,
+      color-mix(in srgb, var(--brand-nuit) 74%, transparent) 50%,
+      color-mix(in srgb, var(--brand-nuit) 30%, transparent) 100%
+    ),
     url("/assets/hemicycle.jpg") center 35% / cover no-repeat;
   color: var(--brand-glace);
 }
@@ -1949,7 +1995,10 @@ h3 {
   .landing-hero {
     padding: 44px 22px 36px;
     background:
-      linear-gradient(var(--bg-overlay), var(--bg-overlay)),
+      linear-gradient(
+        color-mix(in srgb, var(--brand-nuit) 80%, transparent),
+        color-mix(in srgb, var(--brand-nuit) 80%, transparent)
+      ),
       url("/assets/hemicycle.jpg") center / cover no-repeat;
   }
 }
