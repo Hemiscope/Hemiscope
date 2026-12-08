@@ -22,7 +22,7 @@
 - Un seul surligneur `.hl` par écran, sur 2 à 5 mots, sur une seule ligne (`white-space: nowrap`). Jamais sur un camp ni sur l'issue d'un vote ; l'issue (« Adopté », « Rejeté ») en style neutre.
 - Mêmes règles pour chaque député·e et chaque groupe ; pas de classement « meilleur / pire » ; chaque chiffre renvoie à sa source officielle.
 - Mention IA (décision du mainteneur, 8 décembre 2026), mot pour mot : « Écrit par une IA à partir des débats, non relu. Chaque phrase cite sa source. Généré le <date>. » suivi du lien « Notre méthode » vers `/methode`. Elle ne nomme jamais le modèle.
-- Fiches texte et scrutin hors quota (décision 1 de `roadmap.md`, D-003). Fiche député·e : hors quota, sous réserve de la décision du mainteneur demandée le 8 décembre 2026 (voir tâche 7) ; si elle est comptée, seule la tâche 8 change.
+- Fiches texte et scrutin hors quota (décision 1 de `roadmap.md`, D-003). Fiche député·e hors quota elle aussi (décision du mainteneur, 8 décembre 2026) : elle ne montre que des données publiques ; le quota reste sur les analyses de l'outil `/hemicycle`.
 - La page d'accueil ne montre que des fonctions en ligne ; toute PR qui ajoute ou change un bloc d'accueil le dit dans sa description (`data-feature`).
 - Une route nouvelle n'est cachée par Cloudflare que si `edge-cache.ts` l'autorise : jamais une réponse qui dépend du visiteur.
 - Les descriptions IA de textes respectent `config.showUnreviewedTexts` exactement comme `/api/texts`.
@@ -308,7 +308,6 @@ deputyPage(id: string): DeputyPage | null
 
   - `null` pour un identifiant inconnu ou un membre du Gouvernement (`NON_DEPUTY_PARTIES`).
   - Les libellés des votes passent par `voteLabel` sauf pour un vote sur l'ensemble, qui prend le titre du dossier.
-  - **Décision attendue** : si le mainteneur choisit de compter la fiche dans le quota, cette tâche ne change pas ; seule la tâche 8 change.
 
 - [ ] **Étape 1 : tests qui échouent** : `deputyPage gives the three markers computed for everyone` ; `deputyPage lists the final votes against the group` (Alice 11 de la fixture) ; `deputyPage lists the dossier the deputy filed` ; `deputyPage returns null for a government member and an unknown id`.
 - [ ] **Étape 2 : lancer.** Attendu : échec.
@@ -328,7 +327,7 @@ deputyPage(id: string): DeputyPage | null
 - Produit :
   - `renderDeputyPage(page: DeputyPage, bundle): string`, sections de la maquette : en-tête Nuit sans portrait (nom en `h1` sans surligneur, groupe en pastille, circonscription, bouton « Suivre son activité », lien « Sa fiche à l'Assemblée », phrase d'aide sur l'e-mail, hémicycle de tous les sièges avec le sien en Surligneur et la phrase « Sa place, avec son groupe, à <gauche | au centre | à droite> de l'hémicycle », déduite du tiers de l'hémicycle où tombe le siège) ; « Son activité en séance, depuis <mois année> » (trois repères) ; « Les sujets dont elle ou il <span class="hl">parle le plus</span> » (seul surligneur de la page) ; « Ses votes sur les textes importants » ; « Quand elle ou il a voté autrement que son groupe » ; carte « Texte déposé » ; « Ses dernières prises de parole » ; bande « Lire ces chiffres sans se tromper » (trois questions de la maquette, mot pour mot) ; « Sources ». Accords : « elle » / « il » uniquement si la civilité de `politicians.name` (« Mme » ou « M. ») le dit, sinon « elle ou il ».
   - Le bouton « Suivre » est un `<button data-follow="<id>">` dans le HTML caché ; `fiches.js` `initFollow(button)` lit `/api/follows` (non caché), bascule l'état, et pour un visiteur non connecté ouvre la connexion de `quota-gate.js` (ou renvoie vers `/hemicycle?connexion=1`).
-  - Route `GET /depute/:id{[a-z0-9-]{3,80}}` ; `edgeMaxAge` : `/^\/depute\/[a-z0-9-]{3,80}$/` → un jour (si le mainteneur choisit le quota : pas de cache, et le rendu passe par `metered`).
+  - Route `GET /depute/:id{[a-z0-9-]{3,80}}` ; `edgeMaxAge` : `/^\/depute\/[a-z0-9-]{3,80}$/` → un jour.
   - `<title>` = celui de `pageTitle()` de `app.js` ; `og:image` = la carte existante `/og/depute/<id>.png`.
 
 - [ ] **Étape 1 : tests qui échouent** : `serves the deputy page with three markers and no ranking word` (aucun « meilleur », « pire », « classement » hors de la question « Pourquoi aucun classement ? ») ; `the deputy's seat is the only highlighted seat` ; `a deputy without a seat number is still drawn, last of the group` ; `a former deputy is shown as such, without a highlighted seat` ; `answers 404 for a government member, an unknown id or a malformed id` ; `the cached page holds no personal data` (la réponse ne contient ni e-mail ni état de suivi, et porte `max-age=86400`) ; `one highlight per page`.
@@ -357,7 +356,7 @@ deputyPage(id: string): DeputyPage | null
 ### Tâche 10 : mémoire du projet (dépôt privé, PR séparée)
 
 **Fichiers (dépôt `Hemiscope/strategie`, branche à part) :**
-- Modifier : `docs/wiki/decisions.md` (décision : fiches v2 validées le 8 décembre 2026 ; fiche député·e hors quota ou comptée selon la réponse du mainteneur ; mention IA sans nom de modèle), `docs/wiki/design.md` (« Fiches v2 » passe de « en attente » à « validées, codées par ce plan »), `design/design-system/` (thème `glace` explicite ajouté aux tokens, comme `dashboard/tokens.css`), `docs/wiki/log.md`.
+- Modifier : `docs/wiki/decisions.md` (décision : fiches v2 validées le 8 décembre 2026 ; fiche député·e hors quota, comme la fiche texte ; mention IA sans nom de modèle), `docs/wiki/design.md` (« Fiches v2 » passe de « en attente » à « validées, codées par ce plan »), `design/design-system/` (thème `glace` explicite ajouté aux tokens, comme `dashboard/tokens.css`), `docs/wiki/log.md`.
 
 - [ ] **Étape 1 : écrire les changements** ; aucune donnée personnelle, aucun secret.
 - [ ] **Étape 2 : vérifier** que `design/design-system/tokens` et `dashboard/tokens.css` ont les mêmes valeurs (comparaison des hex à la main ou par `grep -o '#[0-9A-F]\{6\}'` des deux fichiers).
