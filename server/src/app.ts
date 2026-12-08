@@ -124,7 +124,7 @@ function simplePage(title: string, body: string, status = 200): Response {
     <title>${escapeHtml(title)} · Hemiscope</title>
     <link rel="icon" href="/assets/hemiscope-symbole-nuit.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/tokens.css?v=hemiscope-1" />
-    <link rel="stylesheet" href="/styles.css?v=entete-1" />
+    <link rel="stylesheet" href="/styles.css?v=outil-1" />
     ${SITE_MENU_SCRIPT}
   </head>
   <body class="page-body">
