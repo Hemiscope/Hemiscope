@@ -1,0 +1,53 @@
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { edgeMaxAge } from "../src/edge-cache.ts";
+import { startTestApp } from "./helpers.ts";
+
+const DASHBOARD = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "dashboard");
+const PAGES = readdirSync(DASHBOARD).filter((name) => name.endsWith(".html"));
+
+test("every color of the site stylesheet comes from the Hemiscope tokens", () => {
+  const css = readFileSync(path.join(DASHBOARD, "styles.css"), "utf8");
+  const hex = css.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
+  const rgb = css.match(/rgba?\(/g) || [];
+  assert.deepEqual(hex, [], "hex colors belong in tokens.css");
+  assert.deepEqual(rgb, [], "rgb() colors belong in tokens.css");
+});
+
+test("every page loads the tokens, the Hemiscope logo and favicon, and no longer says Polititia", () => {
+  for (const page of PAGES) {
+    const html = readFileSync(path.join(DASHBOARD, page), "utf8");
+    assert.match(html, /<link rel="stylesheet" href="\/tokens\.css\?v=[\w-]+" \/>/, page);
+    assert.match(html, /<link rel="icon" href="\/assets\/hemiscope-symbole-nuit\.svg" type="image\/svg\+xml" \/>/, page);
+    // Public pages get the logo from the shared header (<!-- site-header -->).
+    assert.match(html, /<!-- site-header -->|src="\/assets\/hemiscope-logo-nuit\.svg" alt="Hemiscope"/, page);
+    assert.doesNotMatch(html, /Polititia|logo-polititia/, page);
+  }
+  for (const script of ["app.js", "quota-gate.js", "pages.js", "site-menu.js"]) {
+    const js = readFileSync(path.join(DASHBOARD, script), "utf8");
+    assert.doesNotMatch(js, /Polititia/, script);
+  }
+});
+
+test("the tokens, fonts and logos are served with their types and cached at the edge", async () => {
+  const { request } = await startTestApp();
+  {
+    const expected: Record<string, string> = {
+      "/tokens.css": "text/css; charset=utf-8",
+      "/assets/manrope.woff2": "font/woff2",
+      "/assets/bitcount-single.woff2": "font/woff2",
+      "/assets/hemiscope-logo-nuit.svg": "image/svg+xml",
+      "/assets/hemiscope-logo-glace.svg": "image/svg+xml",
+      "/assets/hemiscope-symbole-nuit.svg": "image/svg+xml",
+    };
+    for (const [url, type] of Object.entries(expected)) {
+      const response = await request(url);
+      assert.equal(response.status, 200, url);
+      assert.equal(response.headers.get("content-type"), type, url);
+      assert.ok(edgeMaxAge(url, new URLSearchParams()) > 0, url);
+    }
+  }
+});

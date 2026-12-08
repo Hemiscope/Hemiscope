@@ -1,0 +1,141 @@
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { startTestApp } from "./helpers.ts";
+
+const DASHBOARD = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "dashboard");
+
+// Public page -> the link the header (or footer) marks as the current page.
+const PAGES: Record<string, string> = {
+  "/": 'href="/"',
+  "/hemicycle": 'href="/hemicycle?onglet=depute"',
+  "/hemicycle?onglet=votes": 'href="/hemicycle?onglet=votes"',
+  "/agenda": 'href="/agenda"',
+  "/methode": 'href="/methode"',
+  "/a-propos": 'href="/a-propos"',
+  "/conditions": 'href="/conditions"',
+};
+
+const NAV_LINKS = [
+  ["/hemicycle?onglet=depute", "Député·es"],
+  ["/hemicycle?onglet=votes", "Votes"],
+  ["/agenda", "Agenda"],
+  ["/methode", "Méthode"],
+  ["/a-propos", "À propos"],
+];
+
+function mainNav(html: string): string {
+  const nav = html.match(/<nav class="site-nav"[^>]*>[\s\S]*?<\/nav>/)?.[0];
+  assert.ok(nav, "the page has the site navigation");
+  return nav;
+}
+
+function count(html: string, pattern: RegExp): number {
+  return (html.match(pattern) || []).length;
+}
+
+test("every public page gets the same header and footer from the server", async () => {
+  const { request } = await startTestApp();
+  const navs = new Set<string>();
+  for (const [url, current] of Object.entries(PAGES)) {
+    const response = await request(url);
+    assert.equal(response.status, 200, url);
+    const html = await response.text();
+    assert.doesNotMatch(html, /<!-- site-(header|footer) -->/, url);
+    assert.equal(count(html, /<header class="site-top"/g), 1, url);
+    assert.equal(count(html, /<footer class="site-foot"/g), 1, url);
+
+    const nav = mainNav(html);
+    for (const [href, label] of NAV_LINKS) {
+      assert.match(nav, new RegExp(`<a href="${href.replace(/[?]/g, "\\?")}"[^>]*>${label}</a>`), `${url} ${label}`);
+    }
+    navs.add(nav.replace(/ aria-current="page"/g, ""));
+
+    assert.equal(count(html, /aria-current="page"/g), 1, url);
+    assert.match(html, new RegExp(`<a [^>]*${current.replace(/[?]/g, "\\?")}[^>]*aria-current="page"`), url);
+
+    assert.match(html, /<a class="skip-link" href="#contenu">Aller au contenu<\/a>/, url);
+    assert.equal(count(html, /id="contenu"/g), 1, url);
+    assert.match(html, /aria-controls="siteNav" aria-expanded="false"/, url);
+    assert.match(html, /<script src="\/site-menu\.js\?v=[\w-]+"><\/script>/, url);
+    assert.match(html, /src="\/assets\/hemiscope-logo-glace\.svg"/, url);
+
+    assert.match(html, /Source des données : [^<]*Assemblée nationale/, url);
+    assert.match(html, /Le compte rendu officiel fait foi\./, url);
+    assert.match(html, /href="https:\/\/github\.com\/Hemiscope\/Hemiscope"/, url);
+  }
+  assert.equal(navs.size, 1, "the navigation is the same on every page");
+});
+
+test("the header never links to a page that does not exist", async () => {
+  const { request } = await startTestApp();
+  const nav = mainNav(await (await request("/methode")).text());
+  for (const href of nav.match(/href="[^"]+"/g) || []) {
+    const url = href.slice(6, -1);
+    assert.equal((await request(url)).status, 200, url);
+  }
+  assert.doesNotMatch(nav, /Textes de loi|Thématiques/);
+});
+
+test("the photo credits appear where the photos are shown", async () => {
+  const { request } = await startTestApp();
+  const home = await (await request("/")).text();
+  assert.match(home, /palais-bourbon-face\.webp/);
+  assert.match(home, /hemicycle-deputes\.webp/);
+  const credits = home.match(/<p class="site-foot-credits">[\s\S]*?<\/p>/)?.[0] || "";
+  assert.match(credits, /détourées et mises en couleur/);
+  assert.match(credits, /Palais Bourbon, ZeusUpsistos/);
+  assert.match(credits, /CC BY-SA 4\.0/);
+  assert.match(credits, /commons\.wikimedia\.org\/wiki\/Special:Redirect\/page\/141130271/);
+  assert.match(credits, /Ministère de l’Enseignement supérieur et de la Recherche/);
+  assert.match(credits, /CC BY-SA 2\.0/);
+  assert.match(credits, /flickr\.com\/photos\/ministere-enseignementsup-recherche/);
+  assert.doesNotMatch(credits, /Richard Ying|CC BY-SA 3\.0/, "the old hemicycle photo is gone");
+  assert.equal((await request("/assets/hemicycle.jpg")).status, 404);
+  assert.equal((await request("/assets/palais-bourbon.jpg")).status, 404);
+});
+
+test("the dashboard keeps its sign-in, account and quota controls", async () => {
+  const { request } = await startTestApp();
+  for (const url of ["/hemicycle", "/?depute=x&suivre=y"]) {
+    const html = await (await request(url)).text();
+    for (const id of ["signInButton", "accountButton", "quotaChip", "summaryStrip", "periodSelect", "appTitle"]) {
+      assert.equal(count(html, new RegExp(`id="${id}"`, "g")), 1, `${url} ${id}`);
+    }
+    const header = html.match(/<header class="site-top"[\s\S]*?<\/header>/)?.[0] || "";
+    assert.match(header, /id="signInButton"/, "sign-in sits in the site header");
+    assert.match(header, /id="accountButton"/, "the account sits in the site header");
+    assert.doesNotMatch(header, /id="quotaChip"/, "the quota no longer crowds the logo row");
+  }
+  const home = await (await request("/")).text();
+  assert.match(home, /<a class="site-signin" href="\/hemicycle\?connexion=1">Se connecter<\/a>/);
+});
+
+test("simple server pages get the site header and footer", async () => {
+  const { request } = await startTestApp();
+  const html = await (await request("/desabonnement")).text();
+  assert.match(html, /<header class="site-top"/);
+  assert.match(html, /<footer class="site-foot"/);
+  assert.match(html, /<a class="skip-link" href="#contenu">/);
+  assert.match(html, /id="contenu"/);
+  assert.doesNotMatch(html, /Retour à l’hémicycle/);
+});
+
+test("public page files hold the header and footer slots, not their own copies", () => {
+  for (const page of readdirSync(DASHBOARD).filter((name) => name.endsWith(".html") && name !== "admin.html")) {
+    const html = readFileSync(path.join(DASHBOARD, page), "utf8");
+    assert.equal(count(html, /<!-- site-header -->/g), 1, page);
+    assert.equal(count(html, /<!-- site-footer -->/g), 1, page);
+    assert.doesNotMatch(html, /landing-nav|page-logo|page-back|app-footer|page-footer|<footer/, page);
+  }
+});
+
+test("the menu script is served and cached like the other scripts", async () => {
+  const { request } = await startTestApp();
+  const response = await request("/site-menu.js");
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("content-type"), "text/javascript; charset=utf-8");
+  assert.match(await response.text(), /aria-expanded/);
+});

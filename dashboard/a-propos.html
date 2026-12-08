@@ -3,24 +3,38 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Qui sommes-nous · La parole des députés</title>
-    <link rel="stylesheet" href="styles.css?v=pages-5" />
+    <title>Qui sommes-nous · Hemiscope</title>
+    <link rel="icon" href="/assets/hemiscope-symbole-nuit.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/tokens.css?v=hemiscope-1" />
+    <link rel="stylesheet" href="/styles.css?v=pages-1" />
+    <script src="/site-menu.js?v=entete-1"></script>
   </head>
   <body class="page-body">
-    <header class="page-header">
-      <a class="brand-logo page-logo" href="/">
-        <img src="/assets/logo-polititia-web.png" alt="Polititia, tous citoyens augmentés" width="640" height="144" />
-      </a>
-      <a class="page-back" href="/hemicycle">← Retour à l’hémicycle</a>
-      <p class="eyebrow">La parole des députés</p>
-      <h1>Qui sommes-nous</h1>
-      <p class="page-lead">
-        Polititia rend lisible ce que disent les députés en séance publique, et le confronte à leurs votes. Le
-        service est gratuit, indépendant de tout parti, et sa méthode est publique.
-      </p>
+    <!-- site-header -->
+    <main id="contenu" tabindex="-1" class="page">
+    <header class="page-hero">
+      <div class="page-wrap">
+        <h1 class="page-title">Qui <span class="hl">sommes-nous</span></h1>
+        <p class="page-lead">Hemiscope rend lisible ce que disent les député·es en séance publique et le confronte à leurs votes : un service gratuit, indépendant de tout parti, à la méthode publique.</p>
+      </div>
     </header>
 
-    <main class="page-main">
+    <div class="page-wrap page-layout">
+      <details class="page-toc">
+        <summary>Sommaire</summary>
+        <nav aria-label="Sommaire">
+          <ol>
+            <li><a href="#pourquoi">Pourquoi ce projet</a></li>
+            <li><a href="#equipe">L’équipe</a></li>
+            <li><a href="#independance">Indépendance et financement</a></li>
+            <li><a href="#methode">Une méthode ouverte et vérifiée</a></li>
+            <li><a href="#corrections">Corrections</a></li>
+            <li><a href="#contact">Contact</a></li>
+            <li><a href="#mentions-legales">Mentions légales</a></li>
+          </ol>
+        </nav>
+      </details>
+      <div class="page-main">
       <section class="page-card" id="pourquoi">
         <h2>Pourquoi ce projet</h2>
         <p>
@@ -34,7 +48,7 @@
       <section class="page-card" id="equipe">
         <h2>L’équipe</h2>
         <p>
-          Paul Merz porte Polititia. L’analyse a été menée avec l’équipe de Lonneke van der Plas, au département
+          Paul Merz porte Hemiscope. L’analyse a été menée avec l’équipe de Lonneke van der Plas, au département
           de traitement automatique des langues de l’Université de la Suisse italienne (USI). Des étudiants y ont
           travaillé bénévolement : Arianna Bianchini a dirigé les travaux, avec Tze Qing Ginnie Lee et Cedric Borgers.
         </p>
@@ -93,12 +107,10 @@
             Licence Ouverte.</li>
         </ul>
       </section>
+      </div>
+    </div>
     </main>
 
-    <footer class="page-footer">
-      <a href="/">Accueil</a> · <a href="/hemicycle">Hémicycle</a> · <a href="/agenda">Agenda</a> · <a href="/methode">Méthode</a> · <a href="/a-propos">Qui sommes-nous</a> ·
-      <a href="/conditions">Conditions et confidentialité</a> ·
-      <a href="https://github.com/Hemiscope/Hemiscope" rel="noopener">Code source (AGPL)</a>
-    </footer>
+    <!-- site-footer -->
   </body>
 </html>

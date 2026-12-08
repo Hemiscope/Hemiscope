@@ -3,24 +3,41 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Méthode · La parole des députés</title>
-    <link rel="stylesheet" href="styles.css?v=pages-5" />
+    <title>Méthode · Hemiscope</title>
+    <link rel="icon" href="/assets/hemiscope-symbole-nuit.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/tokens.css?v=hemiscope-1" />
+    <link rel="stylesheet" href="/styles.css?v=pages-1" />
+    <script src="/site-menu.js?v=entete-1"></script>
   </head>
   <body class="page-body">
-    <header class="page-header">
-      <a class="brand-logo page-logo" href="/">
-        <img src="/assets/logo-polititia-web.png" alt="Polititia, tous citoyens augmentés" width="640" height="144" />
-      </a>
-      <a class="page-back" href="/hemicycle">← Retour à l’hémicycle</a>
-      <p class="eyebrow">La parole des députés</p>
-      <h1>Méthode</h1>
-      <p class="page-lead">
-        Comment nous passons des comptes rendus de séance aux thèmes, aux expressions distinctives, aux interruptions
-        et aux votes affichés dans l’outil, et ce que ces chiffres ne disent pas.
-      </p>
+    <!-- site-header -->
+    <main id="contenu" tabindex="-1" class="page">
+    <header class="page-hero">
+      <div class="page-wrap">
+        <h1 class="page-title">Méthode <span class="hl">et limites</span></h1>
+        <p class="page-lead">Comment nous passons des comptes rendus de séance aux thèmes, aux expressions distinctives, aux interruptions et aux votes affichés dans l’outil, et ce que ces chiffres ne disent pas.</p>
+      </div>
     </header>
 
-    <main class="page-main">
+    <div class="page-wrap page-layout">
+      <details class="page-toc">
+        <summary>Sommaire</summary>
+        <nav aria-label="Sommaire">
+          <ol>
+            <li><a href="#sources">Les sources</a></li>
+            <li><a href="#themes">Les thèmes</a></li>
+            <li><a href="#expressions">Les expressions distinctives</a></li>
+            <li><a href="#votes">Les votes</a></li>
+            <li><a href="#textes">Les textes débattus</a></li>
+            <li><a href="#salle">La salle et la manière</a></li>
+            <li><a href="#positions">Les positions estimées</a></li>
+            <li><a href="#agenda">L’agenda</a></li>
+            <li><a href="#auditions">Les auditions</a></li>
+            <li><a href="#limites">Les limites</a></li>
+          </ol>
+        </nav>
+      </details>
+      <div class="page-main">
       <section class="page-card" id="sources">
         <h2>1. Les sources</h2>
         <ul>
@@ -54,7 +71,7 @@
             générales larges), une intervention n’est rattachée à un thème que si plusieurs termes distincts du thème
             y apparaissent avec une densité suffisante. Une mention en passant ne compte pas.</li>
         </ol>
-        <p>
+        <p class="page-key">
           Nous avons vérifié à la main 251 rattachements tirés au hasard. Précision mesurée :
           <strong>100 %</strong> pour les rattachements par le débat, <strong>91,9 %</strong> pour ceux fondés sur
           le texte, soit <strong>98,9 %</strong> au total une fois pondéré par leur part respective. Les extraits
@@ -149,7 +166,7 @@
             modèle juge si le passage cité établit bien chaque phrase, si chaque question est neutre et si chaque
             citation relève bien de sa rubrique. Tout
             ce qui échoue est écarté : un texte sans fiche valide n’affiche que ses chiffres.</li>
-          <li><strong>Pas de relecture humaine :</strong> Polititia est un outil, pas un journal. Les fiches sont
+          <li><strong>Pas de relecture humaine :</strong> Hemiscope est un outil, pas un journal. Les fiches sont
             publiées sans être relues par l’équipe, et chacune l’indique en tête : générée par IA, elle peut contenir
             des erreurs et n’engage pas le site ; seules les interventions citées font foi. Le bouton « Signaler une
             erreur » nous l’envoie ; une fiche fautive est retirée (liste <code>rejected</code> de
@@ -239,7 +256,7 @@
           de la citation. Elles ne sont publiées que si leur précision, mesurée sur un échantillon vérifié à la main,
           atteint au moins 85 %. Le vote réel, quand il existe, fait foi.
         </p>
-        <p>
+        <p class="page-key">
           Mesures actuelles : sur 50 annonces tirées au hasard et vérifiées à la main après la mise au point des
           règles, 49 étaient correctes (98 %). Par ailleurs, quand le député a ensuite pris part au vote sur
           l’ensemble du même texte, son vote correspond à la position annoncée dans 98 % des cas (246 sur 250).
@@ -265,7 +282,7 @@
             indiqué.</li>
           <li><strong>Le thème :</strong> lu dans le titre du texte avec les mêmes règles que pour les débats (§ 2). Un
             titre qui ne nomme aucun thème n’en reçoit pas.</li>
-          <li><strong>Déjà en séance :</strong> les interventions et les scrutins que Polititia a déjà rattachés à ce
+          <li><strong>Déjà en séance :</strong> les interventions et les scrutins qu’Hemiscope a déjà rattachés à ce
             texte, d’après son titre. Une intervention qui n’a été rattachée à aucun thème n’y figure pas : le compte peut
             donc être inférieur à la réalité. Les votes clés listés sont des votes sur l’ensemble d’un texte ; les motions
             de censure n’en font pas partie.</li>
@@ -300,7 +317,7 @@
             inscrits dans la base de l’agenda. Sans réponse du classifieur, ce sont les règles des titres de textes (§ 2)
             qui s’appliquent : le nom de l’organe pour un organe créé pour un sujet, sinon la ligne « Audition… » ou
             « Table ronde… ».</li>
-          <li><strong>Mesure :</strong> sur 100 auditions tirées au hasard, un juge IA (Claude, d’Anthropic) a jugé justes
+          <li class="page-key"><strong>Mesure :</strong> sur 100 auditions tirées au hasard, un juge IA (Claude, d’Anthropic) a jugé justes
             126 des 135 thèmes proposés par le classifieur au seuil 0,5, soit 93,3 % ; 90 auditions sur 100 reçoivent un
             thème (une première mesure avait donné 95,7 %). Les règles du lexique, jugées sur le même échantillon, font 82,6 % et 69 sur 100 (sur leur propre échantillon de 113 thèmes, 91 % après relecture humaine des désaccords). La détection des
             auditions a été jugée juste pour 100 réunions sur 100. Les échantillons et les verdicts sont publiés dans le
@@ -346,13 +363,11 @@
           </tbody>
         </table>
       </section>
+      </div>
+    </div>
     </main>
 
-    <footer class="page-footer">
-      <a href="/">Accueil</a> · <a href="/hemicycle">Hémicycle</a> · <a href="/agenda">Agenda</a> · <a href="/methode">Méthode</a> · <a href="/a-propos">Qui sommes-nous</a> ·
-      <a href="/conditions">Conditions et confidentialité</a> ·
-      <a href="https://github.com/Hemiscope/Hemiscope" rel="noopener">Code source (AGPL)</a>
-    </footer>
+    <!-- site-footer -->
     <script src="pages.js?v=pages-3"></script>
   </body>
 </html>

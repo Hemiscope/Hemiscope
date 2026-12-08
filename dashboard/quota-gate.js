@@ -1,6 +1,6 @@
 // Access layer: metered API calls, the free-analysis counter, the email
-// verification gate and the account menu. app.js only calls PolititiaGate.view().
-window.PolititiaGate = (function createGate() {
+// verification gate and the account menu. app.js only calls HemiscopeGate.view().
+window.HemiscopeGate = (function createGate() {
   const state = {
     quota: { limit: 10, used: 0, remaining: 10, unlimited: false },
     session: null,
@@ -56,6 +56,7 @@ window.PolititiaGate = (function createGate() {
       signIn.hidden = true;
       account.hidden = false;
       account.textContent = state.session.email;
+      account.title = `Votre compte : ${state.session.email}`;
       return;
     }
     account.hidden = true;
@@ -65,7 +66,7 @@ window.PolititiaGate = (function createGate() {
     chip.textContent = remaining
       ? `Gratuit · ${plural(remaining, "analyse sans inscription", "analyses sans inscription")}`
       : "Inscription gratuite pour continuer";
-    chip.title = `Polititia est entièrement gratuit, sans limite. Sans inscription, vous pouvez consulter ${state.quota.limit || 10} analyses (un député, un groupe, un thème ou une période) ; ensuite, il suffit de confirmer votre email pour continuer. Revoir une analyse déjà consultée ne compte pas.`;
+    chip.title = `Hemiscope est entièrement gratuit, sans limite. Sans inscription, vous pouvez consulter ${state.quota.limit || 10} analyses (un député, un groupe, un thème ou une période) ; ensuite, il suffit de confirmer votre email pour continuer. Revoir une analyse déjà consultée ne compte pas.`;
     chip.classList.toggle("is-low", remaining <= 3);
   }
 
@@ -137,7 +138,7 @@ window.PolititiaGate = (function createGate() {
     const limit = state.quota?.limit || 10;
     $("gateTitle").textContent = title || "Continuez sans limite";
     $("gateLead").textContent =
-      lead || `Vous avez consulté ${limit} analyses sans inscription. Polititia est entièrement gratuit et le restera : confirmez simplement votre adresse email pour un accès illimité.`;
+      lead || `Vous avez consulté ${limit} analyses sans inscription. Hemiscope est entièrement gratuit et le restera : confirmez simplement votre adresse email pour un accès illimité.`;
     if (retry) {
       state.pendingRetry = retry;
     }

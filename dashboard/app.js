@@ -1,12 +1,12 @@
 "use strict";
 
 // Every analysis (a person, a group, a theme, the Assembly for a period) is a
-// metered view fetched through PolititiaGate.view(). The page is a pure
+// metered view fetched through HemiscopeGate.view(). The page is a pure
 // function of `state` and of the views already fetched: each user action
 // updates the state, renders what is known, then fetches what is missing under
 // one interaction id so the server counts the action once.
 
-const Gate = window.PolititiaGate;
+const Gate = window.HemiscopeGate;
 
 // The server CSP forbids inline style attributes (style-src 'self'). Markup
 // carries computed styles in data-style and they are applied through the
@@ -918,7 +918,21 @@ function writeUrl() {
   const query = params.toString();
   // "/" without a query is the home page: the dashboard keeps its own address.
   window.history.replaceState(null, "", `/hemicycle${query ? `?${query}` : ""}`);
-  document.title = `${pageTitle()} · Polititia`;
+  document.title = `${pageTitle()} · Hemiscope`;
+  markCurrentNav();
+}
+
+// The site header has one entry for the votes tab and one for the rest of
+// the dashboard: keep its "current page" mark on the tab shown.
+function markCurrentNav() {
+  const current = state.tab === "votes" ? "votes" : "deputes";
+  document.querySelectorAll(".site-nav [data-nav]").forEach((link) => {
+    if (link.dataset.nav === current) {
+      link.setAttribute("aria-current", "page");
+    } else {
+      link.removeAttribute("aria-current");
+    }
+  });
 }
 
 // Same titles as the server-rendered page of a shared link (server/src/share.ts).
@@ -1017,6 +1031,12 @@ function renderChrome() {
     const active = tab.dataset.tab === state.tab;
     tab.classList.toggle("is-active", active);
     tab.setAttribute("aria-selected", active ? "true" : "false");
+    // Roving tabindex: Tab reaches the active tab, the arrows the others.
+    tab.tabIndex = active ? 0 : -1;
+    if (active) {
+      analysisContent.setAttribute("aria-labelledby", tab.id);
+      revealTab(tab);
+    }
     markThemeTab(tab);
   });
   document.querySelectorAll("[data-seat-metric]").forEach((button) => {
@@ -1024,6 +1044,19 @@ function renderChrome() {
     button.classList.toggle("is-active", active);
     button.setAttribute("aria-pressed", active ? "true" : "false");
   });
+}
+
+// On phones the tab row scrolls sideways: keep the active tab in view
+// without scrolling the page itself.
+function revealTab(tab) {
+  const list = tab.parentElement;
+  if (!list || list.scrollWidth <= list.clientWidth) {
+    return;
+  }
+  const left = tab.offsetLeft; // .tabs is positioned (styles.css)
+  if (left < list.scrollLeft || left + tab.offsetWidth > list.scrollLeft + list.clientWidth) {
+    list.scrollLeft = Math.max(0, left - 16);
+  }
 }
 
 // A dot on the tabs the chosen theme filters, read out as words too.
@@ -1162,27 +1195,25 @@ function renderSummary() {
   const assembly = views.get(assemblyPath());
   const metrics = assembly
     ? [
-        ["Interventions", fmtCompact(assembly.totals.speeches)],
-        ["Mots prononcés", fmtCompact(assembly.totals.words)],
-        ["Séances", fmtInt(assembly.totals.sittings)],
-        ["Scrutins", fmtInt(assembly.totals.votes)],
+        [fmtCompact(assembly.totals.speeches), "interventions"],
+        [fmtCompact(assembly.totals.words), "mots prononcés"],
+        [fmtInt(assembly.totals.sittings), "séances"],
+        [fmtInt(assembly.totals.votes), "scrutins"],
       ]
     : [
-        ["Députés", fmtInt(SEATS)],
-        ["Interventions", fmtCompact(data.meta.totalSpeeches)],
-        ["Mots prononcés", fmtCompact(data.meta.totalWords)],
-        ["Groupes", fmtInt(data.parties.filter((party) => party.politicianCount > 0 && !isOtherParty(party.id)).length)],
+        [fmtInt(SEATS), "député·es"],
+        [fmtCompact(data.meta.totalSpeeches), "interventions"],
+        [fmtCompact(data.meta.totalWords), "mots prononcés"],
+        [fmtInt(data.parties.filter((party) => party.politicianCount > 0 && !isOtherParty(party.id)).length), "groupes"],
       ];
+  // One light line of figures: it scrolls sideways on a phone rather than
+  // taking the first screen.
   $("summaryStrip").innerHTML = `
-    ${metrics
-      .map(
-        ([label, value]) => `
-          <div class="metric">
-            <span class="metric-value">${escapeHtml(value)}</span>
-            <span class="metric-label">${escapeHtml(label)}</span>
-          </div>`,
-      )
-      .join("")}
+    <ul class="summary-figures" aria-label="En chiffres">
+      ${metrics
+        .map(([value, label]) => `<li class="metric"><strong class="metric-value">${escapeHtml(value)}</strong> <span class="metric-label">${escapeHtml(label)}</span></li>`)
+        .join("")}
+    </ul>
     <p class="summary-period">Période : <span>${escapeHtml(periodLabel())}</span></p>`;
 }
 
@@ -1413,6 +1444,14 @@ function renderChamber() {
   const vote = currentVote();
   const showSeatNames = state.partyFilter !== "ALL";
   chamberSvg.replaceChildren();
+  if (vote) {
+    // Abstention seats carry a hatched half-disc, drawn in Nuit (DESIGN.md § 7).
+    const defs = svgEl("defs");
+    const hatch = svgEl("pattern", { id: "voteHatch", width: 3, height: 3, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" });
+    hatch.appendChild(svgEl("rect", { width: 1.1, height: 3, class: "vote-hatch-line" }));
+    defs.appendChild(hatch);
+    chamberSvg.appendChild(defs);
+  }
 
   SEAT_ROW_RADII.forEach((radius) => {
     chamberSvg.appendChild(svgEl("path", { d: arcPath(500, 585, radius, 160, 20), class: "grid-arc" }));
@@ -1458,6 +1497,7 @@ function renderChamber() {
     let radius;
     let fill;
     let label;
+    let voteClass = "";
     let muted = false;
     if (vote) {
       const status = voteStatusOf(person, vote);
@@ -1465,7 +1505,8 @@ function renderChamber() {
         tally.set(status, (tally.get(status) || 0) + 1);
       }
       radius = status === "hors-mandat" ? VOTE_SEAT_RADIUS * 0.45 : VOTE_SEAT_RADIUS;
-      fill = VOTE_COLORS[status];
+      // Colors come from the vote tokens in styles.css (.vote-mark).
+      voteClass = ` vote-mark vote-${status}`;
       const group = vote.groupsAtVote?.[person.id] || person.party;
       label = `${person.name} – ${partyLabel(group)} – ${VOTE_STATUS_LABELS[status]}`;
     } else {
@@ -1503,8 +1544,8 @@ function renderChamber() {
       cx: x.toFixed(1),
       cy: y.toFixed(1),
       r: radius.toFixed(2),
-      fill,
-      class: `seat-dot${person.id === state.selectedId ? " is-selected" : ""}${muted ? " is-muted" : ""}${filtered ? " is-filtered" : ""}`,
+      ...(fill ? { fill } : {}),
+      class: `seat-dot${voteClass}${person.id === state.selectedId ? " is-selected" : ""}${muted ? " is-muted" : ""}${filtered ? " is-filtered" : ""}`,
       tabindex: filtered ? -1 : 0,
       role: "button",
       "aria-label": label,
@@ -1514,6 +1555,24 @@ function renderChamber() {
     title.textContent = label;
     dot.appendChild(title);
     dots.appendChild(dot);
+    // The shape, not only the color, tells the camps apart: contre is barred,
+    // abstention is a hatched half-disc.
+    if (voteClass.includes("vote-contre") || voteClass.includes("vote-abstention")) {
+      const r = radius * 0.72;
+      const mark = voteClass.includes("vote-contre")
+        ? svgEl("line", {
+            x1: (x - r * 0.7).toFixed(2),
+            y1: (y + r * 0.7).toFixed(2),
+            x2: (x + r * 0.7).toFixed(2),
+            y2: (y - r * 0.7).toFixed(2),
+            class: `vote-shape vote-shape-contre${filtered ? " is-filtered" : ""}`,
+          })
+        : svgEl("path", {
+            d: `M ${(x - radius).toFixed(2)} ${y.toFixed(2)} A ${radius.toFixed(2)} ${radius.toFixed(2)} 0 0 0 ${(x + radius).toFixed(2)} ${y.toFixed(2)} Z`,
+            class: `vote-shape vote-shape-abstention${filtered ? " is-filtered" : ""}`,
+          });
+      dots.appendChild(mark);
+    }
     if (showSeatNames && !filtered) {
       const point = seatLabelPoint(x, y, 7 + radius);
       const text = svgEl("text", { x: point.x.toFixed(1), y: point.y.toFixed(1), class: "seat-name", "font-size": String(nameSize) });
@@ -1533,12 +1592,12 @@ function renderChamber() {
   if (vote) {
     renderVoteLegend(tally);
     // The card gives the Assembly's tallies; deputies who never spoke in a
-    // sitting are not in Polititia's corpus, so the seats can count fewer.
+    // sitting are not in Hemiscope's corpus, so the seats can count fewer.
     const official = vote.total ? vote.total.pour + vote.total.contre + vote.total.abstention : 0;
     const drawn = layout.seats.filter(({ person }) => ["pour", "contre", "abstention"].includes(vote.positions?.[person.id])).length;
     const missing = Math.max(0, official - drawn);
     const gap = missing
-      ? ` ${missing > 1 ? `${fmtInt(missing)} votants n'apparaissent pas : ils n'ont jamais pris la parole en séance, Polititia ne les connaît donc pas` : "Un votant n'apparaît pas : il n'a jamais pris la parole en séance, Polititia ne le connaît donc pas"}. Les décomptes de la carte sont ceux de l'Assemblée.`
+      ? ` ${missing > 1 ? `${fmtInt(missing)} votants n'apparaissent pas : ils n'ont jamais pris la parole en séance, Hemiscope ne les connaît donc pas` : "Un votant n'apparaît pas : il n'a jamais pris la parole en séance, Hemiscope ne le connaît donc pas"}. Les décomptes de la carte sont ceux de l'Assemblée.`
       : "";
     seatScaleNote.innerHTML = `<span>Chaque cercle est un député, toujours à la même place ; sa couleur suit son vote au scrutin n° ${vote.number}.${escapeHtml(gap)}</span>`;
     return;
@@ -1569,7 +1628,7 @@ function renderSeatScaleNote(scale) {
     })
     .join("");
   seatScaleNote.innerHTML = `
-    <span>Chaque cercle est une personne ; sa taille suit le nombre de ${unit} sur ${escapeHtml(periodLabel())}.</span>
+    <span>Chaque cercle est une personne ; sa taille suit le nombre de ${unit} sur ${escapeHtml(periodLabel())}. <span class="seat-touch-hint">Touchez un siège, ou cherchez un·e député·e par son nom ou sa commune.</span></span>
     <span class="seat-size-key" aria-label="Légende de taille des sièges">${key}</span>`;
 }
 
@@ -1746,7 +1805,7 @@ function groupChips(groups) {
         .map(
           (party) => `
             <span class="group-chip pos-${escapeHtml(groups[party])}" title="${escapeHtml(partyLabel(party))} : ${escapeHtml(POSITION_LABELS[groups[party]] || groups[party])}">
-              <span class="swatch" data-style="background:${partyColor(party)}"></span>${escapeHtml(partyLabel(party))}
+              <span class="swatch" data-style="background:${partyColor(party)}"></span>${escapeHtml(partyLabel(party))}<span class="visually-hidden"> : ${escapeHtml(POSITION_LABELS[groups[party]] || groups[party])}</span>
             </span>`,
         )
         .join("")}
@@ -2308,15 +2367,23 @@ function renderPoliticianDetail(personId) {
   }
   const path = politicianPath(person.id);
   const view = views.get(path);
+  // Two tags at most (DESIGN.md § 6): the kind of person in Lavande, the
+  // group as an outline attribute; then the actions, Suivre first.
+  const kind = isOtherParty(person.party)
+    ? person.party === "GOUV"
+      ? "Gouvernement"
+      : "Intervenant·e"
+    : isFeminine(person)
+      ? "Députée"
+      : "Député";
   const header = `
-    <button class="back-link" type="button" data-clear-politician>← Tous les députés</button>
+    <button class="back-link" type="button" data-clear-politician>← Tous les député·es</button>
     <div class="detail-header">
-      <div class="person-title-row">
-        <h2>${escapeHtml(person.name)}</h2>
-        <div class="title-actions">${partyPill(person.party)}${followButton(person)}${shareButton("depute", person.id)}</div>
-      </div>
+      <h2 class="person-name">${escapeHtml(person.name)}</h2>
+      <p class="tag-row"><span class="tag tag-lavande">${escapeHtml(kind)}</span>${partyPill(person.party)}</p>
       ${person.seat ? `<p class="seat-line">${escapeHtml(seatText(person.seat))}${person.seat.current ? "" : " · mandat terminé"}</p>` : ""}
       <p class="source-note">Sur ${escapeHtml(periodLabel())}${state.themeId ? ` · thème « ${escapeHtml(themeLabel(state.themeId))} »` : ""}</p>
+      <div class="title-actions">${followButton(person)}${shareButton("depute", person.id)}</div>
     </div>`;
   if (!view) {
     return `<div class="detail-body">${header}${statusBlock(path)}</div>`;
@@ -2483,9 +2550,9 @@ function renderThemeList() {
       <ul>
         <li><strong>Cliquez sur un siège</strong> pour ouvrir la fiche d'une personne : ses sujets, ses votes, ses annonces de vote et ses mots.</li>
         <li><strong>Choisissez un thème</strong> ci-dessous pour voir qui en parle, comment votent les groupes et ce qu'ils en disent.</li>
-        <li><strong>Changez la période</strong> en haut de la page pour comparer une session, les derniers mois ou des dates précises.</li>
+        <li><strong>Changez la période</strong> dans « Filtrer » pour comparer une session, les derniers mois ou des dates précises.</li>
       </ul>
-      <p class="source-note">Polititia est gratuit. Les ${fmtInt(Gate.state.quota?.limit || 10)} premières analyses se font sans inscription ; ensuite, une simple confirmation d'email suffit (pour tenir les robots à distance). <a href="${METHOD_URL}">Méthode et limites</a></p>
+      <p class="source-note">Hemiscope est gratuit. Les ${fmtInt(Gate.state.quota?.limit || 10)} premières analyses se font sans inscription ; ensuite, une simple confirmation d'email suffit (pour tenir les robots à distance). <a href="${METHOD_URL}">Méthode et limites</a></p>
     </div>`;
   const domains = catalogDomains()
     .map((domain) => {
@@ -2954,14 +3021,6 @@ function renderStylePanel() {
 // « Qui vote quoi » reads public records: the server does not meter it.
 const VOTE_SEAT_RADIUS = 6.4;
 const VOTE_PAGE = 30;
-const VOTE_COLORS = {
-  pour: "#2f8f5b",
-  contre: "#c8344b",
-  abstention: "#8794ab",
-  "non-votant": "#c9bfa9",
-  "sans-vote": "#e3ddd0",
-  "hors-mandat": "#ece8df",
-};
 const VOTE_STATUS_LABELS = {
   pour: "Pour",
   contre: "Contre",
@@ -3075,8 +3134,7 @@ function selectVote(number) {
   state.voteNumber = number;
   state.tab = "votes";
   commit();
-  const panel = analysisContent.closest(".analysis-panel");
-  panel.scrollTop = 0;
+  analysisContent.scrollTop = 0;
 }
 
 function renderVoteLegend(tally) {
@@ -3085,7 +3143,7 @@ function renderVoteLegend(tally) {
     .map(
       (status) => `
         <span class="legend-item">
-          <span class="swatch" data-style="background:${VOTE_COLORS[status]}"></span>
+          <span class="swatch vote-mark vote-${status}"></span>
           <span>${escapeHtml(VOTE_STATUS_LABELS[status])} ${fmtInt(tally.get(status))}</span>
         </span>`,
     )
@@ -3137,9 +3195,9 @@ function voteCard(vote) {
         <span class="tally-abstention"><strong>${fmtInt(total.abstention)}</strong> ${total.abstention > 1 ? "abstentions" : "abstention"}</span>
       </div>
       <div class="vote-bar" aria-hidden="true">
-        <span data-style="width:${((total.pour / sum) * 100).toFixed(2)}%;background:${VOTE_COLORS.pour}"></span>
-        <span data-style="width:${((total.contre / sum) * 100).toFixed(2)}%;background:${VOTE_COLORS.contre}"></span>
-        <span data-style="width:${((total.abstention / sum) * 100).toFixed(2)}%;background:${VOTE_COLORS.abstention}"></span>
+        <span data-style="width:${((total.pour / sum) * 100).toFixed(2)}%;" class="vote-mark vote-pour"></span>
+        <span data-style="width:${((total.contre / sum) * 100).toFixed(2)}%;" class="vote-mark vote-contre"></span>
+        <span data-style="width:${((total.abstention / sum) * 100).toFixed(2)}%;" class="vote-mark vote-abstention"></span>
       </div>
       ${sectionTitle("Position de chaque groupe", "La position majoritaire parmi les membres du groupe qui ont voté ; « Partagé » quand aucune ne l'emporte. Survolez un groupe pour son décompte.")}
       ${voteGroupGrid(vote)}
@@ -3369,7 +3427,7 @@ function textDescription(text) {
     ? "Relue par une personne de l'équipe."
     : "Elle n'a pas été relue par l'équipe.";
   return `
-    <p class="text-ai-notice"><strong>Fiche générée par IA, sans relecture humaine.</strong> Elle peut contenir des erreurs et n'engage pas Polititia. Les citations sont vérifiées mot pour mot ; seules les interventions sources font foi.</p>
+    <p class="text-ai-notice"><strong>Fiche générée par IA, sans relecture humaine.</strong> Elle peut contenir des erreurs et n'engage pas Hemiscope. Les citations sont vérifiées mot pour mot ; seules les interventions sources font foi.</p>
     ${provides ? `${sectionTitle("Ce que prévoit le texte", "Chaque phrase s'appuie sur la présentation du texte faite en séance par le Gouvernement ou le rapporteur.", "h4")}<ul class="text-provides">${provides}</ul>` : ""}
     ${groups ? `${sectionTitle("Positions des groupes", "La même grille pour chaque groupe, remplie uniquement de citations exactes. Nous ne résumons pas leurs positions.", "h4")}<ul class="text-questions text-groups">${groups}</ul>` : ""}
     ${questions ? `${sectionTitle("Points de divergence", "Chaque question est suivie de citations exactes de députés de groupes différents. Nous ne résumons pas leurs positions.", "h4")}<ul class="text-questions">${questions}</ul>` : ""}
@@ -3704,10 +3762,10 @@ function clearPolitician() {
 
 function pickPolitician(personId) {
   selectPolitician(personId, false);
-  const panel = analysisContent.closest(".analysis-panel");
-  panel.scrollTop = 0;
-  if (panel.getBoundingClientRect().top < 0) {
-    panel.scrollIntoView({ block: "start" });
+  // On desktop the tab panel scrolls on its own; on phones the page does.
+  analysisContent.scrollTop = 0;
+  if (analysisContent.getBoundingClientRect().top < 0) {
+    analysisContent.scrollIntoView({ block: "start" });
   }
 }
 
@@ -3788,6 +3846,7 @@ document.body.addEventListener("click", (event) => {
     return;
   }
   if (target.closest("[data-theme-pick]")) {
+    filtersPanel.open = true;
     themeSearch.scrollIntoView({ block: "center", behavior: "smooth" });
     themeSearch.focus({ preventScroll: true });
     return;
@@ -3969,6 +4028,63 @@ chamberSvg.addEventListener("keydown", (event) => {
     selectPolitician(dot.dataset.politicianId);
   }
 });
+
+// On a phone, seats are a few pixels wide: a tap that lands between seats
+// picks the nearest one within a finger's reach.
+const SEAT_TAP_REACH_PX = 14;
+
+chamberSvg.addEventListener("click", (event) => {
+  if (event.target.closest?.("[data-politician-id]")) {
+    return;
+  }
+  const matrix = chamberSvg.getScreenCTM();
+  if (!matrix) {
+    return;
+  }
+  let nearest = null;
+  let best = SEAT_TAP_REACH_PX;
+  chamberSvg.querySelectorAll(".seat-dot:not(.is-filtered)").forEach((dot) => {
+    const point = new DOMPoint(Number(dot.getAttribute("cx")), Number(dot.getAttribute("cy"))).matrixTransform(matrix);
+    const distance = Math.hypot(point.x - event.clientX, point.y - event.clientY);
+    if (distance < best) {
+      best = distance;
+      nearest = dot;
+    }
+  });
+  if (nearest) {
+    selectPolitician(nearest.dataset.politicianId);
+  }
+});
+
+// The tabs follow the WAI-ARIA tabs pattern: arrows, Home and End move to a
+// tab and open it.
+const TAB_KEYS = { ArrowRight: 1, ArrowLeft: -1, Home: "first", End: "last" };
+
+$("analysisTabs").addEventListener("keydown", (event) => {
+  const move = TAB_KEYS[event.key];
+  if (move === undefined || !event.target.closest("[role=tab]")) {
+    return;
+  }
+  const tabs = [...document.querySelectorAll("#analysisTabs [role=tab]")].filter((tab) => tab.getClientRects().length);
+  const index = tabs.indexOf(event.target.closest("[role=tab]"));
+  const next =
+    move === "first" ? 0 : move === "last" ? tabs.length - 1 : (index + move + tabs.length) % tabs.length;
+  event.preventDefault();
+  tabs[next].focus();
+  state.tab = tabs[next].dataset.tab;
+  commit();
+});
+
+// The filters panel is collapsed on phones and always open on wider screens.
+const filtersPanel = $("filtersPanel");
+const wideScreen = window.matchMedia("(min-width: 901px)");
+function syncFiltersPanel() {
+  if (wideScreen.matches) {
+    filtersPanel.open = true;
+  }
+}
+wideScreen.addEventListener("change", syncFiltersPanel);
+syncFiltersPanel();
 
 partyFilter.addEventListener("change", () => {
   state.partyFilter = partyFilter.value;

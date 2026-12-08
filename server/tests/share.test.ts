@@ -81,7 +81,7 @@ test("share cards are cacheable PNGs that other sites may embed", async () => {
 test("the dashboard page describes the deputy, group or theme of a shared link", async () => {
   const { request } = await startTestApp();
   const deputy = await (await request(`/?depute=${BOB}&onglet=depute`)).text();
-  assert.match(deputy, /<title>Ce que dit Bob à l&#39;Assemblée nationale · Polititia<\/title>/);
+  assert.match(deputy, /<title>Ce que dit Bob à l&#39;Assemblée nationale · Hemiscope<\/title>/);
   assert.equal(metaContent(deputy, "og:title"), "Ce que dit Bob à l&#39;Assemblée nationale");
   assert.match(metaContent(deputy, "og:description"), /Gironde, 4e circonscription/);
   assert.equal(metaContent(deputy, "og:url"), `http://127.0.0.1:8000/?depute=${BOB}`);
