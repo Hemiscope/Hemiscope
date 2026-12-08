@@ -56,6 +56,7 @@ window.HemiscopeGate = (function createGate() {
       signIn.hidden = true;
       account.hidden = false;
       account.textContent = state.session.email;
+      account.title = `Votre compte : ${state.session.email}`;
       return;
     }
     account.hidden = true;

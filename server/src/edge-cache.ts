@@ -16,6 +16,7 @@ const LONG_LIVED = new Set([
   "/a-propos",
   "/app.js",
   "/pages.js",
+  "/site-menu.js",
   "/styles.css",
   "/tokens.css",
   "/quota-gate.js",

@@ -51,6 +51,7 @@ import { LANDING_PAGE, opensDashboard, withLandingFigures } from "./landing.ts";
 import { hearingList, openAgenda, parisToday } from "./agenda.ts";
 import { AGENDA_PAGE, withAgenda, withAgendaTeaser } from "./agenda-page.ts";
 import { EDGE_CACHE_HEADER, edgeCacheValue } from "./edge-cache.ts";
+import { SITE_MENU_SCRIPT, sitePageOf, siteFooter, siteHeader, withSiteChrome } from "./site-chrome.ts";
 
 type SessionUser = { id?: string; email?: string | null } | null;
 type NodeBindings = { incoming?: IncomingMessage };
@@ -65,6 +66,7 @@ const STATIC_FILES: Record<string, string> = {
   "/agenda": AGENDA_PAGE,
   "/app.js": "app.js",
   "/pages.js": "pages.js",
+  "/site-menu.js": "site-menu.js",
   "/styles.css": "styles.css",
   "/tokens.css": "tokens.css",
   "/quota-gate.js": "quota-gate.js",
@@ -114,15 +116,16 @@ function simplePage(title: string, body: string, status = 200): Response {
     <title>${escapeHtml(title)} · Hemiscope</title>
     <link rel="icon" href="/assets/hemiscope-symbole-nuit.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/tokens.css?v=hemiscope-1" />
-    <link rel="stylesheet" href="/styles.css?v=hemiscope-1" />
+    <link rel="stylesheet" href="/styles.css?v=entete-1" />
+    ${SITE_MENU_SCRIPT}
   </head>
   <body class="page-body">
-    <header class="page-header">
-      <a class="page-back" href="/hemicycle">← Retour à l’hémicycle</a>
-      <p class="eyebrow">Hemiscope</p>
-      <h1>${escapeHtml(title)}</h1>
-    </header>
-    <main class="page-main"><section class="page-card">${body}</section></main>
+    ${siteHeader("none")}
+    <main id="contenu" tabindex="-1">
+      <div class="page-header"><h1>${escapeHtml(title)}</h1></div>
+      <div class="page-main"><section class="page-card">${body}</section></div>
+    </main>
+    ${siteFooter("none")}
   </body>
 </html>`;
   return new Response(html, { status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
@@ -1049,10 +1052,11 @@ export async function createApp(config: AppConfig) {
         return c.json({ error: "not_found" }, 404);
       }
       const ext = path.extname(absolute);
+      const page = sitePageOf(relative, query);
       // The agenda is free: not an analysis, and it should be indexed.
       if (relative === AGENDA_PAGE) {
         const html = withAgenda(
-          readFileSync(absolute, "utf8"),
+          withSiteChrome(readFileSync(absolute, "utf8"), page),
           openAgenda(config.agendaPath),
           openAnalytics(config.analyticsPath),
           bundleOrNull(config),
@@ -1070,12 +1074,17 @@ export async function createApp(config: AppConfig) {
           recordCampaignVisit(db, campaign);
         }
         const target = shareTarget(query, bundle, analytics);
-        let html = withHeadTags(readFileSync(absolute, "utf8"), headTags(config.baseURL, target, bundle, analytics));
+        let html = withHeadTags(withSiteChrome(readFileSync(absolute, "utf8"), page), headTags(config.baseURL, target, bundle, analytics));
         if (relative === LANDING_PAGE) {
           html = withLandingFigures(html, bundle, analytics);
           html = withAgendaTeaser(html, openAgenda(config.agendaPath), analytics, bundle, parisToday());
         }
         return new Response(html, {
+          headers: { "Content-Type": CONTENT_TYPES[ext], "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
+        });
+      }
+      if (ext === ".html") {
+        return new Response(withSiteChrome(readFileSync(absolute, "utf8"), page), {
           headers: { "Content-Type": CONTENT_TYPES[ext], "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
         });
       }

@@ -22,10 +22,11 @@ test("every page loads the tokens, the Hemiscope logo and favicon, and no longer
     const html = readFileSync(path.join(DASHBOARD, page), "utf8");
     assert.match(html, /<link rel="stylesheet" href="\/tokens\.css\?v=[\w-]+" \/>/, page);
     assert.match(html, /<link rel="icon" href="\/assets\/hemiscope-symbole-nuit\.svg" type="image\/svg\+xml" \/>/, page);
-    assert.match(html, /src="\/assets\/hemiscope-logo-nuit\.svg" alt="Hemiscope"/, page);
+    // Public pages get the logo from the shared header (<!-- site-header -->).
+    assert.match(html, /<!-- site-header -->|src="\/assets\/hemiscope-logo-nuit\.svg" alt="Hemiscope"/, page);
     assert.doesNotMatch(html, /Polititia|logo-polititia/, page);
   }
-  for (const script of ["app.js", "quota-gate.js", "pages.js"]) {
+  for (const script of ["app.js", "quota-gate.js", "pages.js", "site-menu.js"]) {
     const js = readFileSync(path.join(DASHBOARD, script), "utf8");
     assert.doesNotMatch(js, /Polititia/, script);
   }

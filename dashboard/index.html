@@ -6,21 +6,13 @@
     <title>Hemiscope : ce que font vos député·es à l’Assemblée</title>
     <link rel="icon" href="/assets/hemiscope-symbole-nuit.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/tokens.css?v=hemiscope-1" />
-    <link rel="stylesheet" href="/styles.css?v=hemiscope-1" />
+    <link rel="stylesheet" href="/styles.css?v=entete-1" />
+    <script src="/site-menu.js?v=entete-1"></script>
   </head>
   <body data-mode="citizen">
-    <header class="topbar">
-      <div class="brand-block">
-        <a class="brand-logo" href="/">
-          <img src="/assets/hemiscope-logo-nuit.svg" alt="Hemiscope" width="477" height="52" />
-        </a>
-        <h1 id="appTitle" class="visually-hidden">La parole des députés</h1>
-      </div>
-      <div class="access-status">
-        <span class="quota-chip" id="quotaChip" tabindex="0">Gratuit · 10 analyses sans inscription</span>
-        <button class="account-chip" id="accountButton" type="button" hidden></button>
-        <button class="account-chip sign-in-chip" id="signInButton" type="button">Se connecter</button>
-      </div>
+    <!-- site-header -->
+    <div class="topbar">
+      <h1 id="appTitle" class="visually-hidden">La parole des députés</h1>
       <div class="summary-strip" id="summaryStrip"></div>
       <div class="topbar-controls">
         <div class="period-control" id="periodControl">
@@ -43,10 +35,11 @@
           <button class="mode-button is-active" type="button" data-audience-mode="citizen">Simple</button>
           <button class="mode-button" type="button" data-audience-mode="scientific">Détaillé</button>
         </div>
+        <span class="quota-chip" id="quotaChip" tabindex="0">Gratuit · 10 analyses sans inscription</span>
       </div>
-    </header>
+    </div>
 
-    <main class="app-shell">
+    <main class="app-shell" id="contenu" tabindex="-1">
       <section class="chamber-panel" id="chamberPanel" aria-label="Carte de l'hémicycle">
         <div class="toolbar">
           <label class="field search-field">
@@ -102,16 +95,7 @@
       </aside>
     </main>
 
-    <footer class="app-footer">
-      <span>Données : comptes rendus et scrutins publiés par l'Assemblée nationale (open data).</span>
-      <nav aria-label="Informations">
-        <a href="/">Accueil</a>
-        <a href="/agenda">Agenda</a>
-        <a href="/methode">Méthode et limites</a>
-        <a href="/a-propos">Qui sommes-nous</a>
-        <a href="/conditions">Conditions et données personnelles</a>
-      </nav>
-    </footer>
+    <!-- site-footer -->
 
     <dialog id="politicianDialog" class="detail-dialog">
       <div class="dialog-bar">
@@ -215,7 +199,7 @@
 
     <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-    <script src="quota-gate.js?v=hemiscope-1"></script>
-    <script src="app.js?v=hemiscope-1"></script>
+    <script src="quota-gate.js?v=entete-1"></script>
+    <script src="app.js?v=entete-1"></script>
   </body>
 </html>

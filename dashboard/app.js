@@ -919,6 +919,20 @@ function writeUrl() {
   // "/" without a query is the home page: the dashboard keeps its own address.
   window.history.replaceState(null, "", `/hemicycle${query ? `?${query}` : ""}`);
   document.title = `${pageTitle()} · Hemiscope`;
+  markCurrentNav();
+}
+
+// The site header has one entry for the votes tab and one for the rest of
+// the dashboard: keep its "current page" mark on the tab shown.
+function markCurrentNav() {
+  const current = state.tab === "votes" ? "votes" : "deputes";
+  document.querySelectorAll(".site-nav [data-nav]").forEach((link) => {
+    if (link.dataset.nav === current) {
+      link.setAttribute("aria-current", "page");
+    } else {
+      link.removeAttribute("aria-current");
+    }
+  });
 }
 
 // Same titles as the server-rendered page of a shared link (server/src/share.ts).

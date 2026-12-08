@@ -1,0 +1,121 @@
+// The header and footer shared by every public page. The server writes them
+// into the <!-- site-header --> and <!-- site-footer --> slots of each page,
+// so no page carries its own copy. Static strings only: they must not depend
+// on the visitor, since the edge caches the pages (sign-in state is resolved
+// in the browser by quota-gate.js).
+
+export type SitePage = "accueil" | "deputes" | "votes" | "agenda" | "methode" | "a-propos" | "conditions" | "none";
+
+const HEADER_SLOT = "<!-- site-header -->";
+const FOOTER_SLOT = "<!-- site-footer -->";
+
+// Only features already live: no link to a page that does not exist yet.
+const NAV: Array<[SitePage, string, string]> = [
+  ["deputes", "/hemicycle?onglet=depute", "Député·es"],
+  ["votes", "/hemicycle?onglet=votes", "Votes"],
+  ["agenda", "/agenda", "Agenda"],
+  ["methode", "/methode", "Méthode"],
+  ["a-propos", "/a-propos", "À propos"],
+];
+
+const MENU_ICON =
+  '<svg class="site-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
+
+function current(page: SitePage, target: SitePage): string {
+  return page === target ? ' aria-current="page"' : "";
+}
+
+// The dashboard drives sign-in from its own buttons (quota-gate.js finds them
+// by id); every other page links to the dashboard's sign-in dialog.
+function tools(page: SitePage): string {
+  if (page === "deputes" || page === "votes") {
+    return (
+      '<button class="site-signin" id="signInButton" type="button">Se connecter</button>' +
+      '<button class="site-account" id="accountButton" type="button" hidden></button>'
+    );
+  }
+  return '<a class="site-signin" href="/hemicycle?connexion=1">Se connecter</a>';
+}
+
+export function siteHeader(page: SitePage): string {
+  const links = NAV.map(([id, href, label]) => `<a href="${href}"${current(page, id)} data-nav="${id}">${label}</a>`).join("");
+  return `<a class="skip-link" href="#contenu">Aller au contenu</a>
+    <header class="site-top" data-theme="nuit">
+      <div class="site-top-in">
+        <a class="site-logo" href="/"${current(page, "accueil")}><img src="/assets/hemiscope-logo-glace.svg" alt="Hemiscope, accueil" width="477" height="52" /></a>
+        <nav class="site-nav" id="siteNav" aria-label="Navigation principale">${links}</nav>
+        <div class="site-tools">${tools(page)}</div>
+        <button class="site-menu-button" type="button" aria-controls="siteNav" aria-expanded="false">${MENU_ICON}<span>Menu</span></button>
+      </div>
+    </header>`;
+}
+
+// Credits go with the photos: only the home page shows them.
+const PHOTO_CREDITS = `<p class="site-foot-credits">
+          Photos via Wikimedia Commons : hémicycle, Richard Ying et Tangui Morlier
+          (<a href="https://creativecommons.org/licenses/by-sa/3.0/deed.fr" rel="noopener">CC BY-SA 3.0</a>) ;
+          Palais Bourbon, ZeusUpsistos
+          (<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.fr" rel="noopener">CC BY-SA 4.0</a>).
+        </p>`;
+
+export function siteFooter(page: SitePage): string {
+  return `<footer class="site-foot" data-theme="nuit">
+      <div class="site-foot-in">
+        <div class="site-foot-grid">
+          <div class="site-foot-about">
+            <img src="/assets/hemiscope-logo-glace.svg" alt="Hemiscope" width="477" height="52" loading="lazy" />
+            <p>Hemiscope rend lisible l’activité de l’Assemblée nationale à partir de ses données officielles. Gratuit, sans publicité, indépendant de tout parti.</p>
+          </div>
+          <div>
+            <h2>Comprendre</h2>
+            <ul>
+              <li><a href="/methode">Méthode et limites</a></li>
+              <li><a href="/agenda">Agenda</a></li>
+            </ul>
+          </div>
+          <div>
+            <h2>Hemiscope</h2>
+            <ul>
+              <li><a href="/a-propos">Qui sommes-nous</a></li>
+              <li><a href="/conditions"${current(page, "conditions")}>Conditions et données personnelles</a></li>
+              <li><a href="https://github.com/Hemiscope/Hemiscope" rel="noopener">Code source (AGPL)</a></li>
+            </ul>
+          </div>
+        </div>
+        <p class="site-foot-source">
+          Source des données : comptes rendus, scrutins et agenda publiés par l’Assemblée nationale en open data
+          (<a href="https://data.assemblee-nationale.fr" rel="noopener">data.assemblee-nationale.fr</a>). Le compte rendu officiel fait foi.
+        </p>
+        ${page === "accueil" ? PHOTO_CREDITS : ""}
+      </div>
+    </footer>`;
+}
+
+// Script loaded in <head> by every page that has the header: it collapses the
+// links into a menu on small screens (without it, they simply wrap).
+export const SITE_MENU_SCRIPT = '<script src="/site-menu.js?v=entete-1"></script>';
+
+export function withSiteChrome(html: string, page: SitePage): string {
+  return html.replace(HEADER_SLOT, siteHeader(page)).replace(FOOTER_SLOT, siteFooter(page));
+}
+
+// Which link a served page marks as current. The dashboard opens on the
+// deputies; its votes tab has its own entry (app.js keeps it in sync).
+export function sitePageOf(relative: string, query: URLSearchParams): SitePage {
+  switch (relative) {
+    case "accueil.html":
+      return "accueil";
+    case "index.html":
+      return query.get("onglet") === "votes" || query.has("scrutin") ? "votes" : "deputes";
+    case "agenda.html":
+      return "agenda";
+    case "methode.html":
+      return "methode";
+    case "a-propos.html":
+      return "a-propos";
+    case "conditions.html":
+      return "conditions";
+    default:
+      return "none";
+  }
+}
