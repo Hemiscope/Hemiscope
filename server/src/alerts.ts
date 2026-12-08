@@ -124,17 +124,17 @@ function voteLine(vote: { title: string; position?: string; groupPosition?: stri
 export function alertEmail(config: AppConfig, bundle: DashboardBundle | null, recipient: Recipient): OutgoingEmail {
   const unsubscribeAll = unsubscribeUrl(config.baseURL, config.secret, recipient.userId);
   const html: string[] = [
-    `<div style="font-family:Inter,Arial,sans-serif;color:#202428;max-width:640px;line-height:1.5">`,
-    `<p style="color:#b35d32;font-weight:700;letter-spacing:.08em;text-transform:uppercase;font-size:12px">Polititia · La parole des députés</p>`,
+    `<div style="font-family:Manrope,Arial,sans-serif;color:#0B122A;max-width:640px;line-height:1.5">`,
+    `<p style="color:#0B122A;font-weight:800;font-size:16px">Hemiscope</p>`,
   ];
-  const text: string[] = ["Polititia · La parole des députés", ""];
+  const text: string[] = ["Hemiscope", ""];
   for (const item of recipient.items) {
     const name = displayName(item.name);
     const party = partyLabel(bundle, item.party);
     const fiche = `${config.baseURL}/?depute=${encodeURIComponent(item.id)}`;
     const stop = unsubscribeUrl(config.baseURL, config.secret, recipient.userId, item.id);
     html.push(
-      `<h2 style="margin:24px 0 4px;font-size:20px">${escapeHtml(name)} <span style="color:#65707a;font-size:14px;font-weight:400">${escapeHtml(party)}</span></h2>`,
+      `<h2 style="margin:24px 0 4px;font-size:20px">${escapeHtml(name)} <span style="color:#4A5170;font-size:14px;font-weight:400">${escapeHtml(party)}</span></h2>`,
       `<p style="margin:0 0 8px">${escapeHtml(itemSummary(item))}</p>`,
     );
     text.push(`${name} (${party})`, itemSummary(item));
@@ -147,8 +147,8 @@ export function alertEmail(config: AppConfig, bundle: DashboardBundle | null, re
       const snippet = truncate(excerpt.snippet, SNIPPET_MAX);
       const where = [fmtDay(excerpt.date), excerpt.debate].filter(Boolean).join(" · ");
       html.push(
-        `<blockquote style="margin:8px 0;padding:8px 12px;border-left:3px solid #b35d32;background:#f6f4ef">« ${escapeHtml(snippet)} »` +
-          `<br><small style="color:#65707a">${escapeHtml(where)} · <a href="${escapeHtml(excerpt.url)}" style="color:#783b22">compte rendu</a></small></blockquote>`,
+        `<blockquote style="margin:8px 0;padding:8px 12px;border-radius:12px;background:#F4F7FF">« ${escapeHtml(snippet)} »` +
+          `<br><small style="color:#4A5170">${escapeHtml(where)} · <a href="${escapeHtml(excerpt.url)}" style="color:#5544F0">compte rendu</a></small></blockquote>`,
       );
       text.push(`« ${snippet} »`, `${where} : ${excerpt.url}`);
     }
@@ -160,24 +160,24 @@ export function alertEmail(config: AppConfig, bundle: DashboardBundle | null, re
       text.push("Ses votes à retenir :");
       for (const vote of votes.slice(0, 4)) {
         const line = voteLine(vote);
-        html.push(`<li><a href="${escapeHtml(vote.url)}" style="color:#202428">${escapeHtml(line)}</a></li>`);
+        html.push(`<li><a href="${escapeHtml(vote.url)}" style="color:#0B122A">${escapeHtml(line)}</a></li>`);
         text.push(`- ${line} ${vote.url}`);
       }
       html.push("</ul>");
     }
     html.push(
-      `<p style="margin:12px 0 0"><a href="${escapeHtml(fiche)}" style="display:inline-block;padding:8px 14px;border-radius:999px;background:#b35d32;color:#fff;text-decoration:none;font-weight:700">Voir sa fiche</a>` +
-        ` <a href="${escapeHtml(stop)}" style="margin-left:12px;color:#65707a;font-size:13px">Ne plus suivre ${escapeHtml(name)}</a></p>`,
+      `<p style="margin:12px 0 0"><a href="${escapeHtml(fiche)}" style="display:inline-block;padding:8px 14px;border-radius:999px;background:#0B122A;color:#F4F7FF;text-decoration:none;font-weight:700">Voir sa fiche</a>` +
+        ` <a href="${escapeHtml(stop)}" style="margin-left:12px;color:#4A5170;font-size:13px">Ne plus suivre ${escapeHtml(name)}</a></p>`,
     );
     text.push(`Voir sa fiche : ${fiche}`, `Ne plus suivre : ${stop}`, "");
   }
   html.push(
-    `<hr style="margin:28px 0 12px;border:0;border-top:1px solid #d8d6ce">`,
-    `<p style="color:#65707a;font-size:12px">Vous recevez cet email parce que vous suivez ${plural(recipient.follows, "député", "députés")} sur Polititia. ` +
+    `<hr style="margin:28px 0 12px;border:0;border-top:1px solid #D9DEEF">`,
+    `<p style="color:#4A5170;font-size:12px">Vous recevez cet email parce que vous suivez ${plural(recipient.follows, "député", "députés")} sur Hemiscope. ` +
       `Analyse automatique des comptes rendus et des scrutins publics de l'Assemblée nationale. ` +
-      `<a href="${escapeHtml(unsubscribeAll)}" style="color:#65707a">Ne plus recevoir aucune alerte</a>.</p></div>`,
+      `<a href="${escapeHtml(unsubscribeAll)}" style="color:#4A5170">Ne plus recevoir aucune alerte</a>.</p></div>`,
   );
-  text.push("--", `Vous recevez cet email parce que vous suivez des députés sur Polititia. Ne plus recevoir aucune alerte : ${unsubscribeAll}`);
+  text.push("--", `Vous recevez cet email parce que vous suivez des députés sur Hemiscope. Ne plus recevoir aucune alerte : ${unsubscribeAll}`);
   return {
     to: recipient.email,
     subject: subjectFor(recipient.items),

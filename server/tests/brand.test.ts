@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
@@ -17,18 +18,13 @@ test("every color of the site stylesheet comes from the Hemiscope tokens", () =>
   assert.deepEqual(rgb, [], "rgb() colors belong in tokens.css");
 });
 
-test("every page loads the tokens, the Hemiscope logo and favicon, and no longer says Polititia", () => {
+test("every page loads the tokens, the Hemiscope logo and favicon", () => {
   for (const page of PAGES) {
     const html = readFileSync(path.join(DASHBOARD, page), "utf8");
     assert.match(html, /<link rel="stylesheet" href="\/tokens\.css\?v=[\w-]+" \/>/, page);
     assert.match(html, /<link rel="icon" href="\/assets\/hemiscope-symbole-nuit\.svg" type="image\/svg\+xml" \/>/, page);
     // Public pages get the logo from the shared header (<!-- site-header -->).
     assert.match(html, /<!-- site-header -->|src="\/assets\/hemiscope-logo-nuit\.svg" alt="Hemiscope"/, page);
-    assert.doesNotMatch(html, /Polititia|logo-polititia/, page);
-  }
-  for (const script of ["app.js", "quota-gate.js", "pages.js", "site-menu.js"]) {
-    const js = readFileSync(path.join(DASHBOARD, script), "utf8");
-    assert.doesNotMatch(js, /Polititia/, script);
   }
 });
 
@@ -50,4 +46,18 @@ test("the tokens, fonts and logos are served with their types and cached at the 
       assert.ok(edgeMaxAge(url, new URLSearchParams()) > 0, url);
     }
   }
+});
+
+test("the former name of the project appears nowhere in the repository", () => {
+  const root = path.join(DASHBOARD, "..");
+  // Spelled in two parts so that this file does not match itself.
+  const former = new RegExp(["poli", "titia"].join(""), "i");
+  const files = execFileSync("git", ["ls-files"], { cwd: root, encoding: "utf8" }).split("\n").filter(Boolean);
+  const hits = files.filter((file) => {
+    if (/\.(png|jpe?g|webp|woff2?|ttf|gz|sqlite)$/i.test(file)) {
+      return false;
+    }
+    return former.test(file) || former.test(readFileSync(path.join(root, file), "utf8"));
+  });
+  assert.deepEqual(hits, []);
 });

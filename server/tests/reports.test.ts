@@ -5,7 +5,7 @@ import { purgeStale } from "../src/store.ts";
 import { BOB } from "./analytics-fixture.ts";
 import { ORIGIN, startTestApp } from "./helpers.ts";
 
-const MAILER = { hasMailer: true, resendApiKey: "re_test_key", emailFrom: "Polititia <no-reply@polititia.test>" };
+const MAILER = { hasMailer: true, resendApiKey: "re_test_key", emailFrom: "Hemiscope <no-reply@hemiscope.test>" };
 const MESSAGE = "Cette citation n'est pas de ce député.";
 
 let lastOctet = 10;

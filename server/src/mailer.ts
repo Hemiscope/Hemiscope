@@ -53,9 +53,9 @@ export async function notifySignup(
   const when = SIGNUP_DATE_FORMAT.format(signup.createdAt);
   await sendEmail(config, {
     to: config.signupNotifyEmail,
-    subject: `Nouvel utilisateur Polititia : ${signup.email}`,
+    subject: `Nouvel utilisateur Hemiscope : ${signup.email}`,
     html: [
-      "<p>Un nouvel utilisateur vient de s'inscrire sur Polititia.</p>",
+      "<p>Un nouvel utilisateur vient de s'inscrire sur Hemiscope.</p>",
       "<ul>",
       `<li>Email : ${escapeHtml(signup.email)}</li>`,
       `<li>Adresse IP : ${escapeHtml(signup.ip)}</li>`,

@@ -19,7 +19,7 @@ export function analyticsFixturePath(): string {
 }
 
 export function testConfig(overrides: Partial<AppConfig> = {}, env: Record<string, string> = {}): AppConfig {
-  const dataDir = mkdtempSync(path.join(os.tmpdir(), "polititia-auth-"));
+  const dataDir = mkdtempSync(path.join(os.tmpdir(), "hemiscope-auth-"));
   return {
     ...loadConfig({
       NODE_ENV: "test",

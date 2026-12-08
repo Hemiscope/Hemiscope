@@ -1,6 +1,6 @@
 # Hémiscope
 
-Hémiscope (formerly Polititia) lets anyone read the activity of the Assemblée
+Hemiscope lets anyone read the activity of the Assemblée
 nationale: what each deputy and group says, votes and announces, on which
 text, for any period of the 17th legislature. Built only from official open
 data (Syceron debate XML, actors and organs, public votes, legislative files,
@@ -183,7 +183,7 @@ Open http://127.0.0.1:8000.
   distinctive phrases, votes and estimated stances are computed.
 - `/agenda` lists the public sittings announced by the Assembly, item by item,
   then, for each text on the programme, who deposited it, the committee in
-  charge, its theme and what Polititia already holds on it in public session
+  charge, its theme and what Hemiscope already holds on it in public session
   (speeches, public votes, key votes), and the committee meetings of the next
   seven days. It is rendered by the server from `agenda.sqlite` and is free:
   it is not an analysis. The home page shows the texts of the next seven days.

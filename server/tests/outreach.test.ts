@@ -18,7 +18,7 @@ import {
 } from "../src/outreach.ts";
 import { ALICES, BOB, buildAnalyticsFixture } from "./analytics-fixture.ts";
 
-const BASE = "https://polititia.example";
+const BASE = "https://hemiscope.example";
 
 function actorFile(dir: string, uid: string, ident: Record<string, string>, emails: string[], seat: Record<string, unknown> | null) {
   const acteur = {
@@ -34,7 +34,7 @@ function fixtures() {
   const analytics = openAnalytics(buildAnalyticsFixture());
   assert.ok(analytics);
   const bundle = loadDashboardData(path.resolve(import.meta.dirname, "..", "fixtures", "dashboard-data.json"));
-  const amo = mkdtempSync(path.join(tmpdir(), "polititia-amo-"));
+  const amo = mkdtempSync(path.join(tmpdir(), "hemiscope-amo-"));
   actorFile(amo, "PA1", { civ: "Mme", prenom: "Alice", nom: "Zéro (Gironde)" }, ["alice@mairie.example", "alice.zero@assemblee-nationale.fr"], {
     election: { lieu: { departement: "Gironde", numCirco: "1" } },
   });

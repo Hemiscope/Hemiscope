@@ -16,7 +16,7 @@ import {
 } from "../src/outreach.ts";
 import { announcedVotes, gapsNote, pressFigures, pressRelease } from "../src/press.ts";
 
-// npm run outreach -- --base https://polititia.fr --launch 2026-11-17
+// npm run outreach -- --base https://hemiscope.fr --launch 2026-11-17
 //   outreach/deputes.csv              one mail-merge row per sitting deputy
 //   outreach/modele-email-depute.txt  the message, with {{column}} fields
 //   outreach/pqr/<dept>-<name>.md     one press dossier per department

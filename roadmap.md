@@ -1,4 +1,4 @@
-# Polititia — Feuille de route
+# Hemiscope — Feuille de route
 
 > Document de référence des évolutions de la plateforme, établi le 17 novembre 2026, jour du lancement public.
 > Il a été construit selon un double diamant : explorer les besoins, définir les problèmes, imaginer un maximum
@@ -26,7 +26,7 @@
 
 ## 1. En bref
 
-Polititia montre aujourd'hui ce que les députés **disent** en séance et le confronte à ce qu'ils **votent**.
+Hemiscope montre aujourd'hui ce que les députés **disent** en séance et le confronte à ce qu'ils **votent**.
 L'étape suivante consiste à mettre **le texte de loi au centre** : savoir ce qui va être débattu, ce qui est en jeu,
 qui a dit et voté quoi, et ce que devient la loi après le vote. Le travail du député (initiatives, amendements,
 questions, participation) et le rapport de force parlementaire viennent ensuite. Les synthèses rédigées par IA
@@ -142,7 +142,7 @@ Les cas 62 et 63 ont été ajoutés après la première version (§ 4.2.1).
 | --- | --- | --- | --- |
 | 1 | Agenda de la séance publique des semaines à venir (ordre du jour fixé par la Conférence des présidents) | Donnée officielle et simple. Condition de tout le reste : on ne contrôle pas ce qu'on découvre après coup. | ✅ R3 |
 | 2 | Agenda des commissions (auditions, examen des textes, rapporteurs nommés) | Utile aux associations et aux journalistes ; moins lisible pour le grand public. | ✅ R3, second niveau |
-| 3 | Pour chaque texte inscrit, la mémoire du sujet : débats, scrutins et textes antérieurs sur le même thème, XVIe législature comprise | Exploite ce que Polititia sait déjà faire (thèmes, extraits). Sources internes et officielles. | ✅ R3 |
+| 3 | Pour chaque texte inscrit, la mémoire du sujet : débats, scrutins et textes antérieurs sur le même thème, XVIe législature comprise | Exploite ce qu’Hemiscope sait déjà faire (thèmes, extraits). Sources internes et officielles. | ✅ R3 |
 | 4 | Recherche web approfondie automatique (« deep search ») sur chaque texte | Choisir les sources est un choix éditorial ; hallucinations ; résultat non reproductible ; coûteux. | ❌ remplacé par 5 |
 | 5 | Synthèse de contexte à partir d'un corpus fermé de sources institutionnelles (exposé des motifs, étude d'impact, avis du Conseil d'État, rapport de commission) | Très forte valeur de compréhension. La génération de texte doit être encadrée. | 🔁 R5 |
 | 6 | Alerte « un texte qui vous intéresse arrive en séance » (par texte ou par thème) | Prolonge « Suivre mon député ». Aucun risque éditorial. | ✅ R4 |
@@ -157,7 +157,7 @@ Les cas 62 et 63 ont été ajoutés après la première version (§ 4.2.1).
 | --- | --- | --- | --- |
 | 11 | Fiche texte unique : parcours (dépôt, commission, séance, Sénat, CMP, Conseil constitutionnel, promulgation), procédure, issue | Pivot de tout le reste. Données 100 % officielles, déjà téléchargées. | ✅ R1 |
 | 12 | Qui a voté quoi : vote sur l'ensemble et scrutins clés du texte, par groupe et par député | Déjà calculé par scrutin ; il manque la vue par texte. | ✅ R1 |
-| 13 | Ce que chaque groupe en a dit : explication de vote de chaque groupe, extraits sourcés | L'atout propre de Polititia. Exige une règle de sélection identique pour tous les groupes. | ✅ R1 |
+| 13 | Ce que chaque groupe en a dit : explication de vote de chaque groupe, extraits sourcés | L'atout propre d’Hemiscope. Exige une règle de sélection identique pour tous les groupes. | ✅ R1 |
 | 14 | Scrutins en clair : l'objet de l'amendement (exposé sommaire de son auteur) et l'article visé à la place de « amendement n° 39 » | Lève un obstacle majeur (F2). L'exposé sommaire est l'argument de l'auteur : il doit lui être attribué. | 🔁 R16 |
 | 15 | Avant / après : les articles de code modifiés par la loi (Légifrance) | Forte valeur, mais versions consolidées difficiles à aligner. | ⏸ |
 | 16 | Résumé IA du texte | Même risque et même corpus que le cas 5 : fusionné. | 🔁 R5 |
@@ -225,7 +225,7 @@ Les cas 62 et 63 ont été ajoutés après la première version (§ 4.2.1).
 | --- | --- | --- | --- |
 | 55 | Journal public des corrections | Preuve de sérieux, coût faible. | ✅ R13 |
 | 56 | Droit de réponse vérifié pour les élus (lien de connexion envoyé à leur adresse @assemblee-nationale.fr) | Réutilise le lien magique existant ; désamorce les conflits. | ✅ R13 |
-| 57 | Exports CSV et API des données dérivées, sous Licence Ouverte | Permet de vérifier Polititia ; sert la presse et la recherche. | ✅ R13 |
+| 57 | Exports CSV et API des données dérivées, sous Licence Ouverte | Permet de vérifier Hemiscope ; sert la presse et la recherche. | ✅ R13 |
 | 58 | Date de mise à jour et version de méthode sur chaque chiffre | Indispensable dès qu'un chiffre est cité ailleurs. | ✅ R13 |
 | 59 | Comité de relecture pluraliste pour les fonctions rédigées par IA | Garde-fou de R5 et R7. Pas de ressources pour le constituer (décision du 30 novembre 2026) : remplacé par une relecture ouverte, avec des avis partagés et publics. | 🔁 § 7 |
 | 60 | Quiz « Qui a dit ? » | Choisir les citations est un choix éditorial ; transforme le débat en jeu. | ❌ |
@@ -346,7 +346,7 @@ Pourquoi c'est sûr : dates et décisions officielles (les étapes CC-SAISIE, CC
 - *« Vous comptez mal les décrets attendus. »* On reprend l'échéancier d'application publié sur Légifrance tel quel, sans recalcul.
 
 **R3. Agenda et mémoire du sujet.**
-Pourquoi c'est sûr : l'ordre du jour est officiel ; la mémoire ne puise que dans le corpus de Polititia.
+Pourquoi c'est sûr : l'ordre du jour est officiel ; la mémoire ne puise que dans le corpus d’Hemiscope.
 - *« L'ordre du jour a changé. »* Chaque point indique son état publié (confirmé, éventuel) et la date de mise à jour des données, avec la mention « susceptible d'évoluer » ; rafraîchissement quotidien. La date de la Conférence des présidents n'est presque jamais publiée dans les données : elle n'est affichée que lorsqu'elle existe.
 - *« Le rapprochement entre ces textes est arbitraire. »* Chaque lien dit pourquoi il est là : même dossier, même thème du lexique, même code modifié.
 
@@ -434,7 +434,7 @@ Conditions de lancement : 30 textes de test dont autant de propositions que de p
 - **Format symétrique** : la même grille pour chaque groupe, dans le même ordre : « Thèse défendue », « Arguments factuels avancés », « Amendements ou mesures proposées », puis « Points de divergence » entre groupes. Pour rester dans la règle ci-dessus (« jamais de position résumée »), chaque rubrique est remplie de **citations exactes**, vérifiées mot pour mot, ou marquée « non abordé » ; le juge vérifie en plus que chaque citation relève bien de sa rubrique.
 - **Température 0** et consigne d'ancrage dans chaque prompt : « utilise uniquement le texte fourni ; si une information est absente, indique-le » (rubrique vide plutôt que comblée).
 - **Mots interdits** : les expressions juridiques qui contiennent un mot de la liste sans porter d'appréciation (« entités importantes » de la directive NIS 2, « monument historique »…) sont sorties du contrôle, par une liste publique (`themes/allowed_expressions.txt`).
-- **Publication sans relecture humaine** (décision de Polo, 1er décembre 2026 : « c'est un outil, pas un journal ») : les fiches sont publiées dès qu'elles passent les contrôles automatiques et le juge. Chacune porte en tête la mention « Fiche générée par IA, sans relecture humaine. Elle peut contenir des erreurs et n'engage pas Polititia » ; seules les interventions citées font foi. Le bouton « Signaler une erreur » sert de relecture : une fiche fautive est retirée par la liste `rejected` de `themes/texts_review.json`. `TEXTS_SHOW_UNREVIEWED=0` cache toutes les fiches non approuvées d'un coup si besoin. Cela remplace, pour R5, la relecture ouverte de sept jours (règle 11) et la relecture d'échantillon. Limite à connaître : une mention ne retire pas la responsabilité d'éditeur du site sur ce qu'il publie ; le format en citations exactes, vérifiées mot pour mot, est ce qui réduit réellement le risque.
+- **Publication sans relecture humaine** (décision de Polo, 1er décembre 2026 : « c'est un outil, pas un journal ») : les fiches sont publiées dès qu'elles passent les contrôles automatiques et le juge. Chacune porte en tête la mention « Fiche générée par IA, sans relecture humaine. Elle peut contenir des erreurs et n'engage pas Hemiscope » ; seules les interventions citées font foi. Le bouton « Signaler une erreur » sert de relecture : une fiche fautive est retirée par la liste `rejected` de `themes/texts_review.json`. `TEXTS_SHOW_UNREVIEWED=0` cache toutes les fiches non approuvées d'un coup si besoin. Cela remplace, pour R5, la relecture ouverte de sept jours (règle 11) et la relecture d'échantillon. Limite à connaître : une mention ne retire pas la responsabilité d'éditeur du site sur ce qu'il publie ; le format en citations exactes, vérifiées mot pour mot, est ce qui réduit réellement le risque.
 - **Contexte autour du texte, en trois couches** (demande de Polo, 1er décembre 2026 : expliquer Sala, Salia, Lavender, Gospel, l'actualité, les enjeux). L'IA ne rédige jamais l'état de l'art elle-même (règle 10) ; elle repère et cite. (1) *Glossaire tiré des débats* : un terme technique repéré dans la fiche est suivi de la phrase d'un député qui le définit, avec son auteur ; à faire dans la version 3 du prompt, sans dépendance. (2) *Documents officiels du dossier* : rapport de commission, étude d'impact, avis du Conseil d'État, cités par extraits, jamais résumés ; dépend du chantier 0.4 (dossiers législatifs) et entre dans l'index FTS5 de R19. Beaucoup de ces documents sont des PDF : c'est la condition prévue pour rouvrir la question de RAGFlow. (3) *Ce qui sort du Parlement* (actualité, faits absents du débat) : relève de R17, panel de sources fixé à l'avance, lien et courte citation ; **publié sans relecture humaine, par une règle d'exhaustivité** (décision de Polo, 1er décembre 2026) : on ne choisit pas les articles, on interroge tout le panel et tout ce qui sort est inclus. Le choix restant est donc celui du panel lui-même, à publier avec ses critères, et l'ordre d'affichage, qui doit être mécanique (date, puis source) et donner le compte total des résultats. Mention IA et « Signaler une erreur » comme pour les fiches. À reprendre dans la décision 8 du § 10, qui prévoyait une sélection des affirmations.
 - Reste à faire : l'équilibre entre propositions et projets reste à mesurer (le comparatif ne l'assurait pas).
 
@@ -482,7 +482,7 @@ Garde-fous :
 Conditions de lancement : un pilote d'une dizaine de cas, choisis par la règle publique et portant sur des groupes variés, soumis à la relecture ouverte. La méthode est travaillée avec l'équipe de l'USI (décision du 30 novembre 2026). Pas de lancement dans les semaines qui précèdent un scrutin national.
 
 **R19. Questions en langage naturel, réponses sourcées.**
-Principe : le visiteur pose une question en français (« Qui a le plus parlé de l'hôpital depuis janvier ? », « Comment le RN a-t-il voté sur les amendements budgétaires ? ») ; une IA la traduit en requête sur les bases de Polititia et en recherche dans le corpus des débats ; la réponse se compose de chiffres, de tableaux et d'extraits cités avec leur lien vers le compte rendu ou le scrutin.
+Principe : le visiteur pose une question en français (« Qui a le plus parlé de l'hôpital depuis janvier ? », « Comment le RN a-t-il voté sur les amendements budgétaires ? ») ; une IA la traduit en requête sur les bases d’Hemiscope et en recherche dans le corpus des débats ; la réponse se compose de chiffres, de tableaux et d'extraits cités avec leur lien vers le compte rendu ou le scrutin.
 Risques :
 - Hallucination, ou requête fausse qui produit un chiffre faux présenté comme exact.
 - Questions orientées (« Pourquoi tel groupe ment-il ? ») : l'outil ne doit pas en accepter la prémisse.

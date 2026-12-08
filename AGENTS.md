@@ -1,9 +1,9 @@
 # AGENTS.md
 
-Instructions for coding agents (Claude Code, Codex, Cursor...) working on Polititia.
+Instructions for coding agents (Claude Code, Codex, Cursor...) working on Hemiscope.
 `CLAUDE.md` only imports this file: edit this one.
 
-## What Polititia is
+## What Hemiscope is
 
 A free, non-profit site that lets citizens read the activity of the Assemblée
 nationale (and soon the Sénat): who said what, who voted what, on which text.

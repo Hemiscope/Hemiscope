@@ -7,7 +7,7 @@ import { loadConfig } from "../src/config.ts";
 import { ORIGIN, POLITICIANS, startTestApp } from "./helpers.ts";
 
 function devEnv(env: Record<string, string>) {
-  return { NODE_ENV: "development", DATA_DIR: mkdtempSync(path.join(os.tmpdir(), "polititia-dev-")), ...env };
+  return { NODE_ENV: "development", DATA_DIR: mkdtempSync(path.join(os.tmpdir(), "hemiscope-dev-")), ...env };
 }
 
 function politicianViews(count: number): string[] {
@@ -26,7 +26,7 @@ test("production refuses a short secret", () => {
       loadConfig({
         NODE_ENV: "production",
         BETTER_AUTH_SECRET: "short",
-        BETTER_AUTH_URL: "https://polititia.example",
+        BETTER_AUTH_URL: "https://hemiscope.example",
       }),
     /BETTER_AUTH_SECRET/,
   );
@@ -38,7 +38,7 @@ test("production refuses http unless explicitly allowed", () => {
       loadConfig({
         NODE_ENV: "production",
         BETTER_AUTH_SECRET: "production-secret-production-secret-xx",
-        BETTER_AUTH_URL: "http://polititia.example",
+        BETTER_AUTH_URL: "http://hemiscope.example",
       }),
     /https/,
   );
@@ -50,8 +50,8 @@ test("production refuses to start without a mailer", () => {
       loadConfig({
         NODE_ENV: "production",
         BETTER_AUTH_SECRET: "production-secret-production-secret-xx",
-        BETTER_AUTH_URL: "https://polititia.example",
-        DATA_DIR: "/tmp/polititia-prod-config",
+        BETTER_AUTH_URL: "https://hemiscope.example",
+        DATA_DIR: "/tmp/hemiscope-prod-config",
       }),
     /RESEND_API_KEY/,
   );
@@ -61,17 +61,17 @@ test("production accepts https, a long secret and a mailer", () => {
   const config = loadConfig({
     NODE_ENV: "production",
     BETTER_AUTH_SECRET: "production-secret-production-secret-xx",
-    BETTER_AUTH_URL: "https://polititia.example",
-    DATA_DIR: "/tmp/polititia-prod-config",
+    BETTER_AUTH_URL: "https://hemiscope.example",
+    DATA_DIR: "/tmp/hemiscope-prod-config",
     RESEND_API_KEY: "re_test",
-    EMAIL_FROM: "Polititia <no-reply@polititia.example>",
+    EMAIL_FROM: "Hemiscope <no-reply@hemiscope.example>",
   });
   assert.equal(config.isProduction, true);
   assert.equal(config.exposeMagicLink, false);
 });
 
 test("development without a mailer shows the magic link instead of emailing it", () => {
-  const config = loadConfig({ NODE_ENV: "development", DATA_DIR: "/tmp/polititia-dev-config" });
+  const config = loadConfig({ NODE_ENV: "development", DATA_DIR: "/tmp/hemiscope-dev-config" });
   assert.equal(config.exposeMagicLink, true);
 });
 
@@ -79,7 +79,7 @@ test("development mode never serves beyond this machine with the public secret o
   const { DATA_DIR } = devEnv({});
   assert.throws(() => loadConfig({ HOST: "0.0.0.0", DATA_DIR }), /NODE_ENV=production/, "a missing NODE_ENV is development");
   const secret = { BETTER_AUTH_SECRET: "a-real-secret-a-real-secret-a-real-secret" };
-  const remote: Array<Record<string, string>> = [{ HOST: "0.0.0.0" }, { BETTER_AUTH_URL: "https://polititia.example" }];
+  const remote: Array<Record<string, string>> = [{ HOST: "0.0.0.0" }, { BETTER_AUTH_URL: "https://hemiscope.example" }];
   for (const env of remote) {
     assert.throws(() => loadConfig(devEnv(env)), /NODE_ENV=production/, JSON.stringify(env));
     assert.equal(loadConfig(devEnv({ ...env, ...secret })).exposeMagicLink, false, JSON.stringify(env));
@@ -162,7 +162,7 @@ test("fake links from one visitor do not block another visitor's sign-in", async
   const attacker = client({}, "192.0.2.66");
   for (let index = 0; index < 8; index += 1) {
     // Better Auth must not be fooled by a client-chosen address either.
-    const headers = { "x-polititia-client-ip": `198.51.100.${index}`, "x-forwarded-for": `198.51.100.${index}` };
+    const headers = { "x-hemiscope-client-ip": `198.51.100.${index}`, "x-forwarded-for": `198.51.100.${index}` };
     await attacker.request(`/api/auth/magic-link/verify?token=bogus${index}&callbackURL=/`, { headers, redirect: "manual" });
   }
   const limited = await attacker.request("/api/auth/magic-link/verify?token=bogus&callbackURL=/", { redirect: "manual" });
@@ -177,17 +177,17 @@ test("fake links from one visitor do not block another visitor's sign-in", async
 
 test("Better Auth never sees a client-chosen address, even outside its own routes", async (t) => {
   const { auth, client } = await startTestApp();
-  const visitor = client({ "x-forwarded-for": "203.0.113.50", "x-polititia-client-ip": "6.6.6.6" });
+  const visitor = client({ "x-forwarded-for": "203.0.113.50", "x-hemiscope-client-ip": "6.6.6.6" });
   await visitor.signIn("seen@example.org");
   const seen: Array<string | null> = [];
   const getSession = auth.api.getSession.bind(auth.api);
   t.mock.method(auth.api, "getSession", (context: { headers: Headers }) => {
-    seen.push(new Headers(context.headers).get("x-polititia-client-ip"));
+    seen.push(new Headers(context.headers).get("x-hemiscope-client-ip"));
     return getSession(context as Parameters<typeof getSession>[0]);
   });
   const signOut = auth.api.signOut.bind(auth.api);
   t.mock.method(auth.api, "signOut", (context: { headers: Headers }) => {
-    seen.push(new Headers(context.headers).get("x-polititia-client-ip"));
+    seen.push(new Headers(context.headers).get("x-hemiscope-client-ip"));
     return signOut(context as Parameters<typeof signOut>[0]);
   });
 
@@ -199,7 +199,7 @@ test("Better Auth never sees a client-chosen address, even outside its own route
 
 test("Turnstile needs both keys", () => {
   assert.throws(
-    () => loadConfig({ NODE_ENV: "development", DATA_DIR: "/tmp/polititia-dev-config", TURNSTILE_SITE_KEY: "site" }),
+    () => loadConfig({ NODE_ENV: "development", DATA_DIR: "/tmp/hemiscope-dev-config", TURNSTILE_SITE_KEY: "site" }),
     /TURNSTILE/,
   );
 });

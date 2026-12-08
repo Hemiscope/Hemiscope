@@ -109,7 +109,7 @@ test("purging does nothing without Cloudflare settings and reports a refusal", a
 });
 
 test("Cloudflare settings come from the environment and both are required", () => {
-  const dataDir = mkdtempSync(path.join(os.tmpdir(), "polititia-cf-"));
+  const dataDir = mkdtempSync(path.join(os.tmpdir(), "hemiscope-cf-"));
   const base = { NODE_ENV: "test", DATA_DIR: dataDir };
   const config = loadConfig({ ...base, CLOUDFLARE_ZONE_ID: ZONE, CLOUDFLARE_API_TOKEN: "token" });
   assert.equal(config.cloudflareZoneId, ZONE);

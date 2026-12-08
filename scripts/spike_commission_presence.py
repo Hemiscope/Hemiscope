@@ -122,7 +122,7 @@ rows = []
 for m in sample:
     dest = OUT / f"{m['cr']}.html"
     if not dest.exists():
-        req = urllib.request.Request(f"https://www.assemblee-nationale.fr/dyn/opendata/{m['cr']}.html", headers={"User-Agent": "Polititia-spike/1.0"})
+        req = urllib.request.Request(f"https://www.assemblee-nationale.fr/dyn/opendata/{m['cr']}.html", headers={"User-Agent": "Hemiscope-spike/1.0"})
         try:
             dest.write_bytes(urllib.request.urlopen(req, timeout=30).read())
         except Exception as exc:  # noqa: BLE001

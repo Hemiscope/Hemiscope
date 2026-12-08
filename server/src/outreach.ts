@@ -342,7 +342,7 @@ export const DEPUTY_TEMPLATE = `Objet : {{objet}}
 
 {{salutation}},
 
-Polititia publie depuis peu une fiche consacrée à chaque député, construite à partir des comptes rendus officiels de la séance publique et des scrutins de l'Assemblée nationale.
+Hemiscope publie depuis peu une fiche consacrée à chaque député, construite à partir des comptes rendus officiels de la séance publique et des scrutins de l'Assemblée nationale.
 
 {{accroche}}
 
@@ -356,10 +356,10 @@ Les habitants de la {{circonscription}} ({{departement}}) peuvent désormais ret
 Bien cordialement,
 
 [Votre nom]
-Polititia — la parole des députés, analysée en toute transparence
+Hemiscope — la parole des députés, analysée en toute transparence
 
 ---
-Ce message vous est adressé une seule fois, à votre adresse professionnelle de député. Polititia n'est lié à aucun parti.
+Ce message vous est adressé une seule fois, à votre adresse professionnelle de député. Hemiscope n'est lié à aucun parti.
 `;
 
 // ------------------------------------------------------------------ press
@@ -451,7 +451,7 @@ export function departmentDossiers(rows: OutreachRow[], analytics: Analytics, ba
     const markdown = [
       `# ${deptName} : ce que disent vos députés à l'Assemblée nationale`,
       "",
-      `*Dossier de presse Polititia — séance publique du ${from} au ${through}.*`,
+      `*Dossier de presse Hemiscope — séance publique du ${from} au ${through}.*`,
       "",
       `## Titre suggéré`,
       "",

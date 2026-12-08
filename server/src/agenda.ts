@@ -47,7 +47,7 @@ export type AgendaDay = { date: string; sittings: AgendaSitting[]; committees: C
 
 export type KeyVote = { number: number; date: string; title: string; adopted: boolean; url: string };
 
-// What Polititia already holds on a dossier, matched by its title (the one
+// What Hemiscope already holds on a dossier, matched by its title (the one
 // analytics.sqlite stores with each speech and vote).
 export type DossierMemory = { speeches: number; sittings: number; lastDate: string; votes: number; keyVotes: KeyVote[] };
 

@@ -44,6 +44,6 @@ serve(
     hostname: config.host,
   },
   (info) => {
-    console.log(`Polititia listening on http://${info.address}:${info.port}`);
+    console.log(`Hemiscope listening on http://${info.address}:${info.port}`);
   },
 );

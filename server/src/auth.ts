@@ -19,7 +19,7 @@ export function magicLinkEmail(url: string): string {
   const href = escapeHtml(url);
   return [
     "<p>Bonjour,</p>",
-    "<p>Pour éviter les usages abusifs (robots, aspiration massive des données), nous vérifions que chaque utilisateur de <strong>La parole des députés</strong> est une personne réelle.</p>",
+    "<p>Pour éviter les usages abusifs (robots, aspiration massive des données), nous vérifions que chaque utilisateur de <strong>Hemiscope</strong> est une personne réelle.</p>",
     `<p><a href="${href}">Confirmer mon adresse et continuer</a></p>`,
     "<p>Ce lien est valable 15 minutes. Votre adresse sert uniquement à cette vérification : aucune lettre d’information, aucune prospection, aucune cession.</p>",
     "<p>Si vous n’êtes pas à l’origine de cette demande, ignorez ce message : rien ne sera conservé.</p>",
@@ -35,7 +35,7 @@ export async function createAuthInstance(
   const secureCookies = config.baseURL.startsWith("https://");
 
   const options = {
-    appName: "Polititia",
+    appName: "Hemiscope",
     baseURL: config.baseURL,
     secret: config.secret,
     database: db,
@@ -117,7 +117,7 @@ export async function createAuthInstance(
           if (config.hasMailer) {
             await sendEmail(config, {
               to: normalized,
-              subject: "Confirmez votre adresse pour La parole des députés",
+              subject: "Confirmez votre adresse pour Hemiscope",
               html: magicLinkEmail(url),
             });
           } else if (!config.isProduction) {

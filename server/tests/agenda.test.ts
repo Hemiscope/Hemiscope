@@ -20,7 +20,7 @@ const BUNDLE = path.join(ROOT, "server", "fixtures", "dashboard-data.json");
 
 // Dates relative to today, since the pages read the agenda from today on.
 function buildAgendaFixture(today: string): string {
-  const file = path.join(mkdtempSync(path.join(os.tmpdir(), "polititia-agenda-")), "agenda.sqlite");
+  const file = path.join(mkdtempSync(path.join(os.tmpdir(), "hemiscope-agenda-")), "agenda.sqlite");
   const db = new DatabaseSync(file);
   db.exec(SCHEMA);
   const tomorrow = addDays(today, 1);
@@ -200,7 +200,7 @@ describe("hearings", () => {
   });
 
   test("an agenda built before hearings has none to list", () => {
-    const file = path.join(mkdtempSync(path.join(os.tmpdir(), "polititia-agenda-old-")), "agenda.sqlite");
+    const file = path.join(mkdtempSync(path.join(os.tmpdir(), "hemiscope-agenda-old-")), "agenda.sqlite");
     const db = new DatabaseSync(file);
     db.exec(SCHEMA.replace(/CREATE TABLE hearings[\s\S]*$/, ""));
     db.prepare("INSERT INTO meta VALUES ('built_at', '\"x\"')").run();
@@ -216,13 +216,13 @@ describe("agenda download", () => {
   const respond = (body: Uint8Array, status = 200) => async () => new Response(body, { status });
 
   test("replaces the file once the download reads back as an agenda", async () => {
-    const dest = path.join(mkdtempSync(path.join(os.tmpdir(), "polititia-agenda-dl-")), "agenda.sqlite");
+    const dest = path.join(mkdtempSync(path.join(os.tmpdir(), "hemiscope-agenda-dl-")), "agenda.sqlite");
     await downloadAgenda("https://example.org/agenda.sqlite.gz", dest, respond(gzipSync(readFileSync(source))));
     assert.equal(openAgenda(dest)?.meta.builtAt, "2026-11-17T05:40:00Z");
   });
 
   test("keeps the current file when the download is not an agenda", async () => {
-    const dest = path.join(mkdtempSync(path.join(os.tmpdir(), "polititia-agenda-dl-")), "agenda.sqlite");
+    const dest = path.join(mkdtempSync(path.join(os.tmpdir(), "hemiscope-agenda-dl-")), "agenda.sqlite");
     writeFileSync(dest, readFileSync(source));
     const before = statSync(dest).size;
     await assert.rejects(downloadAgenda("https://example.org/a.gz", dest, respond(gzipSync(Buffer.from("not a database")))));
@@ -234,7 +234,7 @@ describe("agenda download", () => {
 
 describe("agenda configuration", () => {
   test("downloads only from https, and into the data directory", () => {
-    const base = { NODE_ENV: "test", DATA_DIR: mkdtempSync(path.join(os.tmpdir(), "polititia-cfg-")) };
+    const base = { NODE_ENV: "test", DATA_DIR: mkdtempSync(path.join(os.tmpdir(), "hemiscope-cfg-")) };
     assert.equal(loadConfig(base).agendaUrl, "");
     const config = loadConfig({ ...base, AGENDA_DB_URL: "https://example.org/agenda.sqlite.gz" });
     assert.equal(config.agendaPath, path.join(base.DATA_DIR, "agenda.sqlite"));
@@ -280,12 +280,12 @@ describe("agenda pages", () => {
   });
 
   test("/api/auditions says so when the agenda is missing", async () => {
-    const app = await startTestApp({}, { AGENDA_DB_PATH: path.join(os.tmpdir(), "polititia-no-agenda.sqlite") });
+    const app = await startTestApp({}, { AGENDA_DB_PATH: path.join(os.tmpdir(), "hemiscope-no-agenda.sqlite") });
     assert.equal((await app.request("/api/auditions")).status, 503);
   });
 
   test("say so when the agenda is missing", async () => {
-    const app = await startTestApp({}, { AGENDA_DB_PATH: path.join(os.tmpdir(), "polititia-no-agenda.sqlite") });
+    const app = await startTestApp({}, { AGENDA_DB_PATH: path.join(os.tmpdir(), "hemiscope-no-agenda.sqlite") });
     assert.match(await (await app.request("/agenda")).text(), /L’agenda n’est pas disponible/);
     assert.doesNotMatch(await (await app.request("/")).text(), /data-feature="agenda"/);
   });

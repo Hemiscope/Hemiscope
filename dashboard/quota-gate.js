@@ -246,7 +246,7 @@ window.HemiscopeGate = (function createGate() {
     const retry = state.pendingRetry;
     state.pendingRetry = null;
     state.returnTo = null;
-    window.dispatchEvent(new CustomEvent("polititia:unlocked"));
+    window.dispatchEvent(new CustomEvent("hemiscope:unlocked"));
     if (retry) {
       retry();
     }
@@ -331,7 +331,7 @@ window.HemiscopeGate = (function createGate() {
   function openAccount() {
     $("accountEmail").textContent = state.session?.email || "";
     $("accountMessage").hidden = true;
-    window.dispatchEvent(new CustomEvent("polititia:account"));
+    window.dispatchEvent(new CustomEvent("hemiscope:account"));
     $("accountDialog").showModal();
   }
 
