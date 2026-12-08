@@ -240,7 +240,7 @@ export function renderAgenda(view: AgendaView, bundle: DashboardBundle | null): 
   const texts = view.dossiers.length
     ? `<section class="page-card agenda-texts" aria-labelledby="agendaTexts">
   <h2 id="agendaTexts">Les textes au programme</h2>
-  <p class="agenda-note">Pour chaque texte : qui l’a déposé, la commission qui l’a examiné, son thème et ce que Polititia a déjà relevé en séance publique.</p>
+  <p class="agenda-note">Pour chaque texte : qui l’a déposé, la commission qui l’a examiné, son thème et ce qu’Hemiscope a déjà relevé en séance publique.</p>
   ${view.dossiers.map((card) => dossierCard(card, view, parties)).join("")}
 </section>`
     : "";

@@ -1,12 +1,12 @@
 "use strict";
 
 // Every analysis (a person, a group, a theme, the Assembly for a period) is a
-// metered view fetched through PolititiaGate.view(). The page is a pure
+// metered view fetched through HemiscopeGate.view(). The page is a pure
 // function of `state` and of the views already fetched: each user action
 // updates the state, renders what is known, then fetches what is missing under
 // one interaction id so the server counts the action once.
 
-const Gate = window.PolititiaGate;
+const Gate = window.HemiscopeGate;
 
 // The server CSP forbids inline style attributes (style-src 'self'). Markup
 // carries computed styles in data-style and they are applied through the
@@ -918,7 +918,7 @@ function writeUrl() {
   const query = params.toString();
   // "/" without a query is the home page: the dashboard keeps its own address.
   window.history.replaceState(null, "", `/hemicycle${query ? `?${query}` : ""}`);
-  document.title = `${pageTitle()} · Polititia`;
+  document.title = `${pageTitle()} · Hemiscope`;
 }
 
 // Same titles as the server-rendered page of a shared link (server/src/share.ts).
@@ -1458,6 +1458,7 @@ function renderChamber() {
     let radius;
     let fill;
     let label;
+    let voteClass = "";
     let muted = false;
     if (vote) {
       const status = voteStatusOf(person, vote);
@@ -1465,7 +1466,8 @@ function renderChamber() {
         tally.set(status, (tally.get(status) || 0) + 1);
       }
       radius = status === "hors-mandat" ? VOTE_SEAT_RADIUS * 0.45 : VOTE_SEAT_RADIUS;
-      fill = VOTE_COLORS[status];
+      // Colors come from the vote tokens in styles.css (.vote-mark).
+      voteClass = ` vote-mark vote-${status}`;
       const group = vote.groupsAtVote?.[person.id] || person.party;
       label = `${person.name} – ${partyLabel(group)} – ${VOTE_STATUS_LABELS[status]}`;
     } else {
@@ -1503,8 +1505,8 @@ function renderChamber() {
       cx: x.toFixed(1),
       cy: y.toFixed(1),
       r: radius.toFixed(2),
-      fill,
-      class: `seat-dot${person.id === state.selectedId ? " is-selected" : ""}${muted ? " is-muted" : ""}${filtered ? " is-filtered" : ""}`,
+      ...(fill ? { fill } : {}),
+      class: `seat-dot${voteClass}${person.id === state.selectedId ? " is-selected" : ""}${muted ? " is-muted" : ""}${filtered ? " is-filtered" : ""}`,
       tabindex: filtered ? -1 : 0,
       role: "button",
       "aria-label": label,
@@ -1533,12 +1535,12 @@ function renderChamber() {
   if (vote) {
     renderVoteLegend(tally);
     // The card gives the Assembly's tallies; deputies who never spoke in a
-    // sitting are not in Polititia's corpus, so the seats can count fewer.
+    // sitting are not in Hemiscope's corpus, so the seats can count fewer.
     const official = vote.total ? vote.total.pour + vote.total.contre + vote.total.abstention : 0;
     const drawn = layout.seats.filter(({ person }) => ["pour", "contre", "abstention"].includes(vote.positions?.[person.id])).length;
     const missing = Math.max(0, official - drawn);
     const gap = missing
-      ? ` ${missing > 1 ? `${fmtInt(missing)} votants n'apparaissent pas : ils n'ont jamais pris la parole en séance, Polititia ne les connaît donc pas` : "Un votant n'apparaît pas : il n'a jamais pris la parole en séance, Polititia ne le connaît donc pas"}. Les décomptes de la carte sont ceux de l'Assemblée.`
+      ? ` ${missing > 1 ? `${fmtInt(missing)} votants n'apparaissent pas : ils n'ont jamais pris la parole en séance, Hemiscope ne les connaît donc pas` : "Un votant n'apparaît pas : il n'a jamais pris la parole en séance, Hemiscope ne le connaît donc pas"}. Les décomptes de la carte sont ceux de l'Assemblée.`
       : "";
     seatScaleNote.innerHTML = `<span>Chaque cercle est un député, toujours à la même place ; sa couleur suit son vote au scrutin n° ${vote.number}.${escapeHtml(gap)}</span>`;
     return;
@@ -2485,7 +2487,7 @@ function renderThemeList() {
         <li><strong>Choisissez un thème</strong> ci-dessous pour voir qui en parle, comment votent les groupes et ce qu'ils en disent.</li>
         <li><strong>Changez la période</strong> en haut de la page pour comparer une session, les derniers mois ou des dates précises.</li>
       </ul>
-      <p class="source-note">Polititia est gratuit. Les ${fmtInt(Gate.state.quota?.limit || 10)} premières analyses se font sans inscription ; ensuite, une simple confirmation d'email suffit (pour tenir les robots à distance). <a href="${METHOD_URL}">Méthode et limites</a></p>
+      <p class="source-note">Hemiscope est gratuit. Les ${fmtInt(Gate.state.quota?.limit || 10)} premières analyses se font sans inscription ; ensuite, une simple confirmation d'email suffit (pour tenir les robots à distance). <a href="${METHOD_URL}">Méthode et limites</a></p>
     </div>`;
   const domains = catalogDomains()
     .map((domain) => {
@@ -2954,14 +2956,6 @@ function renderStylePanel() {
 // « Qui vote quoi » reads public records: the server does not meter it.
 const VOTE_SEAT_RADIUS = 6.4;
 const VOTE_PAGE = 30;
-const VOTE_COLORS = {
-  pour: "#2f8f5b",
-  contre: "#c8344b",
-  abstention: "#8794ab",
-  "non-votant": "#c9bfa9",
-  "sans-vote": "#e3ddd0",
-  "hors-mandat": "#ece8df",
-};
 const VOTE_STATUS_LABELS = {
   pour: "Pour",
   contre: "Contre",
@@ -3085,7 +3079,7 @@ function renderVoteLegend(tally) {
     .map(
       (status) => `
         <span class="legend-item">
-          <span class="swatch" data-style="background:${VOTE_COLORS[status]}"></span>
+          <span class="swatch vote-mark vote-${status}"></span>
           <span>${escapeHtml(VOTE_STATUS_LABELS[status])} ${fmtInt(tally.get(status))}</span>
         </span>`,
     )
@@ -3137,9 +3131,9 @@ function voteCard(vote) {
         <span class="tally-abstention"><strong>${fmtInt(total.abstention)}</strong> ${total.abstention > 1 ? "abstentions" : "abstention"}</span>
       </div>
       <div class="vote-bar" aria-hidden="true">
-        <span data-style="width:${((total.pour / sum) * 100).toFixed(2)}%;background:${VOTE_COLORS.pour}"></span>
-        <span data-style="width:${((total.contre / sum) * 100).toFixed(2)}%;background:${VOTE_COLORS.contre}"></span>
-        <span data-style="width:${((total.abstention / sum) * 100).toFixed(2)}%;background:${VOTE_COLORS.abstention}"></span>
+        <span data-style="width:${((total.pour / sum) * 100).toFixed(2)}%;" class="vote-mark vote-pour"></span>
+        <span data-style="width:${((total.contre / sum) * 100).toFixed(2)}%;" class="vote-mark vote-contre"></span>
+        <span data-style="width:${((total.abstention / sum) * 100).toFixed(2)}%;" class="vote-mark vote-abstention"></span>
       </div>
       ${sectionTitle("Position de chaque groupe", "La position majoritaire parmi les membres du groupe qui ont voté ; « Partagé » quand aucune ne l'emporte. Survolez un groupe pour son décompte.")}
       ${voteGroupGrid(vote)}
@@ -3369,7 +3363,7 @@ function textDescription(text) {
     ? "Relue par une personne de l'équipe."
     : "Elle n'a pas été relue par l'équipe.";
   return `
-    <p class="text-ai-notice"><strong>Fiche générée par IA, sans relecture humaine.</strong> Elle peut contenir des erreurs et n'engage pas Polititia. Les citations sont vérifiées mot pour mot ; seules les interventions sources font foi.</p>
+    <p class="text-ai-notice"><strong>Fiche générée par IA, sans relecture humaine.</strong> Elle peut contenir des erreurs et n'engage pas Hemiscope. Les citations sont vérifiées mot pour mot ; seules les interventions sources font foi.</p>
     ${provides ? `${sectionTitle("Ce que prévoit le texte", "Chaque phrase s'appuie sur la présentation du texte faite en séance par le Gouvernement ou le rapporteur.", "h4")}<ul class="text-provides">${provides}</ul>` : ""}
     ${groups ? `${sectionTitle("Positions des groupes", "La même grille pour chaque groupe, remplie uniquement de citations exactes. Nous ne résumons pas leurs positions.", "h4")}<ul class="text-questions text-groups">${groups}</ul>` : ""}
     ${questions ? `${sectionTitle("Points de divergence", "Chaque question est suivie de citations exactes de députés de groupes différents. Nous ne résumons pas leurs positions.", "h4")}<ul class="text-questions">${questions}</ul>` : ""}

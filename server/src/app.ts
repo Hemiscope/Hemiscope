@@ -66,11 +66,16 @@ const STATIC_FILES: Record<string, string> = {
   "/app.js": "app.js",
   "/pages.js": "pages.js",
   "/styles.css": "styles.css",
+  "/tokens.css": "tokens.css",
   "/quota-gate.js": "quota-gate.js",
   "/admin": "admin.html",
   "/admin.js": "admin.js",
-  "/assets/logo-polititia.png": "assets/logo-polititia.png",
-  "/assets/logo-polititia-web.png": "assets/logo-polititia-web.png",
+  "/assets/manrope.woff2": "assets/manrope.woff2",
+  "/assets/bitcount-single.woff2": "assets/bitcount-single.woff2",
+  "/assets/hemiscope-logo-nuit.svg": "assets/hemiscope-logo-nuit.svg",
+  "/assets/hemiscope-logo-glace.svg": "assets/hemiscope-logo-glace.svg",
+  "/assets/hemiscope-symbole-nuit.svg": "assets/hemiscope-symbole-nuit.svg",
+  "/assets/hemiscope-symbole-surligneur.svg": "assets/hemiscope-symbole-surligneur.svg",
   "/assets/hemicycle.jpg": "assets/hemicycle.jpg",
   "/assets/palais-bourbon.jpg": "assets/palais-bourbon.jpg",
 };
@@ -81,6 +86,8 @@ const CONTENT_TYPES: Record<string, string> = {
   ".css": "text/css; charset=utf-8",
   ".png": "image/png",
   ".jpg": "image/jpeg",
+  ".svg": "image/svg+xml",
+  ".woff2": "font/woff2",
 };
 
 // The only Better Auth endpoints the dashboard needs. Everything else (the
@@ -104,13 +111,15 @@ function simplePage(title: string, body: string, status = 200): Response {
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex" />
-    <title>${escapeHtml(title)} · La parole des députés</title>
-    <link rel="stylesheet" href="/styles.css?v=pages-5" />
+    <title>${escapeHtml(title)} · Hemiscope</title>
+    <link rel="icon" href="/assets/hemiscope-symbole-nuit.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/tokens.css?v=hemiscope-1" />
+    <link rel="stylesheet" href="/styles.css?v=hemiscope-1" />
   </head>
   <body class="page-body">
     <header class="page-header">
       <a class="page-back" href="/hemicycle">← Retour à l’hémicycle</a>
-      <p class="eyebrow">La parole des députés</p>
+      <p class="eyebrow">Hemiscope</p>
       <h1>${escapeHtml(title)}</h1>
     </header>
     <main class="page-main"><section class="page-card">${body}</section></main>

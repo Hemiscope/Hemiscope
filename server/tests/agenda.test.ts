@@ -94,7 +94,7 @@ describe("agenda view", () => {
     assert.equal(committeeDay.committees[0].topics.length, 4);
   });
 
-  test("describes each text once, with what Polititia already holds on it", () => {
+  test("describes each text once, with what Hemiscope already holds on it", () => {
     assert.deepEqual(view.dossiers.map((card) => card.uid), ["DLR1", "DLR2"]);
     const [known, fresh] = view.dossiers;
     assert.equal(known.author?.name, "Mme Anne Exemple");

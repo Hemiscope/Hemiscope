@@ -21,7 +21,7 @@ const MARGIN = 80;
 const TEXT_WIDTH = WIDTH - 2 * MARGIN;
 const CACHE_LIMIT = 300;
 const COLORS = { bg: "#f6f4ef", ink: "#202428", muted: "#65707a", line: "#d8d6ce", accent: "#b35d32", accentDark: "#783b22" };
-const SITE_NAME = "Polititia";
+const SITE_NAME = "Hemiscope";
 const TAGLINE = "La parole des députés";
 const NON_DEPUTY_PARTIES = new Set(["GOUV", "UNLABELED"]);
 

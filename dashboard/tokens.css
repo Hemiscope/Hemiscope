@@ -1,0 +1,49 @@
+/* Hemiscope tokens: a copy of the brand's design system (tokens.json, 2026-12-02).
+   Every color of the site comes from here: styles.css only reads these variables.
+   Change a brand value in the design system first, then copy it here. */
+@font-face { font-family: Manrope; src: url("/assets/manrope.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
+@font-face { font-family: "Bitcount Single"; src: url("/assets/bitcount-single.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+
+:root {
+  --brand-nuit: #0B122A; --brand-glace: #F4F7FF; --brand-surligneur: #E9F86B;
+  --brand-lavande: #C7C7FF; --brand-indigo: #6B5BFF;
+
+  --font-sans: Manrope, "Helvetica Neue", Arial, sans-serif;
+  --font-dot: "Bitcount Single", ui-monospace, monospace;
+
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-6: 24px;
+  --space-8: 32px; --space-12: 48px; --space-16: 64px; --space-24: 96px;
+  --radius-sm: 6px; --radius-md: 12px; --radius-lg: 20px; --radius-xl: 28px; --radius-pill: 999px;
+
+  --bg-page: var(--brand-glace); --bg-surface: #FFFFFF; --bg-inverse: var(--brand-nuit);
+  --text-primary: var(--brand-nuit); --text-muted: #4A5170; --text-inverse: var(--brand-glace);
+  --text-accent: #5544F0; --text-on-highlight: var(--brand-nuit); --text-on-indigo: #FFFFFF;
+  --border-subtle: #D9DEEF; --border-control: #7D84A3; --focus-ring: var(--brand-indigo);
+  --highlight: var(--brand-surligneur); --tag-bg: var(--brand-lavande);
+  --shadow-card: 0 8px 24px rgba(11, 18, 42, 0.08);
+  --shadow-float: 0 20px 48px rgba(11, 18, 42, 0.16);
+
+  --vote-pour: var(--brand-surligneur); --vote-contre: var(--brand-nuit);
+  --vote-abstention: var(--brand-glace); --vote-contour: var(--brand-nuit);
+}
+[data-theme="nuit"] {
+  --bg-page: var(--brand-nuit); --bg-surface: #141B38; --bg-inverse: var(--brand-glace);
+  --text-primary: var(--brand-glace); --text-muted: #B3BAD4; --text-inverse: var(--brand-nuit);
+  --text-accent: var(--brand-lavande); --border-subtle: #2B3459; --border-control: #69739A;
+  --focus-ring: var(--brand-lavande); --vote-contour: var(--brand-glace);
+  --shadow-card: 0 8px 24px rgba(0, 0, 0, 0.35); --shadow-float: 0 20px 48px rgba(0, 0, 0, 0.5);
+}
+
+/* Site additions, not brand colors: an error must read as an error, and
+   overlays need the brand colors with transparency. */
+:root {
+  --text-danger: #B3261E;
+  --bg-soft: color-mix(in srgb, var(--brand-lavande) 14%, var(--bg-surface));
+  --bg-overlay: color-mix(in srgb, var(--brand-nuit) 55%, transparent);
+  --focus-halo: color-mix(in srgb, var(--focus-ring) 22%, transparent);
+  --text-on-inverse-muted: color-mix(in srgb, var(--brand-glace) 82%, transparent);
+}
+[data-theme="nuit"] {
+  --text-danger: #FFB4AB;
+  --bg-soft: color-mix(in srgb, var(--brand-lavande) 10%, var(--bg-surface));
+}
