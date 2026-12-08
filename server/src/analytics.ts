@@ -605,6 +605,16 @@ export class Analytics {
     return { total, offset, votes: rows.map((vote) => ({ ...this.voteSummary(vote), themes: this.voteThemes(vote.vid) })) };
   }
 
+  // The home page's "latest key vote": the newest vote on a whole text or
+  // solemn vote. Motions of censure are left out, as everywhere key votes are
+  // compared: their tally only lists the votes for.
+  latestKeyVote() {
+    const vote = this.db
+      .prepare("SELECT * FROM votes WHERE is_key = 1 AND vote_type != 'MOC' ORDER BY date DESC, number DESC LIMIT 1")
+      .get() as VoteRow | undefined;
+    return vote ? { ...this.voteSummary(vote), themes: this.voteThemes(vote.vid) } : null;
+  }
+
   // One public vote: the summary, each group's tally and every listed deputy's
   // position. Deputies the vote does not list did not take part in it.
   vote(number: number) {

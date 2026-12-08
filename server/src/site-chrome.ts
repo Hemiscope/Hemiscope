@@ -52,10 +52,12 @@ export function siteHeader(page: SitePage): string {
 
 // Credits go with the photos: only the home page shows them.
 const PHOTO_CREDITS = `<p class="site-foot-credits">
-          Photos via Wikimedia Commons : hémicycle, Richard Ying et Tangui Morlier
-          (<a href="https://creativecommons.org/licenses/by-sa/3.0/deed.fr" rel="noopener">CC BY-SA 3.0</a>) ;
-          Palais Bourbon, ZeusUpsistos
-          (<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.fr" rel="noopener">CC BY-SA 4.0</a>).
+          Photos via Wikimedia Commons, détourées et mises en couleur : Palais Bourbon, ZeusUpsistos
+          (<a href="https://commons.wikimedia.org/wiki/Special:Redirect/page/141130271" rel="noopener">source</a>,
+          <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.fr" rel="noopener">CC BY-SA 4.0</a>) ;
+          hémicycle, Ministère de l’Enseignement supérieur et de la Recherche
+          (<a href="https://www.flickr.com/photos/ministere-enseignementsup-recherche/" rel="noopener">source</a>,
+          <a href="https://creativecommons.org/licenses/by-sa/2.0/deed.fr" rel="noopener">CC BY-SA 2.0</a>).
         </p>`;
 
 export function siteFooter(page: SitePage): string {

@@ -12,7 +12,7 @@ export const AGENDA_PAGE = "agenda.html";
 const AGENDA_SLOT = "<!-- agenda -->";
 const TEASER_SLOT = "<!-- agenda-accueil -->";
 const TEASER_DAYS = 7;
-const TEASER_TEXTS = 4;
+const TEASER_TEXTS = 3;
 const TOPICS_SHOWN = 3;
 const TOPIC_CHARS = 240;
 const ASSEMBLY_URL = "https://www.assemblee-nationale.fr/";
@@ -292,27 +292,56 @@ export function withAgenda(
   return html.replace(AGENDA_SLOT, body);
 }
 
-// Home page: the texts coming up in the next days, nothing when there are none.
+// Home page: the texts coming up in the next days, as cards. Official titles
+// can run to five lines: the stylesheet clamps them, the link keeps them whole.
+const KIND_LABELS: Record<string, string> = {
+  projet: "Projet de loi",
+  proposition: "Proposition de loi",
+  resolution: "Proposition de résolution",
+};
+
+function teaserCard(card: DossierCard, view: AgendaView, parties: Parties): string {
+  const kind = KIND_LABELS[card.kind];
+  const tags = [
+    kind ? `<span class="home-tag">${kind}</span>` : "",
+    card.themes[0] ? `<span class="home-tag home-tag-line">${escapeHtml(card.themes[0].label)}</span>` : "",
+  ].join("");
+  return `<li class="home-bill">
+        ${tags ? `<p class="home-bill-meta">${tags}</p>` : ""}
+        <h3 class="home-bill-title"><a href="/agenda#texte-${escapeHtml(card.uid)}">${cardTitle(card)}</a></h3>
+        <p class="home-bill-origin">${originLine({ ...card, depositedOn: "" }, parties)}</p>
+        <p class="home-bill-when">${CALENDAR_ICON}<span>En séance publique le <time datetime="${card.firstDate}">${dayLabel(card.firstDate, view.today).replace(/^./, (c) => c.toLowerCase())}</time></span></p>
+      </li>`;
+}
+
+const CALENDAR_ICON =
+  '<svg class="home-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
+const ARROW_ICON = '<svg class="home-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+
 export function renderAgendaTeaser(view: AgendaView, bundle: DashboardBundle | null): string {
   const parties = partiesOf(bundle);
   const until = addDays(view.today, TEASER_DAYS - 1);
-  const cards = view.dossiers.filter((card) => card.firstDate <= until).slice(0, TEASER_TEXTS);
-  if (!cards.length) {
-    return "";
-  }
-  const items = cards
-    .map(
-      (card) => `<li>
-      <span class="landing-agenda-date">${dayLabel(card.firstDate, view.today)}</span>
-      <a href="/agenda#texte-${escapeHtml(card.uid)}">${cardTitle(card)}</a>
-      <span class="landing-agenda-origin">${originLine({ ...card, depositedOn: "" }, parties)}</span>
-    </li>`,
-    )
-    .join("");
-  return `<section class="landing-section landing-agenda" aria-labelledby="agendaTitle">
-  <h2 id="agendaTitle">Cette semaine à l’Assemblée</h2>
-  <ul class="landing-agenda-list">${items}</ul>
-  <p class="landing-more"><a href="/agenda">Tout l’agenda, et ce qui a déjà été dit sur chaque texte</a></p>
+  const coming = view.dossiers.filter((card) => card.firstDate <= until);
+  const cards = coming.slice(0, TEASER_TEXTS);
+  const updated = builtAtLabel(view.builtAt);
+  const lead = cards.length
+    ? `${coming.length > 1 ? `${coming.length} textes sont inscrits` : "Un texte est inscrit"} à l’ordre du jour de la séance publique d’ici au ${fmtDay(until)}${
+        coming.length > cards.length ? `. Voici les ${cards.length} premiers` : ""
+      }.`
+    : `Aucun texte n’est inscrit en séance publique d’ici au ${fmtDay(until)}. L’ordre du jour, fixé chaque semaine par la Conférence des présidents, peut encore s’enrichir.`;
+  const list = cards.length ? `<ul class="home-week-list">${cards.map((card) => teaserCard(card, view, parties)).join("")}</ul>` : "";
+  return `<section class="home-section home-week" data-feature="agenda" aria-labelledby="homeWeekTitle">
+  <div class="home-wrap">
+    <div class="home-week-head">
+      <div>
+        <h2 class="home-h2" id="homeWeekTitle">Ce qu’il se passe à l’Assemblée cette semaine</h2>
+        <p class="home-lead">${lead}</p>
+      </div>
+      ${updated ? `<p class="home-week-updated">Ordre du jour officiel mis à jour le ${updated}</p>` : ""}
+    </div>
+    ${list}
+    <p class="home-week-more"><a class="home-more" href="/agenda">Tout l’agenda de la semaine, commissions comprises${ARROW_ICON}</a></p>
+  </div>
 </section>`;
 }
 

@@ -82,11 +82,19 @@ test("the header never links to a page that does not exist", async () => {
 test("the photo credits appear where the photos are shown", async () => {
   const { request } = await startTestApp();
   const home = await (await request("/")).text();
-  assert.match(home, /palais-bourbon\.jpg/);
-  assert.match(home, /hémicycle, Richard Ying et Tangui Morlier/);
-  assert.match(home, /CC BY-SA 3\.0/);
-  assert.match(home, /Palais Bourbon, ZeusUpsistos/);
-  assert.match(home, /CC BY-SA 4\.0/);
+  assert.match(home, /palais-bourbon-face\.webp/);
+  assert.match(home, /hemicycle-deputes\.webp/);
+  const credits = home.match(/<p class="site-foot-credits">[\s\S]*?<\/p>/)?.[0] || "";
+  assert.match(credits, /détourées et mises en couleur/);
+  assert.match(credits, /Palais Bourbon, ZeusUpsistos/);
+  assert.match(credits, /CC BY-SA 4\.0/);
+  assert.match(credits, /commons\.wikimedia\.org\/wiki\/Special:Redirect\/page\/141130271/);
+  assert.match(credits, /Ministère de l’Enseignement supérieur et de la Recherche/);
+  assert.match(credits, /CC BY-SA 2\.0/);
+  assert.match(credits, /flickr\.com\/photos\/ministere-enseignementsup-recherche/);
+  assert.doesNotMatch(credits, /Richard Ying|CC BY-SA 3\.0/, "the old hemicycle photo is gone");
+  assert.equal((await request("/assets/hemicycle.jpg")).status, 404);
+  assert.equal((await request("/assets/palais-bourbon.jpg")).status, 404);
 });
 
 test("the dashboard keeps its sign-in, account and quota controls", async () => {

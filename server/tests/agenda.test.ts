@@ -7,7 +7,8 @@ import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { addDays, agendaView, downloadAgenda, hearingList, openAgenda, parisToday } from "../src/agenda.ts";
-import { renderAgenda } from "../src/agenda-page.ts";
+import { renderAgenda, renderAgendaTeaser } from "../src/agenda-page.ts";
+import { escapeHtml } from "../src/mailer.ts";
 import { openAnalytics } from "../src/analytics.ts";
 import { loadConfig } from "../src/config.ts";
 import { loadDashboardData } from "../src/data.ts";
@@ -215,8 +216,15 @@ describe("agenda pages", () => {
     assert.match(html, /Les textes au programme/);
     assert.match(html, /id="texte-DLR1"/);
     const home = await (await app.request("/")).text();
-    assert.match(home, /Cette semaine à l’Assemblée/);
-    assert.match(home, /href="\/agenda#texte-DLR1"/);
+    const week = home.match(/<section[^>]*data-feature="agenda"[\s\S]*?<\/section>/)?.[0] || "";
+    assert.match(week, /Ce qu’il se passe à l’Assemblée cette semaine/);
+    assert.match(week, /<h3[^>]*><a href="\/agenda#texte-DLR1">Fin de vie<\/a><\/h3>/);
+    assert.match(week, /<span class="home-tag">Proposition de loi<\/span>/);
+    assert.match(week, /<span class="home-tag home-tag-line">Fin de vie<\/span>/);
+    assert.match(week, /Mme Anne Exemple/);
+    assert.match(week, /<time datetime="\d{4}-\d{2}-\d{2}">/);
+    assert.match(week, /2 textes sont inscrits/);
+    assert.match(week, /href="\/agenda"/);
     const quota = await (await app.request("/api/quota")).json();
     assert.equal(quota.quota.used, 0);
   });
@@ -243,6 +251,27 @@ describe("agenda pages", () => {
   test("say so when the agenda is missing", async () => {
     const app = await startTestApp({}, { AGENDA_DB_PATH: path.join(os.tmpdir(), "polititia-no-agenda.sqlite") });
     assert.match(await (await app.request("/agenda")).text(), /L’agenda n’est pas disponible/);
-    assert.doesNotMatch(await (await app.request("/")).text(), /Cette semaine à l’Assemblée/);
+    assert.doesNotMatch(await (await app.request("/")).text(), /data-feature="agenda"/);
+  });
+
+  test("the home page says so when no text is on the agenda this week", async () => {
+    const empty = buildAgendaFixture("2020-01-01");
+    const app = await startTestApp({}, { AGENDA_DB_PATH: empty });
+    const home = await (await app.request("/")).text();
+    const week = home.match(/<section[^>]*data-feature="agenda"[\s\S]*?<\/section>/)?.[0] || "";
+    assert.match(week, /Aucun texte n’est inscrit en séance publique/);
+    assert.match(week, /href="\/agenda"/);
+  });
+
+  test("long official titles stay whole for screen readers, the clamp is visual only", () => {
+    const today = "2026-11-17";
+    const agenda = openAgenda(buildAgendaFixture(today));
+    assert.ok(agenda);
+    const view = agendaView(agenda, null, today, { days: 7, committeeDays: 0 });
+    const long = "Projet de loi autorisant l’approbation de l’avenant à la convention entre le Gouvernement de la République française et un autre Gouvernement ".repeat(3).trim();
+    view.dossiers[1] = { ...view.dossiers[1], title: long };
+    const html = renderAgendaTeaser(view, null);
+    assert.ok(html.includes(`>${escapeHtml(long)}</a>`), "the link carries the full title");
+    assert.match(html, /class="home-bill-title"/);
   });
 });

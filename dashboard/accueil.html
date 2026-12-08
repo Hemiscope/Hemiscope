@@ -6,125 +6,176 @@
     <title>Hemiscope : ce que font vos député·es à l’Assemblée</title>
     <link rel="icon" href="/assets/hemiscope-symbole-nuit.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/tokens.css?v=hemiscope-1" />
-    <link rel="stylesheet" href="/styles.css?v=entete-1" />
+    <link rel="stylesheet" href="/styles.css?v=accueil-1" />
     <script src="/site-menu.js?v=entete-1"></script>
   </head>
   <body class="page-body landing-body">
     <!-- site-header -->
 
-    <main id="contenu" tabindex="-1">
-      <section class="landing-hero">
-        <p class="eyebrow">La parole des députés</p>
-        <h1>Ce que votre député dit vraiment à l’Assemblée, et s’il vote comme il l’annonce.</h1>
-        <p class="landing-lead">
-          Chaque intervention en séance publique depuis le début de la XVII<sup>e</sup> législature, confrontée aux
-          votes. Gratuit, indépendant, à partir des sources officielles.
-        </p>
-        <form class="landing-search" action="/hemicycle" method="get" role="search">
-          <label for="landingSearch">Trouver mon député</label>
-          <div class="landing-search-row">
-            <input id="landingSearch" type="search" name="q" autocomplete="off" required minlength="2" maxlength="80" placeholder="Nom du député ou de votre commune" />
-            <button type="submit">Rechercher</button>
+    <!-- The home page shows only features already live (AGENTS.md): every
+         block names its feature in data-feature. -->
+    <main id="contenu" class="home" tabindex="-1">
+      <section class="home-hero" data-theme="nuit" data-feature="recherche" aria-labelledby="homeTitle">
+        <div class="home-wrap home-hero-in">
+          <div class="home-hero-text">
+            <h1 class="home-h1" id="homeTitle">
+              <span class="home-hero-long">Suivez et comprenez<br /> le <span class="hl">travail de vos député·es</span><br /> à l’Assemblée nationale.</span>
+              <span class="home-hero-short">Le travail de vos député·es, <span class="hl hl-2">en toute clarté.</span></span>
+            </h1>
+            <p class="home-hero-lead">
+              Interventions en séance, votes, textes à l’ordre du jour : Hemiscope vous donne des repères clairs,
+              tirés des sources officielles, pour suivre la vie parlementaire.
+            </p>
+            <form class="home-search" action="/hemicycle" method="get" role="search">
+              <svg class="home-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+              <label class="visually-hidden" for="homeSearch">Rechercher un·e député·e, une commune ou un code postal</label>
+              <input id="homeSearch" type="search" name="q" autocomplete="off" required minlength="2" maxlength="80" enterkeyhint="search" placeholder="Un·e député·e ou une commune" />
+            </form>
+            <p class="home-hero-hint">Le nom d’un·e député·e, votre commune ou votre code postal.</p>
           </div>
-        </form>
-        <p class="landing-hero-alt">ou <a href="/hemicycle">explorer l’hémicycle</a></p>
+          <div class="home-hero-art" aria-hidden="true">
+            <img class="home-hero-moon" src="/assets/lune.webp" width="746" height="753" alt="" decoding="async" />
+            <img class="home-hero-sparks" src="/assets/exclamation.svg" width="1500" height="1480" alt="" decoding="async" />
+            <img class="home-hero-photo" src="/assets/palais-bourbon-face.webp" width="1156" height="705" alt="" fetchpriority="high" decoding="async" />
+          </div>
+        </div>
       </section>
 
-      <!-- chiffres-cles -->
+      <nav class="home-tiles" data-feature="acces" aria-label="Par où commencer">
+        <div class="home-wrap">
+          <ul class="home-tiles-panel">
+            <li>
+              <a class="home-tile" href="/hemicycle?onglet=depute">
+                <svg class="home-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 20v-4M10 20v-8M15 20v-6M20 20V6" /><path d="m5 11 5-4 5 3 5-6" /></svg>
+                <span>L’activité des député·es</span>
+                <small>Ce que chacun·e dit en séance et ce qu’il ou elle vote</small>
+              </a>
+            </li>
+            <li>
+              <a class="home-tile" href="/hemicycle?onglet=votes">
+                <svg class="home-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 15h16v6H4zM8 15V5h8v10" /><path d="m10 9 2 2 3-3" /></svg>
+                <span>Les votes expliqués</span>
+                <small>Chaque scrutin public, groupe par groupe</small>
+              </a>
+            </li>
+            <li>
+              <a class="home-tile" href="/agenda">
+                <svg class="home-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
+                <span>L’agenda de la semaine</span>
+                <small>Les textes en séance et les réunions de commission</small>
+              </a>
+            </li>
+            <li>
+              <a class="home-tile" href="/hemicycle">
+                <svg class="home-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /><path d="M8 9h8M8 13h5" /></svg>
+                <span>Les thèmes débattus</span>
+                <small>Qui en parle, et comment votent les groupes</small>
+              </a>
+            </li>
+          </ul>
+        </div>
+      </nav>
 
       <!-- agenda-accueil -->
 
-      <section class="landing-section landing-why" aria-labelledby="whyTitle">
-        <div class="landing-why-head">
-          <h2 id="whyTitle">Les lois façonnent nos vies. Elles méritent d’être comprises.</h2>
-          <img class="landing-why-photo" src="/assets/palais-bourbon.jpg" width="1024" height="682" loading="lazy"
-            alt="La façade du Palais Bourbon, siège de l’Assemblée nationale, à Paris" />
-        </div>
-        <div class="landing-why-text">
-          <p>
-            Le montant de votre loyer, l’âge de votre retraite, l’école de vos enfants, l’hôpital le plus proche :
-            presque tout ce qui fait notre quotidien passe un jour par l’Assemblée nationale.
+      <section class="home-section home-law" data-feature="comprendre-vote" aria-labelledby="homeLawTitle">
+        <img class="home-law-shape" src="/assets/vague.webp" width="640" height="534" alt="" loading="lazy" decoding="async" />
+        <div class="home-wrap">
+          <h2 class="home-h2" id="homeLawTitle">Comment se passe <span class="hl">le vote d’une loi</span>&nbsp;?</h2>
+          <p class="home-lead">
+            Le montant de votre loyer, l’âge de votre retraite, l’école de vos enfants : presque tout passe un jour par
+            l’Assemblée nationale. Voici les quatre grandes étapes d’un texte, de son dépôt à sa publication.
           </p>
-          <p>
-            Pourtant, suivre la fabrique de la loi reste un parcours d’initiés. Des milliers de pages de débats, des
-            scrutins aux intitulés obscurs, des séances tard dans la nuit : tout est public, mais presque rien n’est
-            lisible. Résultat, ceux qui décident pour nous le font souvent loin de nos regards.
-          </p>
-          <p>
-            Hemiscope rend ce travail visible. Nous analysons chaque prise de parole et chaque vote pour vous montrer,
-            clairement, qui défend quoi, avec quels mots, et si les actes suivent les discours. Pour que chacun puisse
-            comprendre les enjeux, se forger son propre avis, interpeller son député et voter en connaissance de cause.
-          </p>
-          <p class="landing-why-punch">La démocratie ne s’arrête pas le jour du vote. Prenons les choses en main.</p>
-        </div>
-      </section>
-
-      <section class="landing-section" aria-labelledby="featuresTitle">
-        <h2 id="featuresTitle">Ce que vous pouvez faire</h2>
-        <div class="landing-grid">
-          <a class="landing-card" href="/hemicycle?onglet=depute">
-            <h3>Suivre ses positions et ses votes</h3>
-            <p>Ce que votre député annonce en séance, et ce qu’il vote réellement sur les textes de loi, votes clés compris.</p>
-            <span class="landing-card-link">Choisir un député</span>
-          </a>
-          <a class="landing-card" href="/hemicycle?onglet=depute">
-            <h3>Lire ses interventions</h3>
-            <p>Toutes ses prises de parole dans l’hémicycle, chacune reliée au compte rendu officiel de la séance.</p>
-            <span class="landing-card-link">Voir les interventions</span>
-          </a>
-          <a class="landing-card" href="/hemicycle?onglet=depute">
-            <h3>Voir les mots qu’il utilise</h3>
-            <p>Les expressions qui le distinguent des autres députés, et celles qu’il emploie le plus souvent.</p>
-            <span class="landing-card-link">Explorer son vocabulaire</span>
-          </a>
-          <a class="landing-card" href="/hemicycle">
-            <h3>Connaître les thèmes débattus</h3>
-            <p>Les grands sujets de l’Assemblée : qui en parle, ce que les groupes en disent et comment ils votent.</p>
-            <span class="landing-card-link">Parcourir les thèmes</span>
-          </a>
-          <a class="landing-card" href="/hemicycle?onglet=groupe">
-            <h3>Comparer les groupes</h3>
-            <p>Les sujets, les votes et le vocabulaire de chaque groupe politique, et une vue d’ensemble de l’Assemblée.</p>
-            <span class="landing-card-link">Voir les groupes</span>
-          </a>
-          <a class="landing-card" href="/hemicycle?onglet=depute">
-            <h3>S’abonner à son député</h3>
-            <p>Recevez un email quand il prend la parole ou vote. Un clic suffit pour arrêter.</p>
-            <span class="landing-card-link">Suivre un député</span>
-          </a>
+          <ol class="home-steps">
+            <li class="home-step">
+              <span class="home-step-n">1 / 4</span>
+              <svg class="home-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 3h9l4 4v14H6z" /><path d="M15 3v4h4M9 12h6M9 16h6" /></svg>
+              <h3>Le dépôt</h3>
+              <p>
+                Le Gouvernement ou des parlementaires déposent un texte, à l’Assemblée ou au Sénat. On parle de projet de
+                loi quand il vient du Gouvernement, de proposition de loi quand il vient de député·es ou de sénateurs et
+                sénatrices.
+              </p>
+            </li>
+            <li class="home-step">
+              <span class="home-step-n">2 / 4</span>
+              <svg class="home-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="9" cy="8" r="4" /><path d="M2 21a7 7 0 0 1 14 0M16 4a4 4 0 0 1 0 8M22 21a7 7 0 0 0-5-6.7" /></svg>
+              <h3>L’examen en commission</h3>
+              <p>
+                Une des huit commissions permanentes étudie le texte et le modifie par des amendements. En règle
+                générale, c’est le texte adopté par la commission qui est ensuite discuté en séance.
+              </p>
+            </li>
+            <li class="home-step">
+              <span class="home-step-n">3 / 4</span>
+              <svg class="home-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 15h16v6H4zM8 15V5h8v10" /><path d="m10 9 2 2 3-3" /></svg>
+              <h3>Le vote en séance</h3>
+              <p>
+                Dans l’hémicycle, les député·es débattent, votent les amendements et les articles, puis l’ensemble du
+                texte. Il est adopté s’il réunit plus de la moitié des suffrages exprimés : les abstentions ne comptent
+                pas.
+              </p>
+            </li>
+            <li class="home-step">
+              <span class="home-step-n">4 / 4</span>
+              <svg class="home-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 21h18M4 10h16M12 3l9 7H3zM6 10v8M10 10v8M14 10v8M18 10v8" /></svg>
+              <h3>Et après&nbsp;?</h3>
+              <p>
+                Le texte fait la navette avec le Sénat jusqu’à un accord ; à défaut, le Gouvernement peut demander à
+                l’Assemblée de statuer en dernier. Le président de la République promulgue ensuite la loi, publiée au
+                Journal officiel.
+              </p>
+            </li>
+          </ol>
         </div>
       </section>
 
-      <section class="landing-section" aria-labelledby="howTitle">
-        <h2 id="howTitle">Comment ça marche</h2>
-        <ol class="landing-steps">
-          <li>
-            <h3>Les sources officielles</h3>
-            <p>Les comptes rendus des séances et les scrutins publics publiés par l’Assemblée nationale en open data.</p>
-          </li>
-          <li>
-            <h3>L’analyse</h3>
-            <p>Chaque intervention est rattachée à son auteur, classée par thème et comparée aux votes sur le même texte.</p>
-          </li>
-          <li>
-            <h3>Vous consultez</h3>
-            <p>Un député, un groupe, un thème ou une période : chaque chiffre renvoie à sa source.</p>
-          </li>
-        </ol>
-        <p class="landing-more">Les règles de calcul, leurs taux d’erreur et leurs limites sont publics : <a href="/methode">lire la méthode</a>.</p>
+      <!-- dernier-vote -->
+
+      <section class="home-section home-promise" data-feature="promesse" aria-labelledby="homePromiseTitle">
+        <div class="home-wrap home-promise-grid">
+          <div>
+            <h2 class="home-h2" id="homePromiseTitle">Gratuit, sans publicité, indépendant</h2>
+            <ul class="home-promise-list">
+              <li>
+                <strong>Jamais payant.</strong> Les 10 premières analyses se font sans inscription. Ensuite, l’accès reste
+                gratuit et illimité : il suffit de confirmer une adresse email, pour tenir les robots à distance.
+              </li>
+              <li><strong>Aucun lien avec un parti.</strong> Tous les député·es et tous les groupes sont traités avec les mêmes règles.</li>
+              <li>
+                <strong>Aucune revente de données.</strong> Votre email ne sert qu’à vérifier que vous êtes une personne
+                réelle, et aux alertes que vous demandez.
+              </li>
+            </ul>
+            <p class="home-promise-links"><a href="/a-propos">Qui sommes-nous</a> <a href="/conditions">Conditions et données personnelles</a></p>
+          </div>
+          <div class="home-promise-figures">
+            <h3>Ce que couvre Hemiscope</h3>
+            <!-- chiffres-cles -->
+            <p>Toutes les données viennent de l’Assemblée nationale. Les règles de calcul, leurs taux d’erreur et leurs limites sont publics : <a href="/methode">lire la méthode</a>.</p>
+          </div>
+        </div>
       </section>
 
-      <section class="landing-section landing-free" aria-labelledby="freeTitle">
-        <h2 id="freeTitle">Gratuit, sans publicité, indépendant</h2>
-        <ul>
-          <li><strong>Jamais payant.</strong> Les 10 premières analyses se font sans inscription. Ensuite, l’accès reste
-            gratuit et illimité : il suffit de confirmer une adresse email, pour tenir les robots à distance.</li>
-          <li><strong>Aucun lien avec un parti.</strong> Tous les députés et tous les groupes sont traités avec les mêmes règles.</li>
-          <li><strong>Aucune revente de données.</strong> Votre email ne sert qu’à vérifier que vous êtes une personne
-            réelle, et aux alertes que vous demandez.</li>
-        </ul>
-        <p class="landing-more"><a href="/a-propos">Qui sommes-nous</a> · <a href="/conditions">Conditions et données personnelles</a></p>
-        <a class="landing-cta" href="/hemicycle">Ouvrir l’outil</a>
+      <section class="home-section home-mine-section" data-feature="recherche-depute" aria-labelledby="homeMineTitle">
+        <div class="home-wrap">
+          <div class="home-mine" data-theme="nuit">
+            <svg class="home-mine-arc" viewBox="0 0 320 200" aria-hidden="true" focusable="false"><g><circle cx="90.0" cy="190.0" r="5"/><circle cx="96.9" cy="159.6" r="5"/><circle cx="116.4" cy="135.3" r="5"/><circle cx="144.4" cy="121.8" r="5"/><circle cx="175.6" cy="121.8" r="5"/><circle cx="203.6" cy="135.3" r="5"/><circle cx="223.1" cy="159.6" r="5"/><circle cx="230.0" cy="190.0" r="5"/><circle cx="60.0" cy="190.0" r="5"/><circle cx="64.9" cy="159.1" r="5"/><circle cx="79.1" cy="131.2" r="5"/><circle cx="101.2" cy="109.1" r="5"/><circle cx="129.1" cy="94.9" r="5"/><circle cx="160.0" cy="90.0" r="5"/><circle cx="190.9" cy="94.9" r="5"/><circle cx="218.8" cy="109.1" r="5"/><circle cx="240.9" cy="131.2" r="5"/><circle cx="255.1" cy="159.1" r="5"/><circle cx="260.0" cy="190.0" r="5"/><circle cx="30.0" cy="190.0" r="5"/><circle cx="33.8" cy="158.9" r="5"/><circle cx="44.9" cy="129.6" r="5"/><circle cx="62.7" cy="103.8" r="5"/><circle cx="86.2" cy="83.0" r="5"/><circle cx="113.9" cy="68.4" r="5"/><circle cx="144.3" cy="60.9" r="5"/><circle cx="175.7" cy="60.9" r="5"/><circle cx="206.1" cy="68.4" r="5"/><circle cx="233.8" cy="83.0" r="5"/><circle cx="257.3" cy="103.8" r="5"/><circle cx="275.1" cy="129.6" r="5"/><circle cx="286.2" cy="158.9" r="5"/><circle cx="290.0" cy="190.0" r="5"/><circle cx="0.0" cy="190.0" r="5"/><circle cx="3.1" cy="158.8" r="5"/><circle cx="12.2" cy="128.8" r="5"/><circle cx="27.0" cy="101.1" r="5"/><circle cx="46.9" cy="76.9" r="5"/><circle cx="71.1" cy="57.0" r="5"/><circle cx="98.8" cy="42.2" r="5"/><circle cx="128.8" cy="33.1" r="5"/><circle cx="160.0" cy="30.0" r="5"/><circle cx="191.2" cy="33.1" r="5"/><circle cx="221.2" cy="42.2" r="5"/><circle cx="248.9" cy="57.0" r="5"/><circle cx="273.1" cy="76.9" r="5"/><circle cx="293.0" cy="101.1" r="5"/><circle cx="307.8" cy="128.8" r="5"/><circle cx="316.9" cy="158.8" r="5"/><circle cx="320.0" cy="190.0" r="5"/></g></svg>
+            <div class="home-mine-text">
+              <h2 class="home-h2" id="homeMineTitle">Qui est votre député·e&nbsp;?</h2>
+              <p class="home-lead">
+                Tapez votre commune ou votre code postal. Vous verrez ce qu’elle ou il a dit et voté, et vous pourrez
+                recevoir un email à chacune de ses interventions ou de ses votes.
+              </p>
+            </div>
+            <form class="home-search home-search-mine" action="/hemicycle" method="get" role="search">
+              <svg class="home-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0" /><circle cx="12" cy="10" r="3" /></svg>
+              <label class="visually-hidden" for="homeMineSearch">Commune, code postal ou nom de votre député·e</label>
+              <input id="homeMineSearch" type="search" name="q" autocomplete="off" required minlength="2" maxlength="80" enterkeyhint="search" placeholder="Votre commune" />
+              <button class="home-btn home-btn-hl" type="submit">Trouver</button>
+            </form>
+          </div>
+        </div>
       </section>
     </main>
 

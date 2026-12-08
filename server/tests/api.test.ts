@@ -348,7 +348,7 @@ test("/ is the home page unless the link carries dashboard parameters", async ()
   const figure = (label: string) => home.match(new RegExp(`<strong>([^<]+)</strong><span>${label}</span>`))?.[1];
   assert.equal(figure("interventions analysées"), new Intl.NumberFormat("fr-FR").format(meta.totalSpeeches));
   assert.ok(figure("mots prononcés"));
-  assert.equal(figure("députés"), "577");
+  assert.equal(figure("député·es"), "577");
   const [year, , day] = analytics.lastDate.split("-").map(Number);
   assert.match(figure("dernière séance analysée") || "", new RegExp(`^(${day}|1er) \\S+ ${year}$`));
   assert.match(home, /action="\/hemicycle"/);

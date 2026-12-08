@@ -32,17 +32,15 @@ export function landingFigures(bundle: DashboardBundle | null, analytics: Analyt
   if (meta.totalWords) {
     figures.push([wordsText(meta.totalWords), "mots prononcés"]);
   }
-  figures.push([fmtInt(SEATS), "députés"]);
+  figures.push([fmtInt(SEATS), "député·es"]);
   if (analytics?.meta.lastDate) {
     figures.push([fmtDay(analytics.meta.lastDate), "dernière séance analysée"]);
   }
   if (!meta.totalSpeeches && !analytics) {
     return "";
   }
-  const items = figures
-    .map(([value, label]) => `<div class="landing-figure"><strong>${escapeHtml(value)}</strong><span>${escapeHtml(label)}</span></div>`)
-    .join("");
-  return `<div class="landing-figures">${items}</div>`;
+  const items = figures.map(([value, label]) => `<li><strong>${escapeHtml(value)}</strong><span>${escapeHtml(label)}</span></li>`).join("");
+  return `<ul class="home-figures">${items}</ul>`;
 }
 
 export function withLandingFigures(html: string, bundle: DashboardBundle | null, analytics: Analytics | null): string {

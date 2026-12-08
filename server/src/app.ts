@@ -50,6 +50,7 @@ import { closeReport, createReport, listReports, notifyReport, parseReport, REPO
 import { LANDING_PAGE, opensDashboard, withLandingFigures } from "./landing.ts";
 import { hearingList, openAgenda, parisToday } from "./agenda.ts";
 import { AGENDA_PAGE, withAgenda, withAgendaTeaser } from "./agenda-page.ts";
+import { withLatestVote } from "./home.ts";
 import { EDGE_CACHE_HEADER, edgeCacheValue } from "./edge-cache.ts";
 import { SITE_MENU_SCRIPT, sitePageOf, siteFooter, siteHeader, withSiteChrome } from "./site-chrome.ts";
 
@@ -78,8 +79,14 @@ const STATIC_FILES: Record<string, string> = {
   "/assets/hemiscope-logo-glace.svg": "assets/hemiscope-logo-glace.svg",
   "/assets/hemiscope-symbole-nuit.svg": "assets/hemiscope-symbole-nuit.svg",
   "/assets/hemiscope-symbole-surligneur.svg": "assets/hemiscope-symbole-surligneur.svg",
-  "/assets/hemicycle.jpg": "assets/hemicycle.jpg",
-  "/assets/palais-bourbon.jpg": "assets/palais-bourbon.jpg",
+  "/assets/palais-bourbon-face.webp": "assets/palais-bourbon-face.webp",
+  "/assets/lune.webp": "assets/lune.webp",
+  "/assets/vague.webp": "assets/vague.webp",
+  "/assets/bulle.webp": "assets/bulle.webp",
+  "/assets/hemicycle-deputes.webp": "assets/hemicycle-deputes.webp",
+  "/assets/exclamation.svg": "assets/exclamation.svg",
+  "/assets/exclamation-nuit.svg": "assets/exclamation-nuit.svg",
+  "/assets/grain.svg": "assets/grain.svg",
 };
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -88,6 +95,7 @@ const CONTENT_TYPES: Record<string, string> = {
   ".css": "text/css; charset=utf-8",
   ".png": "image/png",
   ".jpg": "image/jpeg",
+  ".webp": "image/webp",
   ".svg": "image/svg+xml",
   ".woff2": "font/woff2",
 };
@@ -1078,6 +1086,7 @@ export async function createApp(config: AppConfig) {
         if (relative === LANDING_PAGE) {
           html = withLandingFigures(html, bundle, analytics);
           html = withAgendaTeaser(html, openAgenda(config.agendaPath), analytics, bundle, parisToday());
+          html = withLatestVote(html, analytics);
         }
         return new Response(html, {
           headers: { "Content-Type": CONTENT_TYPES[ext], "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
