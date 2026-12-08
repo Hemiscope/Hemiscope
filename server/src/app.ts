@@ -124,14 +124,14 @@ function simplePage(title: string, body: string, status = 200): Response {
     <title>${escapeHtml(title)} · Hemiscope</title>
     <link rel="icon" href="/assets/hemiscope-symbole-nuit.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/tokens.css?v=hemiscope-1" />
-    <link rel="stylesheet" href="/styles.css?v=outil-1" />
+    <link rel="stylesheet" href="/styles.css?v=pages-1" />
     ${SITE_MENU_SCRIPT}
   </head>
   <body class="page-body">
     ${siteHeader("none")}
-    <main id="contenu" tabindex="-1">
-      <div class="page-header"><h1>${escapeHtml(title)}</h1></div>
-      <div class="page-main"><section class="page-card">${body}</section></div>
+    <main id="contenu" tabindex="-1" class="page">
+      <header class="page-hero"><div class="page-wrap"><h1 class="page-title">${escapeHtml(title)}</h1></div></header>
+      <div class="page-wrap page-layout"><div class="page-main"><section class="page-card">${body}</section></div></div>
     </main>
     ${siteFooter("none")}
   </body>

@@ -6,24 +6,44 @@
     <title>Conditions d’utilisation et confidentialité · Hemiscope</title>
     <link rel="icon" href="/assets/hemiscope-symbole-nuit.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/tokens.css?v=hemiscope-1" />
-    <link rel="stylesheet" href="/styles.css?v=outil-1" />
+    <link rel="stylesheet" href="/styles.css?v=pages-1" />
     <script src="/site-menu.js?v=entete-1"></script>
   </head>
   <body class="page-body">
     <!-- site-header -->
-    <main id="contenu" tabindex="-1">
-    <div class="page-header">
-      <p class="eyebrow">La parole des députés</p>
-      <h1>Conditions d’utilisation et confidentialité</h1>
-      <p class="page-lead">
-        En bref : l’outil est gratuit. Après 10 analyses, nous vous demandons de confirmer une adresse email
-        pour une seule raison, la <strong>prévention des abus</strong> (robots, aspiration massive des données).
-        Nous n’envoyons ni lettre d’information ni publicité, et nous ne cédons votre adresse à personne. Si vous
-        choisissez de <strong>suivre un député</strong>, vous recevez en plus ses alertes, que vous arrêtez en un clic.
-      </p>
-    </div>
+    <main id="contenu" tabindex="-1" class="page">
+    <header class="page-hero">
+      <div class="page-wrap">
+        <h1 class="page-title">Conditions d’utilisation <span class="hl">et confidentialité</span></h1>
+        <p class="page-lead">Ce que vous pouvez faire sur Hemiscope, les données que nous traitons et vos droits.</p>
+      </div>
+    </header>
 
-    <div class="page-main">
+    <div class="page-wrap page-layout">
+      <details class="page-toc">
+        <summary>Sommaire</summary>
+        <nav aria-label="Sommaire">
+          <ol>
+            <li><a href="#en-bref">En bref</a></li>
+            <li><a href="#compte">Mon compte</a></li>
+            <li><a href="#service">Le service</a></li>
+            <li><a href="#email">Pourquoi une adresse email</a></li>
+            <li><a href="#alertes">Suivre un député (alertes par email)</a></li>
+            <li><a href="#donnees">Données traitées et durées de conservation</a></li>
+            <li><a href="#base-legale">Base légale et destinataires</a></li>
+            <li><a href="#droits">Vos droits</a></li>
+            <li><a href="#contenus">Utilisation des contenus</a></li>
+          </ol>
+        </nav>
+      </details>
+      <div class="page-main">
+      <section class="page-card page-key-card" id="en-bref">
+        <h2>En bref</h2>
+        <p>
+          L’outil est gratuit. Après 10 analyses, nous vous demandons de confirmer une adresse email pour une seule raison, la <strong>prévention des abus</strong> (robots, aspiration massive des données). Nous n’envoyons ni lettre d’information ni publicité, et nous ne cédons votre adresse à personne. Si vous choisissez de <strong>suivre un député</strong>, vous recevez en plus ses alertes, que vous arrêtez en un clic.
+        </p>
+      </section>
+
       <section id="compte" class="page-card account-card" aria-live="polite">
         <h2>Mon compte</h2>
         <p id="accountStatus" class="source-note">Vérification de votre session…</p>
@@ -34,10 +54,10 @@
         <p id="accountMessage" class="source-note" hidden></p>
       </section>
 
-      <section class="page-card">
+      <section class="page-card" id="service">
         <h2>1. Le service</h2>
         <p>
-          « La parole des députés » permet d’explorer les interventions en séance publique et les votes des députés
+          Hemiscope permet d’explorer les interventions en séance publique et les votes des députés
           de la XVII<sup>e</sup> législature. Les textes proviennent des comptes rendus officiels et des données
           ouvertes de l’Assemblée nationale (Licence Ouverte). Les thèmes, les expressions distinctives et les
           positions estimées sont calculés automatiquement : la page <a href="/methode">Méthode</a> en explique le
@@ -51,7 +71,7 @@
         </p>
       </section>
 
-      <section class="page-card">
+      <section class="page-card" id="email">
         <h2>2. Pourquoi une adresse email</h2>
         <p>
           Pour éviter les usages abusifs (robots, aspiration massive des données), nous vérifions que chaque
@@ -83,7 +103,7 @@
         </ul>
       </section>
 
-      <section class="page-card">
+      <section class="page-card" id="donnees">
         <h2>4. Données traitées et durées de conservation</h2>
         <table class="terms-table">
           <thead>
@@ -153,7 +173,7 @@
         </p>
       </section>
 
-      <section class="page-card">
+      <section class="page-card" id="base-legale">
         <h2>5. Base légale et destinataires</h2>
         <p>
           Ce traitement repose sur l’intérêt légitime de l’éditeur à protéger le service contre les abus
@@ -169,7 +189,7 @@
         </p>
       </section>
 
-      <section class="page-card">
+      <section class="page-card" id="droits">
         <h2>6. Vos droits</h2>
         <p>
           Vous pouvez accéder à vos données, les rectifier, vous opposer à leur traitement ou en demander
@@ -180,7 +200,7 @@
         </p>
       </section>
 
-      <section class="page-card">
+      <section class="page-card" id="contenus">
         <h2>7. Utilisation des contenus</h2>
         <p>
           Les analyses sont fournies à titre informatif. Un thème attribué ou une position estimée peut être
@@ -189,6 +209,7 @@
           <a href="https://data.assemblee-nationale.fr" rel="noopener">data.assemblee-nationale.fr</a>.
         </p>
       </section>
+      </div>
     </div>
     </main>
 

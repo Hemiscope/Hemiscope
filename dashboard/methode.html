@@ -6,22 +6,38 @@
     <title>Méthode · Hemiscope</title>
     <link rel="icon" href="/assets/hemiscope-symbole-nuit.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/tokens.css?v=hemiscope-1" />
-    <link rel="stylesheet" href="/styles.css?v=outil-1" />
+    <link rel="stylesheet" href="/styles.css?v=pages-1" />
     <script src="/site-menu.js?v=entete-1"></script>
   </head>
   <body class="page-body">
     <!-- site-header -->
-    <main id="contenu" tabindex="-1">
-    <div class="page-header">
-      <p class="eyebrow">La parole des députés</p>
-      <h1>Méthode</h1>
-      <p class="page-lead">
-        Comment nous passons des comptes rendus de séance aux thèmes, aux expressions distinctives, aux interruptions
-        et aux votes affichés dans l’outil, et ce que ces chiffres ne disent pas.
-      </p>
-    </div>
+    <main id="contenu" tabindex="-1" class="page">
+    <header class="page-hero">
+      <div class="page-wrap">
+        <h1 class="page-title">Méthode <span class="hl">et limites</span></h1>
+        <p class="page-lead">Comment nous passons des comptes rendus de séance aux thèmes, aux expressions distinctives, aux interruptions et aux votes affichés dans l’outil, et ce que ces chiffres ne disent pas.</p>
+      </div>
+    </header>
 
-    <div class="page-main">
+    <div class="page-wrap page-layout">
+      <details class="page-toc">
+        <summary>Sommaire</summary>
+        <nav aria-label="Sommaire">
+          <ol>
+            <li><a href="#sources">Les sources</a></li>
+            <li><a href="#themes">Les thèmes</a></li>
+            <li><a href="#expressions">Les expressions distinctives</a></li>
+            <li><a href="#votes">Les votes</a></li>
+            <li><a href="#textes">Les textes débattus</a></li>
+            <li><a href="#salle">La salle et la manière</a></li>
+            <li><a href="#positions">Les positions estimées</a></li>
+            <li><a href="#agenda">L’agenda</a></li>
+            <li><a href="#auditions">Les auditions</a></li>
+            <li><a href="#limites">Les limites</a></li>
+          </ol>
+        </nav>
+      </details>
+      <div class="page-main">
       <section class="page-card" id="sources">
         <h2>1. Les sources</h2>
         <ul>
@@ -55,7 +71,7 @@
             générales larges), une intervention n’est rattachée à un thème que si plusieurs termes distincts du thème
             y apparaissent avec une densité suffisante. Une mention en passant ne compte pas.</li>
         </ol>
-        <p>
+        <p class="page-key">
           Nous avons vérifié à la main 251 rattachements tirés au hasard. Précision mesurée :
           <strong>100 %</strong> pour les rattachements par le débat, <strong>91,9 %</strong> pour ceux fondés sur
           le texte, soit <strong>98,9 %</strong> au total une fois pondéré par leur part respective. Les extraits
@@ -240,7 +256,7 @@
           de la citation. Elles ne sont publiées que si leur précision, mesurée sur un échantillon vérifié à la main,
           atteint au moins 85 %. Le vote réel, quand il existe, fait foi.
         </p>
-        <p>
+        <p class="page-key">
           Mesures actuelles : sur 50 annonces tirées au hasard et vérifiées à la main après la mise au point des
           règles, 49 étaient correctes (98 %). Par ailleurs, quand le député a ensuite pris part au vote sur
           l’ensemble du même texte, son vote correspond à la position annoncée dans 98 % des cas (246 sur 250).
@@ -301,7 +317,7 @@
             inscrits dans la base de l’agenda. Sans réponse du classifieur, ce sont les règles des titres de textes (§ 2)
             qui s’appliquent : le nom de l’organe pour un organe créé pour un sujet, sinon la ligne « Audition… » ou
             « Table ronde… ».</li>
-          <li><strong>Mesure :</strong> sur 100 auditions tirées au hasard, un juge IA (Claude, d’Anthropic) a jugé justes
+          <li class="page-key"><strong>Mesure :</strong> sur 100 auditions tirées au hasard, un juge IA (Claude, d’Anthropic) a jugé justes
             126 des 135 thèmes proposés par le classifieur au seuil 0,5, soit 93,3 % ; 90 auditions sur 100 reçoivent un
             thème (une première mesure avait donné 95,7 %). Les règles du lexique, jugées sur le même échantillon, font 82,6 % et 69 sur 100 (sur leur propre échantillon de 113 thèmes, 91 % après relecture humaine des désaccords). La détection des
             auditions a été jugée juste pour 100 réunions sur 100. Les échantillons et les verdicts sont publiés dans le
@@ -347,6 +363,7 @@
           </tbody>
         </table>
       </section>
+      </div>
     </div>
     </main>
 

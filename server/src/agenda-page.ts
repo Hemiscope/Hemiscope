@@ -177,21 +177,67 @@ function dossierCard(card: DossierCard, view: AgendaView, parties: Parties): str
 </article>`;
 }
 
-function itemMeta(item: { state: string; type: string; procedure: string; dossiers: string[] }, known: Set<string>): string {
-  const parts: string[] = [];
+// A dossier title short enough to stand above the official wording of the
+// point; longer ones only repeat it.
+const SHORT_TITLE_CHARS = 110;
+// Official wordings past these lengths get a « full title » toggle: the
+// stylesheet clamps them to three lines (the whole text stays in the page),
+// which hold about 140 characters on a phone and 240 on a wide screen.
+const LONG_SUBJECT_CHARS = 140;
+const VERY_LONG_SUBJECT_CHARS = 240;
+
+function tag(text: string, kind: "lavande" | "line"): string {
+  return `<span class="tag tag-${kind}">${escapeHtml(text)}</span>`;
+}
+
+function itemTags(item: { state: string; type: string; procedure: string }): string {
+  const tags: string[] = [];
   if (/vote/i.test(item.type)) {
-    parts.push(`<span class="agenda-badge">${escapeHtml(item.type)}</span>`);
+    tags.push(tag(item.type, "lavande"));
   }
   if (item.state === "eventuel") {
-    parts.push(`<span class="agenda-badge agenda-badge-soft">Inscription éventuelle</span>`);
+    tags.push(tag("Inscription éventuelle", "line"));
   }
   if (item.procedure) {
-    parts.push(`<span class="agenda-procedure">${escapeHtml(procedureLabel(item.procedure))}</span>`);
+    tags.push(tag(procedureLabel(item.procedure), "line"));
   }
-  for (const uid of item.dossiers.filter((uid) => known.has(uid))) {
-    parts.push(`<a href="#texte-${escapeHtml(uid)}">Le texte et ce qui en a déjà été dit</a>`);
+  return tags.length ? `<p class="tag-row agenda-item-tags">${tags.join("")}</p>` : "";
+}
+
+// One point of the order of business. Each text is linked once, the first
+// time it comes up on the page (« Le texte et ce qui en a déjà été dit »);
+// later points name it by its short title, linked to the same card.
+function agendaItem(
+  item: { state: string; type: string; subject: string; procedure: string; dossiers: string[] },
+  cards: Map<string, DossierCard>,
+  linked: Set<string>,
+): string {
+  const texts = item.dossiers.map((uid) => cards.get(uid)).filter((card): card is DossierCard => Boolean(card));
+  const shorts: string[] = [];
+  const links: string[] = [];
+  for (const card of texts) {
+    const short = card.title && card.title.length <= SHORT_TITLE_CHARS && card.title !== item.subject ? cardTitle(card) : "";
+    const anchor = `#texte-${escapeHtml(card.uid)}`;
+    if (!linked.has(card.uid)) {
+      linked.add(card.uid);
+      if (short) {
+        shorts.push(`<p class="agenda-item-short">${short}</p>`);
+      }
+      links.push(`<a class="agenda-item-link" href="${anchor}">Le texte et ce qui en a déjà été dit</a>`);
+    } else if (short) {
+      shorts.push(`<a class="agenda-item-short" href="${anchor}">${short}</a>`);
+    } else {
+      links.push(`<a class="agenda-item-link" href="${anchor}">Le texte, présenté plus bas</a>`);
+    }
   }
-  return parts.length ? `<p class="agenda-item-meta">${parts.join(" ")}</p>` : "";
+  const long = item.subject.length > LONG_SUBJECT_CHARS;
+  const size = long ? ` is-long${item.subject.length > VERY_LONG_SUBJECT_CHARS ? " is-very-long" : ""}` : "";
+  const toggle = long
+    ? `<details class="agenda-item-full"><summary><span class="when-closed">Lire l’intitulé complet</span><span class="when-open">Réduire l’intitulé</span></summary></details>`
+    : "";
+  const linksLine = links.length ? `<p class="agenda-item-links">${links.join("")}</p>` : "";
+  return `<li class="agenda-item${size}">${shorts.join("")}
+          <p class="agenda-item-subject">${escapeHtml(item.subject)}</p>${toggle}${itemTags(item)}${linksLine}</li>`;
 }
 
 function committeeItem(meeting: CommitteeMeeting): string {
@@ -207,48 +253,61 @@ function committeeItem(meeting: CommitteeMeeting): string {
   return `<li><span class="agenda-time">${timeLabel(meeting.startsAt)}</span> ${organ}${flags.length ? ` <span class="agenda-flags">(${flags.join(", ")})</span>` : ""}${topics.length || more ? `<ul class="agenda-topics">${topics.join("")}${more}</ul>` : ""}</li>`;
 }
 
+const AGENDA_WARNING =
+  "L’ordre du jour est fixé par la Conférence des présidents et peut changer jusqu’à la séance : un point « éventuel » n’est pas encore confirmé.";
+
 export function renderAgenda(view: AgendaView, bundle: DashboardBundle | null): string {
   const parties = partiesOf(bundle);
-  const known = new Set(view.dossiers.map((card) => card.uid));
+  const cards = new Map(view.dossiers.map((card) => [card.uid, card]));
+  const linked = new Set<string>();
   const updated = builtAtLabel(view.builtAt);
   const until = view.lastConfirmedSitting ? ` Les séances sont annoncées jusqu’au ${fmtDay(view.lastConfirmedSitting)}.` : "";
-  const intro = `<section class="page-card agenda-intro">
-  <p>Ordre du jour publié par l’Assemblée nationale${updated ? `, mis à jour le ${updated}` : ""}.${until}
-  Il est fixé par la Conférence des présidents et peut changer jusqu’à la séance : un point « éventuel » n’est pas encore confirmé.</p>
-</section>`;
+  const source = `<p class="agenda-source">Ordre du jour publié par l’Assemblée nationale${updated ? `, mis à jour le ${updated}` : ""}.${until}</p>`;
 
   const sittingDays = view.days.filter((day) => day.sittings.length);
+  const committeeDays = view.days.filter((day) => day.committees.length);
+  const jumps = [
+    ...sittingDays.map((day) => `<li><a href="#jour-${day.date}">${dayLabel(day.date, view.today)}</a></li>`),
+    view.dossiers.length ? `<li><a href="#agendaTexts">Les textes</a></li>` : "",
+    committeeDays.length ? `<li><a href="#agendaCommittees">En commission</a></li>` : "",
+  ].join("");
+  const jump = jumps ? `<nav class="agenda-jump" aria-label="Aller à un jour"><ul>${jumps}</ul></nav>` : "";
+
   const sittings = sittingDays.length
     ? sittingDays
         .map((day) => {
           const blocks = day.sittings
             .map((sitting) => {
               const items = sitting.items.length
-                ? `<ol class="agenda-items">${sitting.items
-                    .map((item) => `<li><p class="agenda-item-subject">${escapeHtml(item.subject)}</p>${itemMeta(item, known)}</li>`)
-                    .join("")}</ol>`
+                ? `<ol class="agenda-items">${sitting.items.map((item) => agendaItem(item, cards, linked)).join("")}</ol>`
                 : `<p class="agenda-empty">Ordre du jour pas encore publié.</p>`;
-              const flags = [sitting.state === "eventuel" ? "séance éventuelle" : "", sitting.video ? "retransmise" : ""].filter(Boolean);
-              return `<div class="agenda-sitting"><p class="agenda-time">${timeLabel(sitting.startsAt)}${flags.length ? ` <span class="agenda-flags">(${flags.join(", ")})</span>` : ""}</p>${items}</div>`;
+              const flags = [sitting.state === "eventuel" ? tag("Séance éventuelle", "line") : "", sitting.video ? tag("Retransmise", "line") : ""].filter(Boolean);
+              return `<div class="agenda-sitting">
+        <div class="agenda-sitting-head"><p class="agenda-time">${timeLabel(sitting.startsAt)}</p>${flags.length ? `<p class="tag-row">${flags.join("")}</p>` : ""}</div>
+        ${items}
+      </div>`;
             })
             .join("");
-          return `<div class="agenda-day" id="jour-${day.date}"><h3>${dayLabel(day.date, view.today)}</h3>${blocks}</div>`;
+          return `<section class="agenda-day" id="jour-${day.date}" aria-labelledby="jour-${day.date}-titre">
+      <h3 class="agenda-day-title" id="jour-${day.date}-titre">${dayLabel(day.date, view.today)}</h3>
+      ${blocks}
+    </section>`;
         })
         .join("")
     : `<p class="agenda-empty">Aucune séance publique n’est annoncée pour le moment.</p>`;
 
   const texts = view.dossiers.length
-    ? `<section class="page-card agenda-texts" aria-labelledby="agendaTexts">
-  <h2 id="agendaTexts">Les textes au programme</h2>
+    ? `<section class="agenda-block agenda-texts" aria-labelledby="agendaTexts">
+  <h2 class="page-h2" id="agendaTexts">Les textes au programme</h2>
   <p class="agenda-note">Pour chaque texte : qui l’a déposé, la commission qui l’a examiné, son thème et ce qu’Hemiscope a déjà relevé en séance publique.</p>
-  ${view.dossiers.map((card) => dossierCard(card, view, parties)).join("")}
+  <div class="agenda-text-list">${view.dossiers.map((card) => dossierCard(card, view, parties)).join("")}</div>
 </section>`
     : "";
 
-  const committeeDays = view.days.filter((day) => day.committees.length);
   const committees = committeeDays.length
-    ? `<section class="page-card agenda-committees" aria-labelledby="agendaCommittees">
-  <h2 id="agendaCommittees">En commission cette semaine</h2>
+    ? `<section class="agenda-block agenda-committees" aria-labelledby="agendaCommittees">
+  <h2 class="page-h2" id="agendaCommittees">En commission cette semaine</h2>
+  <div class="page-card agenda-committee-list">
   ${committeeDays
     .map(
       (day) =>
@@ -257,13 +316,18 @@ export function renderAgenda(view: AgendaView, bundle: DashboardBundle | null): 
           .join("")}</ul></details>`,
     )
     .join("")}
+  </div>
 </section>`
     : "";
 
-  return `${intro}
-<section class="page-card agenda-sittings" aria-labelledby="agendaSittings">
-  <h2 id="agendaSittings">En séance publique</h2>
-  ${sittings}
+  return `${source}
+${jump}
+<section class="agenda-block agenda-sittings" aria-labelledby="agendaSittings">
+  <h2 class="page-h2" id="agendaSittings">En séance publique</h2>
+  <div class="page-card agenda-sitting-list">
+    ${sittings}
+    <p class="agenda-warning">${AGENDA_WARNING}</p>
+  </div>
 </section>
 ${texts}
 ${committees}`;

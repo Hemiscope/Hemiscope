@@ -40,6 +40,8 @@ function buildAgendaFixture(today: string): string {
   sitting("RUANR5L17S2026IDS1", tomorrow);
   sitting("RUANR5L17S2026IDS0", addDays(today, -1));
   sitting("RUSNR5L17S2026IDS9", tomorrow, "SENAT");
+  // A later, unconfirmed sitting that comes back to a text already on the agenda.
+  meeting.run("RUANR5L17S2026IDS2", "seance", "eventuel", later, `${later}T21:30:00+01:00`, "", "PO1", "Assemblée nationale", "AN", "ASSEMBLEE", "", "", "50", 0, 1, "[]");
   const topics = JSON.stringify(["– Audition du directeur", "Examen du rapport", "Nomination", "Questions diverses"]);
   meeting.run("RUANR5L17S2026IDC1", "commission", "confirme", later, `${later}T09:30:00+01:00`, "", "PO2", "Commission des affaires sociales", "Affaires sociales", "COMPER", "", "", "", 0, 1, topics);
   meeting.run("RUANR5L17S2026IDC2", "commission", "annule", later, `${later}T11:00:00+01:00`, "", "PO2", "Commission des affaires sociales", "Affaires sociales", "COMPER", "", "", "", 0, 0, "[]");
@@ -66,10 +68,12 @@ function buildAgendaFixture(today: string): string {
   item.run("PT3", "RUANR5L17S2026IDS1", 3, "eventuel", "Vote solennel", "Vote solennel sur le projet de loi nouveau", "procédure d'examen simplifiée-Article 103", "", "");
   item.run("PT4", "RUANR5L17S2026IDS1", 4, "supprime", "Discussion", "Point retiré", "", "", "");
   item.run("PT0", "RUANR5L17S2026IDS0", 1, "confirme", "Discussion", "Hier", "", "", "");
+  item.run("PT5", "RUANR5L17S2026IDS2", 1, "confirme", "Suite de la discussion", "Suite de la discussion de la proposition de loi relative à la fin de vie", "", "", "");
   const link = db.prepare("INSERT INTO agenda_item_dossiers VALUES (?, ?, ?)");
   link.run("PT2", "DLR1", "Fin de vie");
   link.run("PT3", "DLR2", "Texte nouveau");
   link.run("PT0", "DLR3", "Hier");
+  link.run("PT5", "DLR1", "Fin de vie");
   const dossier = db.prepare(`INSERT INTO dossiers VALUES (${Array(13).fill("?").join(", ")})`);
   dossier.run("DLR1", "Fin de vie", "proposition", "assemblee", "Proposition de loi ordinaire", "2025-03-04", "PO2", "Affaires sociales",
     "PA10", "Mme Anne Exemple", "LFI_NFP", 2, JSON.stringify([{ id: "fin-de-vie", label: "Fin de vie" }]));
@@ -111,8 +115,8 @@ describe("agenda view", () => {
     const html = renderAgenda(view, loadDashboardData(BUNDLE));
     assert.match(html, /Suite de la discussion de la proposition de loi &lt;b&gt;fin de vie&lt;\/b&gt;/);
     assert.match(html, /Inscription éventuelle/);
-    assert.match(html, /<span class="agenda-badge">Vote solennel<\/span>/);
-    assert.match(html, /Procédure d&#39;examen simplifiée \(article 103\)/);
+    assert.match(html, /<span class="tag tag-lavande">Vote solennel<\/span>/);
+    assert.match(html, /<span class="tag tag-line">Procédure d&#39;examen simplifiée \(article 103\)<\/span>/);
     assert.match(html, /Proposition de loi de Mme Anne Exemple \(<abbr title="[^"]+">LFI-NFP<\/abbr>\) et 2 autres auteurs, déposée le 4 mars 2025/);
     assert.match(html, /Projet de loi du Gouvernement, examiné d’abord par le Sénat, déposé le 1er octobre 2025/);
     assert.match(html, /3 interventions sur ce texte/);
@@ -121,6 +125,38 @@ describe("agenda view", () => {
     assert.match(html, /<strong title="Commission des affaires sociales">Affaires sociales<\/strong>/);
     assert.match(html, /et 1 autre point/);
     assert.doesNotMatch(html, /Point retiré|Hier/);
+  });
+
+  test("puts the day first, then each point with its time, short title and official title", () => {
+    const html = renderAgenda(view, loadDashboardData(BUNDLE));
+    const tomorrow = '<section class="agenda-day" id="jour-2026-11-18"';
+    assert.ok(html.includes(tomorrow), "one block per day, with its anchor");
+    assert.match(html, /<h3 class="agenda-day-title"[^>]*>Mercredi 18 novembre<\/h3>/);
+    assert.match(html, /<a href="#jour-2026-11-18">Mercredi 18 novembre<\/a>/, "a list of the days leads to each one");
+    assert.match(html, /<p class="agenda-time">15 h<\/p>/);
+    // The short title (the dossier's) above the official one, kept whole in the page.
+    assert.match(html, /<p class="agenda-item-short">Fin de vie<\/p>\s*<p class="agenda-item-subject">Suite de la discussion de la proposition de loi &lt;b&gt;fin de vie&lt;\/b&gt;<\/p>/);
+    // Status in words, as tags.
+    assert.match(html, /<span class="tag tag-line">Séance éventuelle<\/span>/);
+    assert.match(html, /<span class="tag tag-line">Retransmise<\/span>/);
+  });
+
+  test("links each text once, the first time it comes up; later mentions name it", () => {
+    const html = renderAgenda(view, loadDashboardData(BUNDLE));
+    const count = (pattern: RegExp) => (html.match(pattern) || []).length;
+    assert.equal(count(/Le texte et ce qui en a déjà été dit/g), 2, "once for each of the two texts");
+    assert.equal(count(/<a [^>]*href="#texte-DLR1"[^>]*>Le texte et ce qui en a déjà été dit<\/a>/g), 1);
+    assert.match(html, /<a class="agenda-item-short" href="#texte-DLR1">Fin de vie<\/a>/, "the second mention links its short title");
+    assert.ok(html.indexOf(">Le texte et ce qui en a déjà été dit<") < html.indexOf('class="agenda-item-short" href="#texte-DLR1"'));
+  });
+
+  test("keeps the source and update date on top, and the warning at the foot of the sittings", () => {
+    const html = renderAgenda(view, loadDashboardData(BUNDLE));
+    assert.match(html, /Ordre du jour publié par l’Assemblée nationale, mis à jour le 17 novembre 2026 à 6 h 40\. Les séances sont annoncées jusqu’au 18 novembre 2026\./);
+    const warning = html.indexOf("peut changer jusqu’à la séance : un point « éventuel » n’est pas encore confirmé");
+    assert.ok(warning > html.indexOf('id="jour-2026-11-19"'), "after the last day");
+    assert.ok(warning < html.indexOf("Les textes au programme"), "still within the sittings block");
+    assert.ok(html.indexOf("Ordre du jour publié") < html.indexOf('id="jour-2026-11-18"'));
   });
 });
 
