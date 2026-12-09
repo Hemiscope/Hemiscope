@@ -147,7 +147,8 @@ export type DossierPage = {
   procedure: string;
   url: string;
   domain: { id: string; label: string } | null;
-  status: { label: string; date: string; isLaw: boolean };
+  // rejected: the vote on the whole text of the latest step rejected it; nothing more is promised.
+  status: { label: string; date: string; isLaw: boolean; rejected: boolean };
   figures: { sinceFiled: string; publicVotes: number; speakers: number };
   authors: {
     main: Array<{ id: string | null; name: string; party: string; seat: string }>;
@@ -1153,34 +1154,37 @@ export class Analytics {
       if (step.reading === CMP_READING) return " sur les conclusions de la CMP";
       return ` en ${step.reading.charAt(0).toLowerCase()}${step.reading.slice(1)}`;
     };
-    let status: DossierPage["status"] = { label: "Dossier ouvert", date: "", isLaw: false };
+    let status: DossierPage["status"] = { label: "Dossier ouvert", date: "", isLaw: false, rejected: false };
     let next: DossierPage["next"] = null;
     if (row.promulgated) {
-      status = { label: "Promulgué", date: row.promulgated, isLaw: true };
+      status = { label: "Promulgué", date: row.promulgated, isLaw: true, rejected: false };
     } else if (last) {
       const when = last.end || last.date;
       if (last.phase === "cc") {
         status = row.cc_decision
-          ? { label: "Examiné par le Conseil constitutionnel", date: row.cc_decision, isLaw: false }
-          : { label: "Soumis au Conseil constitutionnel", date: when, isLaw: false };
+          ? { label: "Examiné par le Conseil constitutionnel", date: row.cc_decision, isLaw: false, rejected: false }
+          : { label: "Soumis au Conseil constitutionnel", date: when, isLaw: false, rejected: false };
         next = row.cc_decision
           ? { title: "Promulgation", detail: "Le texte est promulgué après la décision du Conseil constitutionnel." }
           : { title: "Décision du Conseil constitutionnel", detail: "Il examine la conformité du texte à la Constitution." };
       } else if (last.phase === "cmp") {
-        status = { label: "Commission mixte paritaire réunie", date: when, isLaw: false };
+        status = { label: "Commission mixte paritaire réunie", date: when, isLaw: false, rejected: false };
         next = { title: "Lecture des conclusions de la commission mixte paritaire", detail: "Les deux assemblées votent le texte commun." };
       } else if (last.phase === "seance") {
-        const verb = last.voteNumber ? (last.detail.startsWith("Adopté") ? "Adopté par" : "Rejeté par") : "Examiné par";
-        status = { label: `${verb} ${house(last)}${inReading(last)}`, date: when, isLaw: false };
-        next =
-          last.reading === "Lecture définitive"
+        const rejected = Boolean(last.voteNumber) && !last.detail.startsWith("Adopté");
+        const verb = last.voteNumber ? (rejected ? "Rejeté par" : "Adopté par") : "Examiné par";
+        status = { label: `${verb} ${house(last)}${inReading(last)}`, date: when, isLaw: false, rejected };
+        // After a rejection, what follows depends on the procedure and on the Government: no step is announced.
+        next = rejected
+          ? null
+          : last.reading === "Lecture définitive"
             ? { title: "Promulgation", detail: "Le texte est définitivement adopté." }
             : { title: last.chamber === "SN" ? "Retour à l'Assemblée ou promulgation" : "Retour au Sénat ou promulgation", detail: "Selon qu'il reste ou non des différences" };
       } else if (last.phase === "commission") {
-        status = { label: `En commission ${last.chamber === "SN" ? "au Sénat" : "à l'Assemblée"}`, date: when, isLaw: false };
+        status = { label: `En commission ${last.chamber === "SN" ? "au Sénat" : "à l'Assemblée"}`, date: when, isLaw: false, rejected: false };
         next = { title: "Examen en séance", detail: "Le texte n'a pas encore été discuté en séance." };
       } else {
-        status = { label: `Déposé ${last.chamber === "SN" ? "au Sénat" : "à l'Assemblée"}`, date: when, isLaw: false };
+        status = { label: `Déposé ${last.chamber === "SN" ? "au Sénat" : "à l'Assemblée"}`, date: when, isLaw: false, rejected: false };
         next = { title: "Examen en commission", detail: "Une commission l'examine avant la séance." };
       }
     }

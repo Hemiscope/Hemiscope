@@ -78,6 +78,7 @@ function domId(value: string): string {
 
 export function statusNote(page: DossierPage): string {
   if (page.status.isLaw) return "C'est une loi : elle a été publiée au Journal officiel.";
+  if (page.status.rejected) return "Ce n'est pas une loi : le texte a été rejeté lors de son dernier vote sur l'ensemble.";
   if (page.next?.title === "Promulgation") return "Ce n'est pas encore une loi : il reste à la promulguer.";
   return "Ce n'est pas encore une loi : l'Assemblée et le Sénat doivent l'adopter dans les mêmes termes.";
 }

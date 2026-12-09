@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { assertSemantic, startTestApp } from "./helpers.ts";
+import { assertSemantic, REJECTED, rejectedDossierFixture, startTestApp } from "./helpers.ts";
 import type { AppConfig } from "../src/config.ts";
 import type { DossierPage, VoteKind } from "../src/analytics.ts";
 import { votesLead } from "../src/text-page.ts";
@@ -210,4 +210,15 @@ test("the votes lead of the fixture follows its votes, in HTML and Markdown", as
   const lead = "3 votes publics en deux lectures : sur un amendement, puis sur l(?:'|&#39;)ensemble du texte\\.";
   assert.match(await (await request("/texte/DLR5L17N1")).text(), new RegExp(lead));
   assert.match(await (await request("/texte/DLR5L17N1.md")).text(), /3 votes publics en deux lectures : sur un amendement, puis sur l\\?'ensemble du texte\\?\./);
+});
+
+test("a text rejected on its latest vote promises no adoption", async () => {
+  const { request } = await startTestApp({}, { ANALYTICS_DB_PATH: rejectedDossierFixture() });
+  const html = await (await request(`/texte/${REJECTED.uid}`)).text();
+  assert.match(html, /Rejeté par l(?:'|&#39;)Assemblée en première lecture/);
+  assert.match(html, /Ce n(?:'|&#39;)est pas une loi : le texte a été rejeté lors de son dernier vote sur l(?:'|&#39;)ensemble\./);
+  assert.doesNotMatch(html, /doivent l(?:'|&#39;)adopter|pas encore une loi/);
+  assert.doesNotMatch(html, /À venir|promulgation|Retour au Sénat/i);
+  const markdown = await (await request(`/texte/${REJECTED.uid}.md`)).text();
+  assert.doesNotMatch(markdown, /doivent l\\?'adopter|pas encore une loi|à venir|promulgation/i);
 });

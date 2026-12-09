@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { openAnalytics } from "../src/analytics.ts";
 import { loadDashboardData } from "../src/data.ts";
 import { renderVotePage } from "../src/vote-page.ts";
-import { analyticsFixturePath, assertSemantic, startTestApp } from "./helpers.ts";
+import { analyticsFixturePath, assertSemantic, REJECTED, rejectedDossierFixture, startTestApp } from "./helpers.ts";
 
 const BUNDLE = loadDashboardData(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "fixtures", "dashboard-data.json"));
 
@@ -155,4 +155,11 @@ test("fiches.js writes no style attribute", async () => {
   const js = await (await request("/fiches.js")).text();
   assert.doesNotMatch(js, /style=/);
   assert.match(js, /class="grp__dot"/);
+});
+
+test("a vote that rejects the whole text answers honestly whether it is a law", async () => {
+  const { request } = await startTestApp({}, { ANALYTICS_DB_PATH: rejectedDossierFixture() });
+  const html = await (await request(`/scrutin/${REJECTED.number}`)).text();
+  assert.match(html, /Est-ce déjà une loi.\?<\/h3><p>Non\. L(?:'|&#39;)Assemblée a rejeté ce texte lors de ce vote\./);
+  assert.doesNotMatch(html, /Pas encore/);
 });

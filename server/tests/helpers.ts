@@ -171,3 +171,27 @@ export function phantomDeputiesFixture(): { path: string; ids: { silent: string;
   db.close();
   return { path: copy, ids: { silent: "m-silent--lfi-nfp", pa0: "plusieurs-deputes--lfi-nfp", noActeur: "m-sans-acteur--rn" } };
 }
+
+// A copy of the analytics fixture with a bill the Assemblée rejected on the whole text, at its
+// first reading, and nothing after: its fiches must not promise an adoption to come.
+export const REJECTED = { uid: "DLR5L17N6", number: 106 };
+export function rejectedDossierFixture(): string {
+  const copy = path.join(mkdtempSync(path.join(os.tmpdir(), "polititia-rejected-")), "analytics.sqlite");
+  copyFileSync(analyticsFixturePath(), copy);
+  const db = new DatabaseSync(copy);
+  db.prepare("INSERT INTO dossiers VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
+    REJECTED.uid, "Statut de l'élu local", "projet", "Projet de loi ordinaire", "CION_LOIS",
+    "https://www.assemblee-nationale.fr/dyn/17/dossiers/dlr5l17n6", 0, 0, "", "", "", "",
+  );
+  const step = db.prepare("INSERT INTO dossier_steps VALUES (?, ?, ?, ?, ?, ?, ?)");
+  step.run(REJECTED.uid, 1, "AN1-DEPOT", "AN", "2025-04-01", "1er dépôt d'une initiative.", "PO838901");
+  step.run(REJECTED.uid, 2, "AN1-DEBATS-SEANCE", "AN", "2025-04-10", "Discussion en séance publique", "PO838901");
+  db.prepare("INSERT INTO votes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
+    6, "VTANR5L17V6", REJECTED.number, "2025-04-10", "l'ensemble du projet de loi relatif au statut de l'élu local", 0, "SPO", 0,
+    "Statut de l'élu local", JSON.stringify({ LFI_NFP: "contre", RN: "pour" }),
+    JSON.stringify({ _total: { pour: 1, contre: 12, abstention: 0 }, LFI_NFP: { pour: 0, contre: 12, abstention: 0, members: 12 }, RN: { pour: 1, contre: 0, abstention: 0, members: 1 } }),
+    REJECTED.uid,
+  );
+  db.close();
+  return copy;
+}

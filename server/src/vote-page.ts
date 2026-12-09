@@ -381,13 +381,17 @@ export function explainQuestions(page: VotePage): Array<[string, string]> {
       "Que se passe-t-il ensuite ?",
       `La loi a été promulguée le ${frenchDate(page.dossier.promulgated)}. Elle s'applique, parfois après la publication de décrets.`,
     ]);
+  } else if (!page.adopted) {
+    questions.push(["Est-ce déjà une loi ?", "Non. L'Assemblée a rejeté ce texte lors de ce vote."]);
+    questions.push([
+      "Que se passe-t-il ensuite ?",
+      "Le texte n'est pas adopté à cette étape. La suite dépend de la procédure : cette fiche l'indiquera dès que l'Assemblée publie l'étape.",
+    ]);
   } else {
     questions.push(["Est-ce déjà une loi ?", "Pas encore. Une loi doit être votée dans les mêmes termes par l'Assemblée et le Sénat, puis publiée au Journal officiel."]);
     questions.push([
       "Que se passe-t-il ensuite ?",
-      page.adopted
-        ? "Le texte repart au Sénat s'il reste des différences, sinon il est promulgué. Cette fiche l'indiquera dès que l'Assemblée publie l'étape."
-        : "Le texte n'est pas adopté à cette étape. La suite dépend de la procédure : cette fiche l'indiquera dès que l'Assemblée publie l'étape.",
+      "Le texte repart au Sénat s'il reste des différences, sinon il est promulgué. Cette fiche l'indiquera dès que l'Assemblée publie l'étape.",
     ]);
   }
   return questions;

@@ -7,7 +7,7 @@ import test from "node:test";
 import { Analytics, PeriodError, voteKind } from "../src/analytics.ts";
 import { median, rankAmong, wordingStandouts, WORDING_KEYS } from "../src/flavor.ts";
 import { ALICES, BOB, CARLA } from "./analytics-fixture.ts";
-import { analyticsFixturePath, phantomDeputiesFixture } from "./helpers.ts";
+import { analyticsFixturePath, phantomDeputiesFixture, REJECTED, rejectedDossierFixture } from "./helpers.ts";
 
 const analytics = new Analytics(analyticsFixturePath());
 
@@ -392,7 +392,7 @@ test("dossier builds the shuttle between the two chambers", () => {
   assert.equal(page.steps[3].voteNumber, null);
   assert.equal(page.steps[4].voteNumber, 105);
   assert.equal(page.filedOn, "2025-02-03");
-  assert.deepEqual(page.status, { label: "Adopté par l'Assemblée en deuxième lecture", date: "2025-06-10", isLaw: false });
+  assert.deepEqual(page.status, { label: "Adopté par l'Assemblée en deuxième lecture", date: "2025-06-10", isLaw: false, rejected: false });
   assert.deepEqual(page.next, { title: "Retour au Sénat ou promulgation", detail: "Selon qu'il reste ou non des différences" });
   assert.equal(page.url, "https://www.assemblee-nationale.fr/dyn/17/dossiers/dlr5l17n1");
   assert.deepEqual(page.domain && page.domain.id, "social");
@@ -676,4 +676,13 @@ test("voteKind sorts a title by what it puts to the vote, typos included", () =>
   assert.equal(voteKind("le sous-amendement n° 196 de M. Bob"), "amendement");
   assert.equal(voteKind("la motion de rejet préalable"), "motion");
   assert.equal(voteKind("la demande de suspension de séance"), "autre");
+});
+
+test("a dossier rejected on its latest vote has no next step", () => {
+  const rejected = new Analytics(rejectedDossierFixture());
+  const page = rejected.dossier(REJECTED.uid, { showUnreviewed: true });
+  assert.ok(page);
+  assert.deepEqual(page.status, { label: "Rejeté par l'Assemblée en première lecture", date: "2025-04-10", isLaw: false, rejected: true });
+  assert.equal(page.next, null);
+  rejected.close();
 });
