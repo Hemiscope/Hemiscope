@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { sitePageOf } from "../src/site-chrome.ts";
+import { siteHeader, sitePageOf } from "../src/site-chrome.ts";
 import { startTestApp } from "./helpers.ts";
 
 const DASHBOARD = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "dashboard");
@@ -45,7 +45,7 @@ test("every public page gets the same header and footer from the server", async 
     assert.equal(response.status, 200, url);
     const html = await response.text();
     assert.doesNotMatch(html, /<!-- site-(header|footer) -->/, url);
-    assert.equal(count(html, /<header class="site-top"/g), 1, url);
+    assert.equal(count(html, /<header class="site-top[" ]/g), 1, url);
     assert.equal(count(html, /<footer class="site-foot"/g), 1, url);
 
     const nav = mainNav(html);
@@ -105,7 +105,7 @@ test("the dashboard keeps its sign-in, account and quota controls", async () => 
     for (const id of ["signInButton", "accountButton", "quotaChip", "summaryStrip", "periodSelect", "appTitle"]) {
       assert.equal(count(html, new RegExp(`id="${id}"`, "g")), 1, `${url} ${id}`);
     }
-    const header = html.match(/<header class="site-top"[\s\S]*?<\/header>/)?.[0] || "";
+    const header = html.match(/<header class="site-top[" ][\s\S]*?<\/header>/)?.[0] || "";
     assert.match(header, /id="signInButton"/, "sign-in sits in the site header");
     assert.match(header, /id="accountButton"/, "the account sits in the site header");
     assert.doesNotMatch(header, /id="quotaChip"/, "the quota no longer crowds the logo row");
@@ -117,7 +117,7 @@ test("the dashboard keeps its sign-in, account and quota controls", async () => 
 test("simple server pages get the site header and footer", async () => {
   const { request } = await startTestApp();
   const html = await (await request("/desabonnement")).text();
-  assert.match(html, /<header class="site-top"/);
+  assert.match(html, /<header class="site-top[" ]/);
   assert.match(html, /<footer class="site-foot"/);
   assert.match(html, /<a class="skip-link" href="#contenu">/);
   assert.match(html, /id="contenu"/);
@@ -154,4 +154,26 @@ test("each fiche marks the menu entry it belongs to", async () => {
   assert.match(deputy, /href="\/hemicycle\?onglet=depute" aria-current="page"/);
   const text = mainNav(await (await request("/texte/DLR5L17N1")).text());
   assert.doesNotMatch(text, /aria-current/);
+});
+
+test("the header spans the full width on the tool and stays centred on editorial pages", async () => {
+  const { request } = await startTestApp();
+  const wide = /<header class="site-top site-top--app"/;
+  for (const url of ["/hemicycle", "/hemicycle?onglet=votes"]) {
+    assert.match(await (await request(url)).text(), wide, url);
+  }
+  for (const url of ["/", "/agenda", "/methode", "/a-propos", "/conditions"]) {
+    const html = await (await request(url)).text();
+    assert.match(html, /<header class="site-top"/, url);
+    assert.doesNotMatch(html, wide, url);
+  }
+  // A fiche marks a tool entry as current but is an editorial page.
+  assert.doesNotMatch(siteHeader("votes", true), wide);
+  assert.doesNotMatch(siteHeader("deputes", true), wide);
+});
+
+test("the full-width header shares the tool's side margins", () => {
+  const css = readFileSync(path.join(DASHBOARD, "styles.css"), "utf8");
+  assert.match(css, /\.site-top--app \.site-top-in\s*\{[^}]*width:\s*calc\(100% - 2 \* var\(--app-gutter\)\)/);
+  assert.match(css, /\.app-shell\s*\{[^}]*padding:[^;]*var\(--app-gutter\)/);
 });
