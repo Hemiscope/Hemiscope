@@ -54,6 +54,10 @@ const PROTEST = "kind = 'protestation'";
 const NON_INSCRITS = "NI";
 const CACHE_LIMIT = 400;
 const FICHE_CACHE_LIMIT = 2000;
+// A vote page holds one entry per seat (577) and weighs about 120 KB; rebuilding one takes a
+// few milliseconds. 300 of them keep a crawl from recomputing a page it just served, in about
+// 36 MB, where the 2,000 entries of the fiche cache would have held about 240 MB.
+export const VOTE_PAGE_CACHE_LIMIT = 300;
 
 export type ThemeCatalogEntry = { id: string; label: string; type: string; parent: string | null; committee: string };
 
@@ -295,6 +299,25 @@ function stanceLevel(favorable: number, unfavorable: number, mixed: number): str
   return "partage";
 }
 
+// A least-recently-used cache over a Map, whose order is the order of insertion.
+function lru<T>(cache: Map<string, unknown>, limit: number, key: string, compute: () => T): T {
+  if (cache.has(key)) {
+    const value = cache.get(key) as T;
+    cache.delete(key);
+    cache.set(key, value);
+    return value;
+  }
+  const value = compute();
+  cache.set(key, value);
+  if (cache.size > limit) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) {
+      cache.delete(oldest);
+    }
+  }
+  return value;
+}
+
 export class Analytics {
   readonly path: string;
   readonly db: DatabaseSync;
@@ -315,6 +338,7 @@ export class Analytics {
   private readonly hasTextThemes: boolean;
   private cache = new Map<string, unknown>();
   private ficheCache = new Map<string, unknown>();
+  private votePageCache = new Map<string, unknown>();
   private voteGroups = new Map<number, { majority: Record<string, string>; counts: Record<string, GroupCounts> }>();
 
   constructor(path: string) {
@@ -388,41 +412,17 @@ export class Analytics {
   }
 
   private cached<T>(key: string, compute: () => T): T {
-    if (this.cache.has(key)) {
-      const value = this.cache.get(key) as T;
-      this.cache.delete(key);
-      this.cache.set(key, value);
-      return value;
-    }
-    const value = compute();
-    this.cache.set(key, value);
-    if (this.cache.size > CACHE_LIMIT) {
-      const oldest = this.cache.keys().next().value;
-      if (oldest !== undefined) {
-        this.cache.delete(oldest);
-      }
-    }
-    return value;
+    return lru(this.cache, CACHE_LIMIT, key, compute);
   }
 
-  // Fiche views (vote, dossier, deputy pages) get their own bounded LRU so that
-  // crawling them never evicts the activity views of the shared cache.
+  // Fiche views get their own bounded LRUs so that crawling them never evicts the activity views
+  // of the shared cache (fiche cache ruling of 9 December 2026: a robot crawling the site after a
+  // purge never computes the same fiche twice in quick succession). Two caps: dossiers, deputy
+  // pages and the sitemap lists share FICHE_CACHE_LIMIT (2,000) entries; vote pages, much
+  // heavier, have their own VOTE_PAGE_CACHE_LIMIT (300), so that a crawl of the 10,000 votes
+  // never evicts the others.
   private cachedFiche<T>(key: string, compute: () => T): T {
-    if (this.ficheCache.has(key)) {
-      const value = this.ficheCache.get(key) as T;
-      this.ficheCache.delete(key);
-      this.ficheCache.set(key, value);
-      return value;
-    }
-    const value = compute();
-    this.ficheCache.set(key, value);
-    if (this.ficheCache.size > FICHE_CACHE_LIMIT) {
-      const oldest = this.ficheCache.keys().next().value;
-      if (oldest !== undefined) {
-        this.ficheCache.delete(oldest);
-      }
-    }
-    return value;
+    return lru(this.ficheCache, FICHE_CACHE_LIMIT, key, compute);
   }
 
   isValidId(id: string): boolean {
@@ -817,7 +817,7 @@ export class Analytics {
   // the other members of a group are named from its current members, then padded
   // with anonymous absentees, and the chamber is padded to 577 with vacant seats.
   votePage(number: number, partyOrder: string[] = []): VotePage | null {
-    return this.cachedFiche(`vote-page:${number}:${partyOrder.join(",")}`, () => this.buildVotePage(number, partyOrder));
+    return lru(this.votePageCache, VOTE_PAGE_CACHE_LIMIT, `${number}:${partyOrder.join(",")}`, () => this.buildVotePage(number, partyOrder));
   }
 
   private buildVotePage(number: number, partyOrder: string[]): VotePage | null {

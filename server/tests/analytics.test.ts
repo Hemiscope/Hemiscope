@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { Analytics, PeriodError, voteKind } from "../src/analytics.ts";
+import { Analytics, PeriodError, VOTE_PAGE_CACHE_LIMIT, voteKind } from "../src/analytics.ts";
 import { median, rankAmong, wordingStandouts, WORDING_KEYS } from "../src/flavor.ts";
 import { ALICES, BOB, CARLA } from "./analytics-fixture.ts";
 import { analyticsFixturePath, phantomDeputiesFixture, REJECTED, rejectedDossierFixture } from "./helpers.ts";
@@ -495,6 +495,22 @@ test("fiche views are computed once per loaded database", () => {
   assert.equal(analytics.deputyPage(ALICES[0]), analytics.deputyPage(ALICES[0]));
   assert.equal(analytics.votePage(101), analytics.votePage(101));
   assert.equal(analytics.dossier("DLR5L17N1", { showUnreviewed: false }), analytics.dossier("DLR5L17N1", { showUnreviewed: false }));
+});
+
+test("vote pages have their own small cache, which never evicts a dossier or a deputy page", () => {
+  const fresh = new Analytics(analyticsFixturePath());
+  const dossier = fresh.dossier("DLR5L17N1", { showUnreviewed: false });
+  const deputy = fresh.deputyPage(ALICES[0]);
+  const first = fresh.votePage(101, ["order-0"]);
+  assert.equal(fresh.votePage(101, ["order-0"]), first, "not recomputed in quick succession");
+  for (let index = 1; index <= VOTE_PAGE_CACHE_LIMIT; index += 1) {
+    fresh.votePage(101, [`order-${index}`]);
+  }
+  assert.notEqual(fresh.votePage(101, ["order-0"]), first, "the oldest vote page left the cache");
+  assert.equal(fresh.dossier("DLR5L17N1", { showUnreviewed: false }), dossier);
+  assert.equal(fresh.deputyPage(ALICES[0]), deputy);
+  assert.ok(VOTE_PAGE_CACHE_LIMIT <= 300, "a vote page weighs about 120 KB");
+  fresh.close();
 });
 
 test("deputyPage gives the three markers computed for everyone", () => {
