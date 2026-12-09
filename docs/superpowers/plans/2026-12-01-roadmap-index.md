@@ -27,7 +27,7 @@ Elles valent pour chaque plan ci-dessous, sans être répétées.
 | --- | --- | --- | --- | --- | --- |
 | P1 | Socle de données : dossiers, amendements, questions | 0.4, 0.1, 0.3, 0.7 | **détaillé** : `2026-12-01-phase0-socle-donnees.md` | rien | décembre 2026 |
 | P2 | Plafond de 50 $ des fiches R5 | R5 | **détaillé** dans P1, tâche 8 | rien | décembre 2026 |
-| P3 | Fiche texte `/texte/<uid>` | R1, R14 (frise) | à détailler | P1 | janvier 2027 |
+| P3 | Fiche texte `/texte/<uid>` | R1, R14 (frise) | **détaillé** : `2026-12-08-fiches-scrutin-texte-depute.md` | P1 | janvier 2027 |
 | P4 | Suivre un texte ou un thème, et « Mon fil » | R4 | à détailler | P1 pour les dossiers ; une v1 sur les données actuelles peut partir avant | janvier 2027 |
 | P5 | Activité du député, contrôle du gouvernement, attention par période | R6, R11, R18 | à détailler | P1 | février 2027 |
 | P6 | Participation, scrutins en clair, indicateurs de procédure, déontologie | R8, R16, R10, R15 | à détailler | P1, P3 | février à mars 2027 |

@@ -2580,6 +2580,16 @@ button.party-pill {
   font-weight: 700;
 }
 
+.vote-foot-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+
+.fiche-link {
+  text-decoration: none;
+}
+
 .vote-date {
   color: var(--muted);
   font-size: 0.76rem;

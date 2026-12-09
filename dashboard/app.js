@@ -374,6 +374,15 @@ function canFollow(person) {
   return Boolean(person) && person.party !== "UNLABELED";
 }
 
+// The deputy's own page: only a deputy with a public vote or a speech has one
+// (the server answers 404 otherwise), never a minister or an unnamed speaker.
+function deputyFicheLink(person) {
+  if (!person || isOtherParty(person.party) || !person.acteurId || !(person.speechCount > 0 || person.votedFrom)) {
+    return "";
+  }
+  return `<a class="share-button fiche-link" href="/depute/${encodeURIComponent(person.id)}">Voir la fiche</a>`;
+}
+
 function followButton(person) {
   if (!canFollow(person)) {
     return "";
@@ -2383,7 +2392,7 @@ function renderPoliticianDetail(personId) {
       <p class="tag-row"><span class="tag tag-lavande">${escapeHtml(kind)}</span>${partyPill(person.party)}</p>
       ${person.seat ? `<p class="seat-line">${escapeHtml(seatText(person.seat))}${person.seat.current ? "" : " · mandat terminé"}</p>` : ""}
       <p class="source-note">Sur ${escapeHtml(periodLabel())}${state.themeId ? ` · thème « ${escapeHtml(themeLabel(state.themeId))} »` : ""}</p>
-      <div class="title-actions">${followButton(person)}${shareButton("depute", person.id)}</div>
+      <div class="title-actions">${followButton(person)}${deputyFicheLink(person)}${shareButton("depute", person.id)}</div>
     </div>`;
   if (!view) {
     return `<div class="detail-body">${header}${statusBlock(path)}</div>`;
@@ -3204,7 +3213,7 @@ function voteCard(vote) {
       ${themes ? `<p class="source-note">Thème : ${themes}</p>` : ""}
       <p class="vote-foot">
         <span>Ne pas voter peut avoir de nombreuses raisons (commission, délégation, mission) : voir la méthode.</span>
-        <a href="${escapeHtml(vote.url)}" target="_blank" rel="noopener">Scrutin n° ${vote.number} ↗</a>
+        <span class="vote-foot-links"><a href="/scrutin/${vote.number}">Voir la fiche</a><a href="${escapeHtml(vote.url)}" target="_blank" rel="noopener">Scrutin n° ${vote.number} ↗</a></span>
       </p>
     </article>`;
 }
@@ -3436,9 +3445,12 @@ function textDescription(text) {
 
 function textCard(text) {
   const open = openTexts.has(text.uid);
-  const link = text.url
+  const official = text.url
     ? `<a href="${escapeHtml(text.url)}" target="_blank" rel="noopener">Fiche du dossier sur assemblee-nationale.fr ↗</a>`
     : "";
+  // A text whose dossier is missing from the analytics base has no page.
+  const page = text.hasPage ? `<a href="/texte/${encodeURIComponent(text.uid)}">Voir la fiche</a>` : "";
+  const link = page || official ? `<span class="vote-foot-links">${page}${official}</span>` : "";
   const meta = [text.procedure, text.domain?.label].filter(Boolean).join(" · ");
   return `
     <article class="vote-card text-card ${open ? "is-open" : ""}">
@@ -4279,6 +4291,11 @@ async function boot() {
     await changeFollow(pendingFollow, true);
   } else {
     render();
+  }
+  // Sent here signed out by « Suivre » on a deputy page: ask for the address
+  // now, the emailed link keeps ?suivre= (readUrl has already dropped it).
+  if (pendingFollow && !Gate.state.session && politiciansById.has(pendingFollow)) {
+    askToFollow(pendingFollow);
   }
 }
 

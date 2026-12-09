@@ -25,7 +25,7 @@ test("the texts of a period are the ones debated in it, with their figures", asy
   assert.deepEqual(fin.billNumbers, ["100", "1364"]);
   assert.equal(fin.inPeriod.days, 3);
   assert.equal(fin.inPeriod.words, 360);
-  assert.equal(fin.inPeriod.votes, 1);
+  assert.equal(fin.inPeriod.votes, 2);
 
   const june = await (await app.request("/api/texts?from=2025-06&to=2025-06")).json();
   assert.deepEqual(
