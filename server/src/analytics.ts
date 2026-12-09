@@ -680,6 +680,7 @@ export class Analytics {
       const domain = row.domain ? this.themeIds.get(row.domain) : undefined;
       return {
         uid: row.uid,
+        hasPage: this.hasDossier(row.uid),
         title: row.title,
         procedure: row.procedure,
         committee: row.committee,
@@ -957,6 +958,12 @@ export class Analytics {
       dossierUrl,
       indexable: ENSEMBLE.test(vote.title.trim()) || vote.vote_type === "MOC" || vote.is_key === 1,
     };
+  }
+
+  // Whether /texte/<uid> has a page: one indexed lookup, for lists that link many
+  // dossiers (the agenda, the texts tab) without building each page.
+  hasDossier(uid: string): boolean {
+    return Boolean(uid) && Boolean(this.db.prepare("SELECT 1 FROM dossiers WHERE uid = ?").get(uid));
   }
 
   // The page of a legislative dossier: its journey between the chambers, who filed it,

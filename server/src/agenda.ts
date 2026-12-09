@@ -67,6 +67,8 @@ export type DossierCard = {
   themes: ThemeMemory[];
   firstDate: string;
   url: string;
+  // /texte/<uid> exists: the dossier is in the analytics base.
+  hasPage: boolean;
   memory: DossierMemory | null;
 };
 
@@ -428,6 +430,7 @@ export function agendaView(
       })),
       firstDate,
       url: `${DOSSIER_URL}${encodeURIComponent(uid)}`,
+      hasPage: analytics ? analytics.hasDossier(uid) : false,
       memory: memo && title ? memoryOf(memo, title) : null,
     };
   });

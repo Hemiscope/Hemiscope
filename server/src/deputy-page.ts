@@ -166,6 +166,14 @@ function hero(page: DeputyPage, bundle: DashboardBundle | null, parties: Map<str
     : "";
   const off = "Suivre son activité";
   const on = `Vous ${voice.object} suivez`;
+  // A former deputy no longer speaks nor votes: nothing to follow.
+  const follow = mandate.current
+    ? `<button class="follow" type="button" data-follow="${escapeHtml(page.id)}" aria-pressed="false" data-label-on="${escapeHtml(on)}" data-label-off="${off}">${icon("bell")}<span>${off}</span></button>`
+    : "";
+  const followNote = mandate.current
+    ? `<p class="dhero__note">Un e-mail quand ${voice.pronoun} prend la parole ou vote. Il suffit d'un compte gratuit, désinscription en un clic.</p>
+        <p class="dhero__note follow__msg" role="status" data-follow-message hidden></p>`
+    : "";
   return `<section class="fhero fhero--nuit dhero" data-theme="nuit" aria-labelledby="h-dep">
     <div class="wrap fhero__in dhero__grid">
       <div>
@@ -177,11 +185,10 @@ function hero(page: DeputyPage, bundle: DashboardBundle | null, parties: Map<str
           ${place}
         </div>
         <div class="fhero__actions">
-          <button class="follow" type="button" data-follow="${escapeHtml(page.id)}" aria-pressed="false" data-label-on="${escapeHtml(on)}" data-label-off="${off}">${icon("bell")}<span>${off}</span></button>
+          ${follow}
           <a class="btn btn--glace" href="${escapeHtml(officialUrl(page))}">Sa fiche à l'Assemblée${icon("ext")}</a>
         </div>
-        <p class="dhero__note">Un e-mail quand ${voice.pronoun} prend la parole ou vote. Il suffit d'un compte gratuit, désinscription en un clic.</p>
-        <p class="dhero__note follow__msg" role="status" data-follow-message hidden></p>
+        ${followNote}
       </div>
       ${seatFigure(page, bundle, parties, voice, mandate)}
     </div>
@@ -236,7 +243,7 @@ function activitySection(page: DeputyPage, voice: Voice, firstDate: string): str
           ${meter(finals.held ? finals.took / finals.held : 0)}
         </div>
       </div>
-      <p class="src u-mt-4">${icon("info")}Ces repères comptent la séance publique seulement. <a href="/methode">Comment lire ces chiffres</a></p>
+      <p class="src u-mt-4">${icon("info")}Ces repères comptent la séance publique seulement. <a href="/methode#comparables">Comment lire ces chiffres</a></p>
     </div>
   </section>`;
 }
@@ -255,7 +262,7 @@ function topicsSection(page: DeputyPage, voice: Voice): string {
         <p class="lead">Part de ses ${page.activity.speeches} prises de parole qui touchent chaque thème. Une intervention peut en toucher plusieurs.</p>
       </div>
       <div class="topics">${rows.join("")}</div>
-      <p class="u-mt-6"><a class="more" href="/methode">Comment un discours est rattaché à un thème${icon("arrow")}</a></p>
+      <p class="u-mt-6"><a class="more" href="/methode#themes-discours">Comment un discours est rattaché à un thème${icon("arrow")}</a></p>
     </div>
   </section>`;
 }

@@ -121,6 +121,18 @@ test("a former deputy is shown as such, without a highlighted seat", async () =>
   assert.match(html, /Gironde, 3e circonscription/);
 });
 
+test("a former deputy is not offered a follow", async () => {
+  const { html } = await page("m-alice-11--lfi-nfp", bundleWithPlaces());
+  assert.doesNotMatch(html, /data-follow=/);
+  assert.doesNotMatch(html, /Suivre son activité/);
+  assert.doesNotMatch(html, /Un e-mail quand/);
+  assert.doesNotMatch(html, /data-follow-message/);
+  // A sitting deputy keeps both.
+  const current = await page(ALICE, bundleWithPlaces());
+  assert.match(current.html, /data-follow="m-alice-0--lfi-nfp"/);
+  assert.match(current.html, /Un e-mail quand/);
+});
+
 test("answers 404 for a government member, an unknown id or a malformed id", async () => {
   const { request } = await startTestApp();
   for (const url of ["/depute/mme-carla--gouv", "/depute/inconnu", "/depute/%3Cscript%3E", "/depute/M-ALICE-0--LFI-NFP", "/depute/ab", "/depute/", "/depute"]) {
@@ -204,4 +216,14 @@ test("the deputy page needs no style attribute and fiches.js follows without one
   assert.match(js, /initFollow: initFollow/);
   assert.match(js, /\/api\/follows/);
   assert.doesNotMatch(js, /style=|\.style\b/);
+});
+
+test("a signed-out follow goes to the dashboard's follow dialog, which comes back and finishes it", async () => {
+  const { request } = await startTestApp();
+  const js = await (await request("/fiches.js")).text();
+  // ?suivre= without ?connexion=: app.js opens askToFollow, whose emailed link keeps ?suivre=.
+  assert.match(js, /"\/hemicycle\?depute=" \+ encodeURIComponent\(id\) \+ "&suivre=" \+ encodeURIComponent\(id\)/);
+  assert.doesNotMatch(js, /suivre=[^\n]*connexion=1/);
+  const app = await (await request("/app.js")).text();
+  assert.match(app, /if \(pendingFollow && !Gate\.state\.session && politiciansById\.has\(pendingFollow\)\) \{\s*askToFollow\(pendingFollow\);/);
 });

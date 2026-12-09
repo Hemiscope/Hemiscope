@@ -333,8 +333,9 @@
 
   // « Suivre son activité ». The cached page always says « not followed »: the
   // real state comes from /api/follows (never cached). A visitor who is not
-  // signed in goes to the dashboard's sign-in dialog, which comes back to the
-  // deputy and finishes the follow (?suivre=).
+  // signed in goes to the dashboard with ?suivre=: app.js opens its « Suivre »
+  // dialog there, whose emailed link brings the visitor back signed in to
+  // ?depute=&suivre=, and app.js then finishes the follow.
   function initFollow(button) {
     var id = button.getAttribute("data-follow") || "";
     var label = button.querySelector("span");
@@ -356,8 +357,7 @@
     }
 
     function signIn() {
-      var query = "depute=" + encodeURIComponent(id) + "&suivre=" + encodeURIComponent(id) + "&connexion=1";
-      window.location.href = "/hemicycle?" + query;
+      window.location.href = "/hemicycle?depute=" + encodeURIComponent(id) + "&suivre=" + encodeURIComponent(id);
     }
 
     function read(payload) {

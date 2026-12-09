@@ -118,6 +118,15 @@ function cardTitle(card: DossierCard): string {
   return escapeHtml(card.title || card.subject || card.uid);
 }
 
+// The text page when the analytics base holds the dossier; otherwise its card
+// on the agenda page (`onAgenda`: the link is written in that page).
+function textHref(card: DossierCard, onAgenda: boolean): string {
+  if (card.hasPage) {
+    return `/texte/${encodeURIComponent(card.uid)}`;
+  }
+  return `${onAgenda ? "" : "/agenda"}#texte-${escapeHtml(card.uid)}`;
+}
+
 function themesLine(card: DossierCard, view: AgendaView): string {
   if (!card.themes.length) {
     return "";
@@ -168,7 +177,7 @@ function dossierCard(card: DossierCard, view: AgendaView, parties: Parties): str
     ? `<p class="agenda-text-line"><span class="agenda-label">Commission saisie au fond</span> ${escapeHtml(card.committee)}</p>`
     : "";
   return `<article class="agenda-text" id="texte-${escapeHtml(card.uid)}">
-  <h3>${cardTitle(card)}</h3>
+  <h3>${card.hasPage ? `<a href="${textHref(card, true)}">${cardTitle(card)}</a>` : cardTitle(card)}</h3>
   ${origin ? `<p class="agenda-text-origin">${origin}</p>` : ""}
   ${committee}
   ${themesLine(card, view)}
@@ -206,7 +215,8 @@ function itemTags(item: { state: string; type: string; procedure: string }): str
 
 // One point of the order of business. Each text is linked once, the first
 // time it comes up on the page (« Le texte et ce qui en a déjà été dit »);
-// later points name it by its short title, linked to the same card.
+// later points name it by its short title, linked to the same place: the
+// text page when there is one, its card further down otherwise.
 function agendaItem(
   item: { state: string; type: string; subject: string; procedure: string; dossiers: string[] },
   cards: Map<string, DossierCard>,
@@ -217,7 +227,7 @@ function agendaItem(
   const links: string[] = [];
   for (const card of texts) {
     const short = card.title && card.title.length <= SHORT_TITLE_CHARS && card.title !== item.subject ? cardTitle(card) : "";
-    const anchor = `#texte-${escapeHtml(card.uid)}`;
+    const anchor = textHref(card, true);
     if (!linked.has(card.uid)) {
       linked.add(card.uid);
       if (short) {
@@ -372,7 +382,7 @@ function teaserCard(card: DossierCard, view: AgendaView, parties: Parties): stri
   ].join("");
   return `<li class="home-bill">
         ${tags ? `<p class="home-bill-meta">${tags}</p>` : ""}
-        <h3 class="home-bill-title"><a href="/agenda#texte-${escapeHtml(card.uid)}">${cardTitle(card)}</a></h3>
+        <h3 class="home-bill-title"><a href="${textHref(card, false)}">${cardTitle(card)}</a></h3>
         <p class="home-bill-origin">${originLine({ ...card, depositedOn: "" }, parties)}</p>
         <p class="home-bill-when">${CALENDAR_ICON}<span>En séance publique le <time datetime="${card.firstDate}">${dayLabel(card.firstDate, view.today).replace(/^./, (c) => c.toLowerCase())}</time></span></p>
       </li>`;

@@ -191,6 +191,19 @@ Open http://127.0.0.1:8000.
   release at start (when its copy is more than three hours old) and every
   three hours, into `DATA_DIR`; a download that does not read back as an
   agenda database leaves the current file in place.
+- Three fiches are rendered by the server from `analytics.sqlite` and the
+  bundle, free (not metered) and kept a day at the edge: `/scrutin/<number>`
+  (a public vote: result, majority threshold, hemicycle, each group's vote,
+  the other votes of the same text that day, a deputy lookup),
+  `/texte/<uid>` (a legislative dossier: authors, journey between the two
+  chambers, AI description when there is one, votes of each reading, what each
+  group said) and `/depute/<id>` (a deputy: seat, three activity markers,
+  topics, final votes, votes against the group, latest speeches, « Suivre »).
+  An unknown or malformed id answers 404 with the site's « not found » page.
+  A fiche that only repeats the official source is `noindex, follow`. The
+  dashboard's vote cards, text cards and deputy detail,
+  the home page's latest vote and the agenda's texts link to them; the older
+  `/hemicycle?scrutin=N` and `/hemicycle?depute=<id>` addresses keep working.
 - `GET /api/communes?q=` (free, same origin, 120 per minute and per IP)
   searches communes by name or postal code; without `communes.json` it
   answers 503 and the dashboard hides the finder.

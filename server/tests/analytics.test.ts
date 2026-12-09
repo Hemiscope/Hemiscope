@@ -650,3 +650,21 @@ test("deputyPage marks a deputy last seen long before the newest data as a forme
   assert.deepEqual(alice.activity.finals, { took: 1, held: 1, since: "2025-02-01" }, "held until the last vote they cast");
   assert.equal(alice.indexable, true);
 });
+
+test("hasDossier answers whether a dossier is in the base, without building its page", () => {
+  const analytics = new Analytics(analyticsFixturePath());
+  assert.equal(analytics.hasDossier("DLR5L17N1"), true);
+  assert.equal(analytics.hasDossier("DLR5L17N3"), true);
+  assert.equal(analytics.hasDossier("DLR9"), false);
+  assert.equal(analytics.hasDossier(""), false);
+});
+
+test("each debated text says whether it has a page", () => {
+  const analytics = new Analytics(analyticsFixturePath());
+  const { texts } = analytics.texts(analytics.period());
+  assert.ok(texts.length);
+  for (const text of texts) {
+    assert.equal(text.hasPage, analytics.hasDossier(text.uid), text.uid);
+  }
+  assert.ok(texts.some((text) => text.uid === "DLR5L17N1" && text.hasPage));
+});

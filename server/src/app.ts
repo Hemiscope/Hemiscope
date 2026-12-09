@@ -129,7 +129,7 @@ function simplePage(title: string, body: string, status = 200): Response {
     <title>${escapeHtml(title)} · Hemiscope</title>
     <link rel="icon" href="/assets/hemiscope-symbole-nuit.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/tokens.css?v=hemiscope-1" />
-    <link rel="stylesheet" href="/styles.css?v=pages-1" />
+    <link rel="stylesheet" href="/styles.css?v=pages-2" />
     ${SITE_MENU_SCRIPT}
   </head>
   <body class="page-body">
@@ -1062,7 +1062,7 @@ export async function createApp(config: AppConfig) {
     const analytics = number ? openAnalytics(config.analyticsPath) : null;
     const bundle = bundleOrNull(config);
     const vote = analytics && number ? analytics.votePage(number, bundle?.partyOrder || []) : null;
-    votePageTemplate ??= withSiteChrome(readFileSync(path.join(config.dashboardDir, VOTE_PAGE), "utf8"), "votes", true);
+    votePageTemplate ??= withSiteChrome(readFileSync(path.join(config.dashboardDir, VOTE_PAGE), "utf8"), sitePageOf(VOTE_PAGE, new URLSearchParams()), true);
     return new Response(withVotePage(votePageTemplate, vote, bundle, config.baseURL), {
       status: vote ? 200 : 404,
       headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
@@ -1081,7 +1081,7 @@ export async function createApp(config: AppConfig) {
     const dossier = analytics && uid ? analytics.dossier(uid, { showUnreviewed: config.showUnreviewedTexts }) : null;
     const finalNumber = dossier ? finalVoteNumber(dossier) : null;
     const finalVote = analytics && finalNumber ? analytics.votePage(finalNumber, bundle?.partyOrder || []) : null;
-    textPageTemplate ??= withSiteChrome(readFileSync(path.join(config.dashboardDir, TEXT_PAGE), "utf8"), "none", true);
+    textPageTemplate ??= withSiteChrome(readFileSync(path.join(config.dashboardDir, TEXT_PAGE), "utf8"), sitePageOf(TEXT_PAGE, new URLSearchParams()), true);
     return new Response(withTextPage(textPageTemplate, dossier, bundle, config.baseURL, finalVote), {
       status: dossier ? 200 : 404,
       headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
@@ -1098,7 +1098,7 @@ export async function createApp(config: AppConfig) {
     const analytics = id ? openAnalytics(config.analyticsPath) : null;
     const bundle = bundleOrNull(config);
     const deputy = analytics && id ? analytics.deputyPage(id) : null;
-    deputyPageTemplate ??= withSiteChrome(readFileSync(path.join(config.dashboardDir, DEPUTY_PAGE), "utf8"), "deputes", true);
+    deputyPageTemplate ??= withSiteChrome(readFileSync(path.join(config.dashboardDir, DEPUTY_PAGE), "utf8"), sitePageOf(DEPUTY_PAGE, new URLSearchParams()), true);
     return new Response(withDeputyPage(deputyPageTemplate, deputy, bundle, config.baseURL, analytics?.meta.firstDate || ""), {
       status: deputy ? 200 : 404,
       headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },

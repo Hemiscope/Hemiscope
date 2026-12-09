@@ -78,3 +78,18 @@ test("the analysis tabs are a tablist that drives one tab panel", async () => {
     assert.match(keys, new RegExp(`\\b${key}\\b`), key);
   }
 });
+
+test("the tool's vote cards, text cards and deputy detail lead to their fiches", () => {
+  const app = readFileSync(path.join(DASHBOARD, "app.js"), "utf8");
+  const voteCard = app.match(/function voteCard\(vote\) \{[\s\S]*?\n\}/)?.[0] || "";
+  assert.match(voteCard, /href="\/scrutin\/\$\{vote\.number\}">Voir la fiche<\/a>/);
+  const textCard = app.match(/function textCard\(text\) \{[\s\S]*?\n\}/)?.[0] || "";
+  assert.match(textCard, /text\.hasPage/, "only a text whose dossier has a page");
+  assert.match(textCard, /href="\/texte\/\$\{encodeURIComponent\(text\.uid\)\}">Voir la fiche<\/a>/);
+  assert.match(app, /function deputyFicheLink\(person\) \{/);
+  assert.match(app, /href="\/depute\/\$\{encodeURIComponent\(person\.id\)\}">Voir la fiche<\/a>/);
+  assert.match(app, /<div class="title-actions">\$\{followButton\(person\)\}\$\{deputyFicheLink\(person\)\}/);
+  // Shared links keep working.
+  assert.match(app, /params\.get\("scrutin"\)/);
+  assert.match(app, /params\.get\("depute"\)/);
+});

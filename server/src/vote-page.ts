@@ -176,7 +176,7 @@ function result(page: VotePage): string {
         <div class="seuil">
           <span class="seuil__n" aria-hidden="true">${threshold}</span>
           <div>
-            <b>Il fallait ${threshold} voix pour l'adopter.</b> C'est la moitié des ${exprimes} <span class="term" title="Les votes pour et contre. Les abstentions n'en font pas partie.">suffrages exprimés</span>, plus une. Les abstentions ne comptent pas : elles ne font ni gagner ni perdre un texte.
+            <b>Il fallait ${threshold} voix pour l'adopter.</b> C'est la moitié des ${exprimes} <span class="term" title="Les votes pour et contre. Les abstentions n'en font pas partie.">suffrages exprimés</span>, plus une. Les abstentions ne comptent pas : elles ne font ni gagner ni perdre un texte. <a href="/methode#seuil">Comment nous comptons</a>
             <div class="gauge" aria-hidden="true"><svg><rect class="gauge__fill" x="0" y="0" width="${percent(pour)}" height="100%" rx="4.25"/><line class="gauge__thr" x1="${percent(threshold)}" x2="${percent(threshold)}" y1="-6.75" y2="15.25"/></svg></div>
             <div class="gauge-lbl" aria-hidden="true"><span>0</span><span>seuil : ${threshold}</span><span>${pour} pour</span></div>
           </div>
@@ -212,7 +212,7 @@ function groupsSection(page: VotePage, parties: Map<string, Party>): string {
         <p class="lead">${who}, dans l'ordre de l'hémicycle. La position du groupe est celle de la majorité de ses votant·es ; elle est calculée de la même façon pour tous.</p>
       </div>
       <div class="groups">${page.groups.map((group) => groupRow(group, parties)).join("")}</div>
-      <p class="src u-mt-6">${icon("info")}Le groupe est celui de chaque député·e le jour du vote. <a href="/methode">Comment nous comptons</a></p>
+      <p class="src u-mt-6">${icon("info")}Le groupe est celui de chaque député·e le jour du vote. <a href="/methode#votes">Comment nous comptons</a></p>
     </div>
   </section>`;
 }

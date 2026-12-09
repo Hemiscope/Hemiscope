@@ -103,7 +103,8 @@ export function withSiteChrome(html: string, page: SitePage, signInLink = false)
 }
 
 // Which link a served page marks as current. The dashboard opens on the
-// deputies; its votes tab has its own entry (app.js keeps it in sync).
+// deputies; its votes tab has its own entry (app.js keeps it in sync). Each
+// fiche marks the entry of the tool it details.
 export function sitePageOf(relative: string, query: URLSearchParams): SitePage {
   switch (relative) {
     case "accueil.html":
@@ -116,6 +117,9 @@ export function sitePageOf(relative: string, query: URLSearchParams): SitePage {
       return "votes";
     case "depute.html":
       return "deputes";
+    // No « Textes » entry in the menu yet.
+    case "texte.html":
+      return "none";
     case "methode.html":
       return "methode";
     case "a-propos.html":
