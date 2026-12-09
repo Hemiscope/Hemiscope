@@ -23,6 +23,7 @@ import {
   type WordingKey,
   type WordingSubject,
 } from "./flavor.ts";
+import { majorityThreshold, voteLabel, type VoteCounts, type VotePosition } from "./fiche-parts.ts";
 import { applauseGivers, leaders, CAMP_LEADERS, CAMP_ORDER, CAMPS, type ApplauseCell, type Leader, type Leaders } from "./palmares.ts";
 
 // Everything a visitor can filter by period is computed here from the monthly
@@ -103,6 +104,35 @@ type Chamber = {
   applauseRates: number[];
   wordingPools: Record<WordingKey, number[]>;
   groups: Map<string, GroupEntry>;
+};
+
+export type VotePage = {
+  number: number;
+  date: string;
+  title: string;
+  label: string;
+  adopted: boolean;
+  type: string;
+  url: string;
+  themes: Array<{ id: string; label: string }>;
+  counts: VoteCounts;
+  threshold: number;
+  groups: Array<{ party: string; pour: number; contre: number; abstention: number; nonVotants: number; position: "pour" | "contre" | "abstention" | "" }>;
+  seats: Array<{ id: string; name: string; party: string; seat: number | null; position: VotePosition }>;
+  dossier: { uid: string; title: string; reading: string } | null;
+  sameDay: Array<{ number: number; label: string; adopted: boolean; pour: number; contre: number; abstention: number }>;
+  dossierUrl: string | null;
+  indexable: boolean;
+};
+
+const CHAMBER_SEATS = 577;
+const READINGS: Record<string, string> = {
+  AN1: "Première lecture",
+  AN2: "Deuxième lecture",
+  AN21: "Deuxième lecture",
+  ANNLEC: "Nouvelle lecture",
+  ANLDEF: "Lecture définitive",
+  ANLUNI: "Lecture unique",
 };
 
 export function reportUrl(sessionUid: string): string {
@@ -632,6 +662,153 @@ export class Analytics {
     }
     const { counts } = this.groupsOf(vote);
     return { ...this.voteSummary(vote), themes: this.voteThemes(vote.vid), counts, positions, groupsAtVote };
+  }
+
+  // The data of a vote's page: tally, majority threshold, each group's tally and
+  // position, one entry per seat of the chamber, and the dossier it belongs to.
+  // Groups follow partyOrder (the dashboard's order), then the others
+  // alphabetically, then "NI". vote_positions lists only the deputies who voted:
+  // the other members of a group are named from its current members, then padded
+  // with anonymous absentees, and the chamber is padded to 577 with vacant seats.
+  votePage(number: number, partyOrder: string[] = []): VotePage | null {
+    return this.cached(`vote-page:${number}`, () => this.buildVotePage(number, partyOrder));
+  }
+
+  private buildVotePage(number: number, partyOrder: string[]): VotePage | null {
+    const vote = this.db.prepare("SELECT * FROM votes WHERE number = ?").get(number) as VoteRow | undefined;
+    if (!vote) {
+      return null;
+    }
+    const { counts: tallies } = this.groupsOf(vote);
+    const total = tallies._total || { pour: 0, contre: 0, abstention: 0 };
+    const rank = (party: string) => {
+      const index = partyOrder.indexOf(party);
+      return party === "NI" ? 2 : index >= 0 ? 0 : 1;
+    };
+    const parties = Object.keys(tallies)
+      .filter((party) => party !== "_total" && !NON_DEPUTY_PARTIES.has(party))
+      .sort((a, b) => rank(a) - rank(b) || (rank(a) === 0 ? partyOrder.indexOf(a) - partyOrder.indexOf(b) : a.localeCompare(b, "fr")));
+
+    type Candidate = { id: string; name: string; party: string; seat: number | null; position: VotePosition };
+    const byParty = new Map<string, Candidate[]>(parties.map((party) => [party, []]));
+    const voters = new Set<number>();
+    const voted = this.db
+      .prepare(
+        `SELECT p.pid, p.id, p.name, vp.party, vp.position, ps.seat FROM vote_positions vp
+         JOIN politicians p ON p.pid = vp.pid LEFT JOIN politician_seats ps ON ps.pid = p.pid WHERE vp.vid = ?`,
+      )
+      .all(vote.vid) as Array<{ pid: number; id: string; name: string; party: string; position: string; seat: number | null }>;
+    for (const row of voted) {
+      voters.add(row.pid);
+      const list = byParty.get(row.party);
+      if (list) {
+        const position: VotePosition = row.position === "pour" || row.position === "contre" || row.position === "abstention" ? row.position : "nv";
+        list.push({ id: row.id, name: row.name, party: row.party, seat: row.seat ?? null, position });
+      }
+    }
+    const members = this.db
+      .prepare(
+        `SELECT p.pid, p.id, p.name, p.party, ps.seat FROM politicians p LEFT JOIN politician_seats ps ON ps.pid = p.pid
+         WHERE p.${AS_DEPUTY} ORDER BY p.pid`,
+      )
+      .all() as Array<{ pid: number; id: string; name: string; party: string; seat: number | null }>;
+
+    const groups: VotePage["groups"] = [];
+    const seats: VotePage["seats"] = [];
+    let seated = 0;
+    for (const party of parties) {
+      const tally = tallies[party];
+      const slots = Math.max(Number(tally.members || 0), byParty.get(party)!.length);
+      const list = byParty.get(party)!;
+      for (const member of members) {
+        if (list.length >= slots) break;
+        if (member.party === party && !voters.has(member.pid)) {
+          list.push({ id: member.id, name: member.name, party, seat: member.seat ?? null, position: "nv" });
+        }
+      }
+      list.sort((a, b) => (b.seat ?? 0) - (a.seat ?? 0) || a.name.localeCompare(b.name, "fr"));
+      while (list.length < slots) {
+        list.push({ id: "", name: "", party, seat: null, position: "nv" });
+      }
+      const pour = Number(tally.pour || 0);
+      const contre = Number(tally.contre || 0);
+      const abstention = Number(tally.abstention || 0);
+      const position = this.groupPosition(vote, party);
+      groups.push({
+        party,
+        pour,
+        contre,
+        abstention,
+        nonVotants: Math.max(slots - pour - contre - abstention, 0),
+        position: position === "pour" || position === "contre" || position === "abstention" ? position : "",
+      });
+      seats.push(...list);
+      seated += list.length;
+    }
+    for (let index = seated; index < CHAMBER_SEATS; index++) {
+      seats.push({ id: "", name: "", party: "", seat: null, position: "vac" });
+    }
+
+    const pour = Number(total.pour || 0);
+    const contre = Number(total.contre || 0);
+    const abstention = Number(total.abstention || 0);
+    const counts: VoteCounts = {
+      pour,
+      contre,
+      abstention,
+      nonVotants: Math.max(seated - (pour + contre + abstention), 0),
+      exprimes: pour + contre,
+    };
+
+    let dossier: VotePage["dossier"] = null;
+    let dossierUrl: string | null = null;
+    let sameDay: VotePage["sameDay"] = [];
+    if (vote.dossier_uid) {
+      const row = this.db.prepare("SELECT title, url FROM dossiers WHERE uid = ?").get(vote.dossier_uid) as { title: string; url: string } | undefined;
+      const step = this.db
+        .prepare("SELECT code FROM dossier_steps WHERE dossier_uid = ? AND date = ? AND code LIKE '%-DEBATS-SEANCE' ORDER BY position LIMIT 1")
+        .get(vote.dossier_uid, vote.date) as { code: string } | undefined;
+      dossier = {
+        uid: vote.dossier_uid,
+        title: row?.title || vote.dossier_title,
+        reading: step ? READINGS[step.code.split("-")[0]] || "" : "",
+      };
+      dossierUrl = row?.url || null;
+      sameDay = (
+        this.db
+          .prepare("SELECT * FROM votes WHERE dossier_uid = ? AND date = ? AND vid != ? ORDER BY number")
+          .all(vote.dossier_uid, vote.date, vote.vid) as VoteRow[]
+      ).map((other) => {
+        const tally = this.groupsOf(other).counts._total;
+        return {
+          number: other.number,
+          label: voteLabel(other.title),
+          adopted: Boolean(other.adopted),
+          pour: Number(tally?.pour || 0),
+          contre: Number(tally?.contre || 0),
+          abstention: Number(tally?.abstention || 0),
+        };
+      });
+    }
+
+    return {
+      number: vote.number,
+      date: vote.date,
+      title: vote.title,
+      label: voteLabel(vote.title),
+      adopted: Boolean(vote.adopted),
+      type: vote.vote_type,
+      url: voteUrl(vote.number),
+      themes: this.voteThemes(vote.vid),
+      counts,
+      threshold: majorityThreshold(counts.exprimes),
+      groups,
+      seats,
+      dossier,
+      sameDay,
+      dossierUrl,
+      indexable: /^l['’]ensemble\b/.test(vote.title.trim()) || vote.vote_type === "MOC" || vote.is_key === 1,
+    };
   }
 
   private voteThemes(vid: number): Array<{ id: string; label: string }> {

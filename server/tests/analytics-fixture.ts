@@ -218,6 +218,25 @@ export function buildAnalyticsFixture(
     }),
     "",
   );
+  // Another vote of the same dossier on the same day (an amendment) where LFI_NFP is split 6 to 6.
+  insertVote.run(
+    4,
+    "VTANR5L17V4",
+    104,
+    "2025-03-12",
+    "l'amendement n° 7 de Mme Alice à l'article 2 de la proposition de loi relative au droit à l'aide à mourir",
+    0,
+    "SPO",
+    0,
+    "Fin de vie",
+    JSON.stringify({ LFI_NFP: "pour", RN: "contre" }),
+    JSON.stringify({
+      _total: { pour: 6, contre: 6, abstention: 0 },
+      LFI_NFP: { pour: 6, contre: 6, abstention: 0, members: 12 },
+      RN: { pour: 0, contre: 0, abstention: 0, members: 1 },
+    }),
+    "DLR5L17N1",
+  );
   const insertPosition = db.prepare("INSERT INTO vote_positions VALUES (?, ?, ?, ?)");
   ALICES.forEach((_id, index) => {
     insertPosition.run(1, index + 1, "LFI_NFP", index === 11 ? "contre" : "pour");
@@ -225,6 +244,9 @@ export function buildAnalyticsFixture(
       insertPosition.run(2, index + 1, "LFI_NFP", "pour");
     }
     insertPosition.run(3, index + 1, "LFI_NFP", index === 0 ? "abstention" : "pour");
+  });
+  ALICES.forEach((_id, index) => {
+    insertPosition.run(4, index + 1, "LFI_NFP", index < 6 ? "pour" : "contre");
   });
   insertPosition.run(1, 13, "RN", "contre");
   insertPosition.run(3, 13, "RN", "pour");
@@ -255,6 +277,27 @@ export function buildAnalyticsFixture(
   const insertTextVote = db.prepare("INSERT INTO text_votes VALUES (?, ?)");
   insertTextVote.run(1, 1);
   insertTextVote.run(2, 3);
+  insertTextVote.run(1, 4);
+  // The first dossier: its steps, its author and two cosigners, and official seats (Bob sits furthest right).
+  db.prepare("INSERT INTO dossiers VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
+    "DLR5L17N1", "Fin de vie", "proposition", "Proposition de loi ordinaire", "CION_SOC",
+    "https://www.assemblee-nationale.fr/dyn/17/dossiers/dlr5l17n1", 0, 0, "", "", "", "",
+  );
+  const insertStep = db.prepare("INSERT INTO dossier_steps VALUES (?, ?, ?, ?, ?, ?, ?)");
+  insertStep.run("DLR5L17N1", 1, "AN1-DEBATS-SEANCE", "AN", "2025-03-12", "Discussion en séance publique", "PO838901");
+  insertStep.run("DLR5L17N1", 2, "SN1-DEBATS-SEANCE", "SN", "2025-05-20", "Discussion en séance publique", "PO78718");
+  insertStep.run("DLR5L17N1", 3, "AN2-DEBATS-SEANCE", "AN", "2025-06-10", "Discussion en séance publique", "PO838901");
+  const insertAuthor = db.prepare("INSERT INTO dossier_authors VALUES (?, ?, ?, ?)");
+  insertAuthor.run("DLR5L17N1", "PA1", 1, "author");
+  insertAuthor.run("DLR5L17N1", "PA2", 2, "cosigner");
+  insertAuthor.run("DLR5L17N1", "PA13", 13, "cosigner");
+  const insertSeat = db.prepare("INSERT INTO politician_seats VALUES (?, ?, ?)");
+  ALICES.forEach((_id, index) => {
+    if (index < 11) {
+      insertSeat.run(index + 1, 100 + index, "2025-03-12"); // Alice 11 has no seat
+    }
+  });
+  insertSeat.run(13, 5, "2025-03-12");
   const insertTextTheme = db.prepare("INSERT INTO text_themes VALUES (?, ?)");
   for (const [tid, theme] of options.textThemes || []) {
     insertTextTheme.run(tid, theme);

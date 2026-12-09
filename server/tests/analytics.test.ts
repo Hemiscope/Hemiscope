@@ -243,3 +243,73 @@ test("a rising phrase needs a full previous window", () => {
   assert.ok(march.rising.phrases[0].lift > 1.5);
   assert.equal(analytics.assembly(analytics.period()).rising.available, false);
 });
+
+test("votePage returns the counts, the threshold and one seat per seat of the chamber", () => {
+  const page = analytics.votePage(101, ["RN", "LFI_NFP"]);
+  assert.ok(page);
+  assert.equal(page.number, 101);
+  assert.equal(page.url, "https://www.assemblee-nationale.fr/dyn/17/scrutins/101");
+  assert.deepEqual(page.counts, { pour: 11, contre: 2, abstention: 0, nonVotants: 0, exprimes: 13 });
+  assert.equal(page.threshold, Math.floor(page.counts.exprimes / 2) + 1);
+  assert.equal(page.seats.length, 577);
+  assert.equal(page.seats.filter((seat) => seat.position === "vac").length, 577 - 13);
+  assert.ok(!page.seats.some((seat) => seat.party === "GOUV"));
+  assert.deepEqual(page.groups.map((group) => group.party), ["RN", "LFI_NFP"]);
+  const alices = page.seats.filter((seat) => seat.party === "LFI_NFP");
+  assert.equal(alices.length, 12);
+  assert.equal(alices[0].id, ALICES[10], "highest official seat first");
+  assert.equal(alices[alices.length - 1].id, ALICES[11], "no seat: last of the group");
+  assert.equal(alices[alices.length - 1].position, "contre");
+  assert.equal(page.seats[0].id, BOB, "groups follow the given order");
+  assert.deepEqual(page.themes.map((theme) => theme.id).sort(), ["fin-de-vie"]);
+});
+
+test("votePage fills the members who did not vote and falls back to the default group order", () => {
+  const page = analytics.votePage(102);
+  assert.ok(page);
+  assert.deepEqual(page.groups.map((group) => group.party), ["LFI_NFP", "RN"]);
+  assert.equal(page.counts.nonVotants, 13 - 7);
+  assert.equal(page.seats.filter((seat) => seat.position === "nv").length, 6);
+  const bob = page.seats.find((seat) => seat.id === BOB);
+  assert.equal(bob?.position, "nv");
+});
+
+test("votePage lists the other votes of the same dossier that day", () => {
+  const page = analytics.votePage(101);
+  assert.ok(page);
+  assert.deepEqual(page.sameDay, [{ number: 104, label: page.sameDay[0].label, adopted: false, pour: 6, contre: 6, abstention: 0 }]);
+  assert.deepEqual(page.dossier, { uid: "DLR5L17N1", title: "Fin de vie", reading: "Première lecture" });
+  assert.equal(page.dossierUrl, "https://www.assemblee-nationale.fr/dyn/17/dossiers/dlr5l17n1");
+  const other = analytics.votePage(104);
+  assert.deepEqual(other?.sameDay.map((vote) => vote.number), [101]);
+});
+
+test("groups with a tie get no position", () => {
+  const page = analytics.votePage(104);
+  assert.ok(page);
+  assert.equal(page.groups.find((group) => group.party === "LFI_NFP")?.position, "");
+  assert.equal(analytics.votePage(101)?.groups.find((group) => group.party === "LFI_NFP")?.position, "pour");
+});
+
+test("votePage returns null for an unknown number", () => {
+  assert.equal(analytics.votePage(999999), null);
+});
+
+test("a vote that belongs to no dossier has no dossier and no same-day list", () => {
+  const page = analytics.votePage(102);
+  assert.ok(page);
+  assert.equal(page.dossier, null);
+  assert.equal(page.dossierUrl, null);
+  assert.deepEqual(page.sameDay, []);
+});
+
+test("only a vote on the whole text, a motion or a key vote is indexable", () => {
+  assert.equal(analytics.votePage(101)?.indexable, true);
+  assert.equal(analytics.votePage(102)?.indexable, true);
+  assert.equal(analytics.votePage(103)?.indexable, false);
+  assert.equal(analytics.votePage(104)?.indexable, false);
+});
+
+test("votePage is cached by number", () => {
+  assert.equal(analytics.votePage(101), analytics.votePage(101));
+});
