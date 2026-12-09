@@ -163,6 +163,39 @@
 .u-mt-6 { margin-top: 24px; }
 .u-mt-4 { margin-top: 16px; }
 
+/* Base of a fiche page (<main class="fiche">): the mockup's resets, scoped and without
+   specificity so the components below win. */
+.fiche { font-size: 17px; line-height: 1.55; font-variant-numeric: tabular-nums; }
+:where(.fiche) :where(h1, h2, h3, h4, p, ul, ol, figure) { margin: 0; }
+:where(.fiche) :where(ul, ol) { padding: 0; list-style: none; }
+:where(.fiche) :where(img) { display: block; max-width: 100%; }
+:where(.fiche) :where(a) { color: var(--text-accent); text-underline-offset: 3px; text-decoration-thickness: 1.5px; }
+:where(.fiche) :where([data-theme="nuit"]) :where(a) { color: var(--brand-lavande); }
+@media (max-width: 560px) { .fiche { font-size: 16px; } }
+
+/* Page width and the pill search (the mockup's shared .wrap and .search) */
+.wrap { width: min(1240px, 100% - 2 * max(16px, 4vw)); margin-inline: auto; }
+.search { display: flex; align-items: center; gap: 12px; background: var(--bg-surface); color: var(--text-primary); border-radius: 999px; padding: 0 8px 0 22px; min-height: 64px; box-shadow: var(--shadow-float); }
+.search[hidden] { display: none; }
+.search .icon { width: 24px; height: 24px; }
+.search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 17px; color: var(--text-primary); }
+.search input::placeholder { color: var(--text-muted); }
+.search:focus-within { outline: 3px solid var(--brand-surligneur); outline-offset: 3px; }
+
+/* Result bar extras: the majority threshold tick and its label */
+.rbar .thr { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--brand-indigo); z-index: 1; }
+.rbar__thr { margin-top: 6px; font-size: 13px; font-weight: 700; color: var(--text-muted); }
+/* A highlighted seat in a hemicycle (the deputy's own) */
+.seat-hl { filter: drop-shadow(0 0 .012px var(--brand-nuit)) drop-shadow(0 0 .012px var(--brand-nuit)); }
+
+/* « Signalez-la »: a button that reads as a link, and the small form it opens */
+button.linklike { display: inline; padding: 0; border: 0; background: none; font: inherit; font-weight: 700; color: var(--text-accent); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1.5px; cursor: pointer; }
+.report-form { display: grid; gap: 12px; max-width: 560px; color: var(--text-primary); }
+.report-form__field { display: grid; gap: 6px; font-size: 14px; font-weight: 700; }
+.report-form textarea, .report-form input { font: inherit; font-size: 16px; font-weight: 500; padding: 10px 12px; border-radius: 12px; border: 1.5px solid var(--border-control); background: var(--bg-surface); color: var(--text-primary); }
+.report-form__trap { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.report-form__status { font-size: 14px; color: var(--text-muted); }
+
 /* ---------- Vote page (Glace theme). The hemicycle of the vote is the highlight. ---------- */
 .shero { background: var(--brand-glace); }
 .shero__grid { display: grid; gap: 8px; }
@@ -173,7 +206,7 @@
 .shero__when .meta { color: var(--ink-2); }
 
 .hemi { position: relative; margin-top: 8px; }
-.hemi svg { width: 100%; height: auto; display: block; overflow: visible; }
+.hemi > svg { width: 100%; height: auto; display: block; overflow: visible; }
 .hemi__sparks { position: absolute; right: 4%; top: -4%; width: 40px; }
 .hemi__cap { text-align: center; margin-top: -4px; font-size: 14px; font-weight: 700; color: var(--text-muted); }
 .hemi ~ .legend, .hemi .legend { margin-top: 14px; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; font-size: 14px; font-weight: 700; }
@@ -216,6 +249,12 @@
 .who__row .pos { grid-row: 1 / span 2; grid-column: 2; display: inline-flex; gap: 8px; align-items: center; font-weight: 800; font-size: 15px; }
 .who .mk, .who .vote-mark { --vote-contour: var(--brand-glace); }
 .who__arc { position: absolute; right: -60px; bottom: -120px; width: 460px; opacity: .5; }
+.who > :not(.fx) { position: relative; z-index: 1; }
+.who .search { box-shadow: none; min-height: 56px; max-width: 560px; }
+.who__tool { display: grid; gap: 16px; }
+.who__fallback a { color: var(--brand-glace); font-weight: 800; }
+.who__note { font-size: 15px; color: var(--text-muted); }
+.who__res:empty { display: none; }
 
 /* "On vous explique": Lavande band */
 .explain { background: var(--brand-lavande); color: var(--brand-nuit); position: relative; overflow: hidden; }
@@ -224,6 +263,7 @@
 .qa h3 { font-size: 20px; line-height: 1.25; font-weight: 800; }
 .qa p { color: var(--ink-2); font-size: 16px; }
 .explain__wave { position: absolute; right: -90px; top: -10px; width: 300px; transform: rotate(-8deg); }
+.explain__in { position: relative; }
 .explain__bubble { position: absolute; right: -60px; bottom: -80px; width: 280px; }
 
 /* ---------- Text page. Nuit hero with grain and moon; the highlight is the shuttle path. ---------- */

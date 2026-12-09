@@ -120,7 +120,7 @@ export type VotePage = {
   threshold: number;
   groups: Array<{ party: string; pour: number; contre: number; abstention: number; nonVotants: number; position: "pour" | "contre" | "abstention" | "" }>;
   seats: Array<{ id: string; name: string; party: string; seat: number | null; position: VotePosition }>;
-  dossier: { uid: string; title: string; reading: string } | null;
+  dossier: { uid: string; title: string; reading: string; promulgated: string } | null;
   sameDay: Array<{ number: number; label: string; adopted: boolean; pour: number; contre: number; abstention: number }>;
   dossierUrl: string | null;
   indexable: boolean;
@@ -807,7 +807,9 @@ export class Analytics {
     let dossierUrl: string | null = null;
     let sameDay: VotePage["sameDay"] = [];
     if (vote.dossier_uid) {
-      const row = this.db.prepare("SELECT title, url FROM dossiers WHERE uid = ?").get(vote.dossier_uid) as { title: string; url: string } | undefined;
+      const row = this.db.prepare("SELECT title, url, promulgated FROM dossiers WHERE uid = ?").get(vote.dossier_uid) as
+        | { title: string; url: string; promulgated: string }
+        | undefined;
       const step = this.db
         .prepare("SELECT code FROM dossier_steps WHERE dossier_uid = ? AND date = ? AND code LIKE '%-DEBATS-SEANCE' ORDER BY position LIMIT 1")
         .get(vote.dossier_uid, vote.date) as { code: string } | undefined;
@@ -815,6 +817,7 @@ export class Analytics {
         uid: vote.dossier_uid,
         title: row?.title || vote.dossier_title,
         reading: step ? READINGS[step.code.split("-")[0]] || "" : "",
+        promulgated: row?.promulgated || "",
       };
       dossierUrl = row?.url || null;
       sameDay = (

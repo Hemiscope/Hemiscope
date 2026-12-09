@@ -54,12 +54,42 @@ export function resultBar(counts: VoteCounts): string {
     + `<p class="rbar__thr">seuil : ${threshold}</p>`;
 }
 
+// Line icons (2 px stroke, Lucide family), from the mockup's chrome.js. Put
+// once per page, with the names the page uses; icon(name) draws one.
+const ICONS: Record<string, string> = {
+  arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  chev: '<path d="m9 6 6 6-6 6"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  ext: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+  landmark: '<path d="M3 21h18M4 10h16M12 3l9 7H3zM6 10v8M10 10v8M14 10v8M18 10v8"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  doc: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/>',
+  users: '<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 4a4 4 0 0 1 0 8M22 21a7 7 0 0 0-5-6.7"/>',
+  quote: '<path d="M7 7h4v6c0 2-1.5 3.5-4 4M14 7h4v6c0 2-1.5 3.5-4 4"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+  bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+  pin: '<path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
+};
+
+export function iconSprite(names: string[]): string {
+  const symbols = names.filter((name) => ICONS[name]).map((name) => `<symbol id="i-${name}" viewBox="0 0 24 24">${ICONS[name]}</symbol>`);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">${symbols.join("")}</svg>`;
+}
+
+export function icon(name: string): string {
+  return `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+}
+
 // Concentric rows, same geometry as drawHemicycle in the mockup's hemi.js.
-export function hemicycleSvg(seats: Seat[], options: { rows?: number; label: string }): string {
+export function hemicycleSvg(seats: Seat[], options: { rows?: number; r0?: number; size?: number; label: string }): string {
   const total = seats.length;
   const rows = options.rows || 12;
-  const r0 = 0.36;
-  const size = 0.05;
+  const r0 = options.r0 || 0.36;
+  const size = options.size || 0.05;
   const radii: number[] = [];
   let sum = 0;
   for (let i = 0; i < rows; i++) {

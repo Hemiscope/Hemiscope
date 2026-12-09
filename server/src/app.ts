@@ -51,6 +51,7 @@ import { LANDING_PAGE, opensDashboard, withLandingFigures } from "./landing.ts";
 import { hearingList, openAgenda, parisToday } from "./agenda.ts";
 import { AGENDA_PAGE, withAgenda, withAgendaTeaser } from "./agenda-page.ts";
 import { withLatestVote } from "./home.ts";
+import { VOTE_PAGE, withVotePage } from "./vote-page.ts";
 import { EDGE_CACHE_HEADER, edgeCacheValue } from "./edge-cache.ts";
 import { SITE_MENU_SCRIPT, sitePageOf, siteFooter, siteHeader, withSiteChrome } from "./site-chrome.ts";
 
@@ -71,6 +72,7 @@ const STATIC_FILES: Record<string, string> = {
   "/styles.css": "styles.css",
   "/tokens.css": "tokens.css",
   "/fiches.css": "fiches.css",
+  "/fiches.js": "fiches.js",
   "/quota-gate.js": "quota-gate.js",
   "/admin": "admin.html",
   "/admin.js": "admin.js",
@@ -303,6 +305,9 @@ export async function createApp(config: AppConfig) {
         defaultSrc: ["'self'"],
         scriptSrc: ["'self'", ...turnstile],
         styleSrc: ["'self'"],
+        // Fiche pages set bar widths, group dots and vote-mark colours in style
+        // attributes; <style> elements stay blocked.
+        styleSrcAttr: ["'unsafe-inline'"],
         imgSrc: ["'self'", "data:"],
         connectSrc: ["'self'", ...turnstile],
         frameSrc: turnstile.length ? turnstile : ["'none'"],
@@ -1048,6 +1053,23 @@ export async function createApp(config: AppConfig) {
     blockUser(db, target.id, check.admin.email);
     return c.json({ ok: true, id: target.id, blocked: true });
   });
+
+  // Vote pages are free and indexed: public data, the same for every visitor,
+  // so the edge keeps them (edge-cache.ts). An unknown number gets the site's
+  // « not found » page, never cached.
+  function votePageResponse(number: number | null): Response {
+    const analytics = number ? openAnalytics(config.analyticsPath) : null;
+    const bundle = bundleOrNull(config);
+    const vote = analytics && number ? analytics.votePage(number, bundle?.partyOrder || []) : null;
+    const template = withSiteChrome(readFileSync(path.join(config.dashboardDir, VOTE_PAGE), "utf8"), "votes", true);
+    return new Response(withVotePage(template, vote, bundle, config.baseURL), {
+      status: vote ? 200 : 404,
+      headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
+    });
+  }
+  app.get("/scrutin/:number{[0-9]{1,6}}", (c) => votePageResponse(Number(c.req.param("number"))));
+  app.get("/scrutin/*", () => votePageResponse(null));
+  app.get("/scrutin", () => votePageResponse(null));
 
   for (const [urlPath, file] of Object.entries(STATIC_FILES)) {
     app.get(urlPath, (c) => {

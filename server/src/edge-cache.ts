@@ -20,6 +20,7 @@ const LONG_LIVED = new Set([
   "/styles.css",
   "/tokens.css",
   "/fiches.css",
+  "/fiches.js",
   "/quota-gate.js",
   "/api/votes",
   "/api/texts",
@@ -43,7 +44,8 @@ export function edgeMaxAge(pathname: string, query: URLSearchParams): number {
     LONG_LIVED.has(pathname) ||
     /^\/assets\/[\w.-]+$/.test(pathname) ||
     /^\/og\/[\w./-]+\.png$/.test(pathname) ||
-    /^\/api\/vote\/[0-9]{1,6}$/.test(pathname)
+    /^\/api\/vote\/[0-9]{1,6}$/.test(pathname) ||
+    /^\/scrutin\/[0-9]{1,6}$/.test(pathname)
   ) {
     return DAY;
   }
