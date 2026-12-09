@@ -222,10 +222,15 @@ function groupsSection(page: VotePage, parties: Map<string, Party>): string {
 }
 
 export function beforeLead(page: VotePage): string {
-  const count = page.sameDay.length + 1;
-  return page.sameDay.length
-    ? `Le même jour, l'Assemblée a voté ${inWords(count)} fois sur ce texte, ce scrutin compris. Voici les ${inWords(Math.min(SAME_DAY_SHOWN, page.sameDay.length))} premiers autres votes, dans l'ordre de la séance.`
-    : "Ce jour-là, c'est le seul scrutin public de l'Assemblée sur ce texte.";
+  const others = page.sameDay.length;
+  if (!others) return "Ce jour-là, c'est le seul scrutin public de l'Assemblée sur ce texte.";
+  const shown =
+    others === 1
+      ? "Voici l'autre vote."
+      : others <= SAME_DAY_SHOWN
+        ? `Voici les ${inWords(others)} autres votes, dans l'ordre de la séance.`
+        : `Voici les ${inWords(SAME_DAY_SHOWN)} premiers autres votes, dans l'ordre de la séance.`;
+  return `Le même jour, l'Assemblée a voté ${inWords(others + 1)} fois sur ce texte, ce scrutin compris. ${shown}`;
 }
 
 function beforeSection(page: VotePage): string {

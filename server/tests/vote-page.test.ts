@@ -4,7 +4,8 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { openAnalytics } from "../src/analytics.ts";
 import { loadDashboardData } from "../src/data.ts";
-import { renderVotePage } from "../src/vote-page.ts";
+import { beforeLead, renderVotePage, SAME_DAY_SHOWN } from "../src/vote-page.ts";
+import type { VotePage } from "../src/analytics.ts";
 import { analyticsFixturePath, assertSemantic, REJECTED, rejectedDossierFixture, startTestApp } from "./helpers.ts";
 
 const BUNDLE = loadDashboardData(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "fixtures", "dashboard-data.json"));
@@ -162,4 +163,17 @@ test("a vote that rejects the whole text answers honestly whether it is a law", 
   const html = await (await request(`/scrutin/${REJECTED.number}`)).text();
   assert.match(html, /Est-ce déjà une loi.\?<\/h3><p>Non\. L(?:'|&#39;)Assemblée a rejeté ce texte lors de ce vote\./);
   assert.doesNotMatch(html, /Pas encore/);
+});
+
+test("the lead before the vote agrees with the number of other votes shown", async () => {
+  const { request } = await startTestApp();
+  const one = "Le même jour, l'Assemblée a voté deux fois sur ce texte, ce scrutin compris. Voici l'autre vote.";
+  const html = await (await request("/scrutin/101")).text();
+  assert.ok(html.includes(one.replaceAll("'", "&#39;")) || html.includes(one), "scrutin 101");
+  const markdown = (await (await request("/scrutin/101.md")).text()).replaceAll("\\", "");
+  assert.ok(markdown.includes(one), "scrutin 101 in Markdown");
+  const withOthers = (count: number) => beforeLead({ sameDay: Array.from({ length: count }, () => ({})) } as unknown as VotePage);
+  assert.match(withOthers(3), /Voici les trois autres votes, dans l'ordre de la séance\.$/);
+  assert.match(withOthers(SAME_DAY_SHOWN + 2), /Voici les \S+ premiers autres votes, dans l'ordre de la séance\.$/);
+  assert.doesNotMatch(withOthers(1) + withOthers(3), /premiers|les un /);
 });
