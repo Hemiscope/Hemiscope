@@ -9,8 +9,9 @@
   --ink-2: color-mix(in srgb, var(--text-primary) 82%, var(--bg-page));
   --sticky-top: 32px;
 }
-/* Nuit sections: the secondary ink must stay light on the dark background. */
-[data-theme="nuit"] {
+/* Nuit sections: the secondary ink must stay light on the dark background.
+   A Glace panel nested in a Nuit section recomputes it too, so its ink stays dark on light. */
+[data-theme="nuit"], [data-theme="glace"] {
   --ink-2: color-mix(in srgb, var(--text-primary) 82%, var(--bg-page));
 }
 
