@@ -850,6 +850,12 @@ export async function createApp(config: AppConfig) {
     if (kind === "theme" && id) {
       return `thème « ${openAnalytics(config.analyticsPath)?.themeIds.get(id)?.label || id} »`;
     }
+    if (kind === "scrutin" && id) {
+      return `scrutin n° ${id}`;
+    }
+    if (kind === "texte" && id) {
+      return `texte « ${openAnalytics(config.analyticsPath)?.dossierTitle(id) || id} »`;
+    }
     return { assemblee: "l'Assemblée (vue d'ensemble)", style: "les styles de parole" }[kind] || "la page d'accueil";
   }
 

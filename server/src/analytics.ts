@@ -971,6 +971,12 @@ export class Analytics {
     return Boolean(uid) && Boolean(this.db.prepare("SELECT 1 FROM dossiers WHERE uid = ?").get(uid));
   }
 
+  // The title of a dossier, for labels that do not need its page (error reports).
+  dossierTitle(uid: string): string | null {
+    const row = this.db.prepare("SELECT title FROM dossiers WHERE uid = ?").get(uid) as { title: string } | undefined;
+    return row?.title || null;
+  }
+
   // The page of a legislative dossier: its journey between the chambers, who filed it,
   // the votes of each reading and, once written, the description of its debates. A dossier
   // nobody debated still has a page (filing and steps only); a text row only adds debates.
