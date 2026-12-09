@@ -305,9 +305,6 @@ export async function createApp(config: AppConfig) {
         defaultSrc: ["'self'"],
         scriptSrc: ["'self'", ...turnstile],
         styleSrc: ["'self'"],
-        // Fiche pages set bar widths, group dots and vote-mark colours in style
-        // attributes; <style> elements stay blocked.
-        styleSrcAttr: ["'unsafe-inline'"],
         imgSrc: ["'self'", "data:"],
         connectSrc: ["'self'", ...turnstile],
         frameSrc: turnstile.length ? turnstile : ["'none'"],
@@ -1057,12 +1054,14 @@ export async function createApp(config: AppConfig) {
   // Vote pages are free and indexed: public data, the same for every visitor,
   // so the edge keeps them (edge-cache.ts). An unknown number gets the site's
   // « not found » page, never cached.
+  // The template is the same for every vote: read it once per process.
+  let votePageTemplate: string | null = null;
   function votePageResponse(number: number | null): Response {
     const analytics = number ? openAnalytics(config.analyticsPath) : null;
     const bundle = bundleOrNull(config);
     const vote = analytics && number ? analytics.votePage(number, bundle?.partyOrder || []) : null;
-    const template = withSiteChrome(readFileSync(path.join(config.dashboardDir, VOTE_PAGE), "utf8"), "votes", true);
-    return new Response(withVotePage(template, vote, bundle, config.baseURL), {
+    votePageTemplate ??= withSiteChrome(readFileSync(path.join(config.dashboardDir, VOTE_PAGE), "utf8"), "votes", true);
+    return new Response(withVotePage(votePageTemplate, vote, bundle, config.baseURL), {
       status: vote ? 200 : 404,
       headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
     });

@@ -35,7 +35,7 @@
   // Same normalisation as the server's commune search: no accents, no case.
   function normalize(value) {
     var text = String(value || "").toLowerCase();
-    if (text.normalize) text = text.normalize("NFD").replace(/[̀-ͯ]/g, "");
+    if (text.normalize) text = text.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
     return text.replace(/[^a-z0-9]+/g, " ").trim();
   }
 
@@ -47,10 +47,13 @@
 
   function row(person, groups) {
     var group = groups[person.party] || { label: person.party, color: "" };
-    var colour = /^#[0-9a-fA-F]{3,8}$/.test(group.color || "") ? group.color : "var(--border-control)";
+    // A checked hex as an SVG attribute: the security policy forbids style
+    // attributes. Without one, fiches.css paints the dot in a neutral token.
+    var fill = /^#[0-9a-fA-F]{3,8}$/.test(group.color || "") ? ' fill="' + group.color + '"' : "";
     var place = person.place ? ", " + escapeHtml(person.place) : "";
     return '<li class="who__row"><a href="/depute/' + encodeURIComponent(person.id) + '">' + escapeHtml(person.name) + "</a>" +
-      '<small><span class="grp" style="--g:' + colour + '">' + escapeHtml(group.label) + "</span>" + place + "</small>" +
+      '<small><span class="grp"><svg class="grp__dot" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="5"' + fill + "/></svg>" +
+      escapeHtml(group.label) + "</span>" + place + "</small>" +
       '<span class="pos">' + voteMark(person.position) + escapeHtml(POSITION_LABEL[person.position] || "") + "</span></li>";
   }
 

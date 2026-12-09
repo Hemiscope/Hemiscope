@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   aiNotice, aiQuotesNotice, breadcrumbLd, frenchDate, hemicycleSvg, highlightTail, majorityThreshold,
-  notFoundPage, pageHead, resultBar, sourcesSection, voteLabel, voteMark, voteSprite,
+  iconSprite, notFoundPage, pageHead, resultBar, sourcesSection, voteLabel, voteMark, voteSprite,
 } from "../src/fiche-parts.ts";
 import { assertSemantic } from "./helpers.ts";
 
@@ -75,11 +75,21 @@ test("the page head carries canonical, robots and escaped JSON-LD", () => {
   assert.match(indexed, /<link rel="alternate" type="text\/markdown" href="https:\/\/hemiscope\.fr\/a\.md" \/>/);
 });
 
-test("the result bar marks the threshold and sizes the segments by votes", () => {
+test("the result bar sizes the segments by votes, in SVG, without style or threshold", () => {
   const html = resultBar({ pour: 203, contre: 0, abstention: 99, nonVotants: 272, exprimes: 203 });
-  assert.match(html, /seuil : 102/);
+  assert.doesNotMatch(html, /seuil/);
+  assert.doesNotMatch(html, /class="thr"/);
+  assert.doesNotMatch(html, /style=/);
   assert.doesNotMatch(html, /#[0-9a-f]{3,6}\b/i);
-  assert.match(html, /class="p" style="width:67\.2/);
+  assert.match(html, /<rect class="p" x="0%" width="67\.2%"/);
+  assert.match(html, /<rect class="a" x="67\.2%" width="32\.8%"[^>]*fill="url\(#hatch\)"/);
+  // A segment with no vote is not drawn.
+  assert.doesNotMatch(html, /class="c"/);
+});
+
+test("sprites carry no style attribute: colours come from fiches.css", () => {
+  assert.doesNotMatch(voteSprite(), /style=/);
+  assert.doesNotMatch(iconSprite(["chev", "x"]), /style=/);
 });
 
 test("marks, sprite, breadcrumb and not-found page", () => {

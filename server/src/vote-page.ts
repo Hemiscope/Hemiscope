@@ -1,7 +1,7 @@
 import type { VotePage } from "./analytics.ts";
 import type { DashboardBundle } from "./data.ts";
 import {
-  breadcrumbLd, frenchDate, hemicycleSvg, highlightTail, icon, iconSprite, notFoundPage, pageHead, resultBar,
+  barSegments, breadcrumbLd, frenchDate, hemicycleSvg, highlightTail, icon, iconSprite, notFoundPage, pageHead, resultBar,
   sourcesSection, voteSprite, type VotePosition,
 } from "./fiche-parts.ts";
 import { escapeHtml } from "./mailer.ts";
@@ -36,10 +36,12 @@ function partyOf(parties: Map<string, Party>, id: string): Party {
   return parties.get(id) || { label: id === "NI" ? "NI" : id, name: id === "NI" ? "Non-inscrit·es" : id, color: "" };
 }
 
-// Group colour is data: a small dot only, set through --g.
+// Group colour is data: a small dot only. The colour is a checked hex (partiesOf)
+// written as an SVG attribute, since the security policy forbids style
+// attributes; without one, fiches.css paints the dot in a neutral token.
 function groupDot(party: Party): string {
-  const colour = party.color ? ` style="--g:${party.color}"` : ' style="--g:var(--border-control)"';
-  return `<span class="grp"${colour}>${escapeHtml(party.label)}</span>`;
+  const fill = party.color ? ` fill="${party.color}"` : "";
+  return `<span class="grp"><svg class="grp__dot" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="5"${fill}/></svg>${escapeHtml(party.label)}</span>`;
 }
 
 function mark(position: VotePosition, large = false): string {
@@ -83,12 +85,13 @@ function heading(page: VotePage): string {
   return page.dossier?.title || page.label;
 }
 
-// Exactly one highlight per page, on the h1: the last two words, or the whole
-// title when it is two or three words long.
+// Exactly one highlight per page, on the h1: highlightTail marks the last two
+// words of a title of four words or more; a title of two or three words is
+// highlighted whole; a single word gets none.
 function highlightedTitle(title: string): string {
   const html = highlightTail(title);
   const words = title.trim().split(/\s+/).length;
-  if (!html.includes('class="hl"') && words >= 2 && words <= 5) {
+  if (!html.includes('class="hl"') && words >= 2 && words <= 3) {
     return `<span class="hl">${escapeHtml(title.trim())}</span>`;
   }
   return html;
@@ -174,7 +177,7 @@ function result(page: VotePage): string {
           <span class="seuil__n" aria-hidden="true">${threshold}</span>
           <div>
             <b>Il fallait ${threshold} voix pour l'adopter.</b> C'est la moitié des ${exprimes} <span class="term" title="Les votes pour et contre. Les abstentions n'en font pas partie.">suffrages exprimés</span>, plus une. Les abstentions ne comptent pas : elles ne font ni gagner ni perdre un texte.
-            <div class="gauge" aria-hidden="true"><i style="width:${percent(pour)}"></i><b style="left:${percent(threshold)}"></b></div>
+            <div class="gauge" aria-hidden="true"><svg><rect class="gauge__fill" x="0" y="0" width="${percent(pour)}" height="100%" rx="4.25"/><line class="gauge__thr" x1="${percent(threshold)}" x2="${percent(threshold)}" y1="-6.75" y2="15.25"/></svg></div>
             <div class="gauge-lbl" aria-hidden="true"><span>0</span><span>seuil : ${threshold}</span><span>${pour} pour</span></div>
           </div>
         </div>
@@ -187,12 +190,14 @@ function result(page: VotePage): string {
 function groupRow(group: VotePage["groups"][number], parties: Map<string, Party>): string {
   const party = partyOf(parties, group.party);
   const total = group.pour + group.contre + group.abstention + group.nonVotants;
-  const width = (n: number) => `${total > 0 ? Number(((100 * n) / total).toFixed(1)) : 0}%`;
   const position = group.position ? `${mark(group.position)}${capitalise(group.position)}` : "Partagé";
   return `<div class="grow"><p class="grow__id">${groupDot(party)}<span class="grow__pos">${position}</span><small>${escapeHtml(party.name)}</small></p>`
     + `<div class="bar" role="img" aria-label="${group.pour} pour, ${group.contre} contre, ${group.abstention} abstentions, ${group.nonVotants} n'ont pas voté">`
-    + `<span class="p" style="width:${width(group.pour)}"></span><span class="c" style="width:${width(group.contre)}"></span>`
-    + `<span class="a" style="width:${width(group.abstention)}"></span><span class="n" style="width:${width(group.nonVotants)}"></span></div>`
+    + barSegments([
+      { kind: "p", count: group.pour }, { kind: "c", count: group.contre },
+      { kind: "a", count: group.abstention }, { kind: "n", count: group.nonVotants },
+    ])
+    + "</div>"
     + `<p class="grow__n"><b>${group.pour}</b> pour, <b>${group.contre}</b> contre, <b>${group.abstention}</b> abst., ${group.nonVotants} sur ${total} n'ont pas voté</p></div>`;
 }
 
@@ -251,7 +256,7 @@ function arc(): string {
       dots.push(`<circle cx="${(160 + r * Math.cos(a)).toFixed(1)}" cy="${(190 - r * Math.sin(a)).toFixed(1)}" r="5"/>`);
     }
   });
-  return `<svg class="who__arc fx" viewBox="0 0 320 200" aria-hidden="true"><g style="fill:var(--border-subtle)">${dots.join("")}</g></svg>`;
+  return `<svg class="who__arc fx" viewBox="0 0 320 200" aria-hidden="true"><g class="who__dots">${dots.join("")}</g></svg>`;
 }
 
 type Constituency = { place: string; circo: string };

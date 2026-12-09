@@ -21,17 +21,19 @@ export function voteMark(position: VotePosition, label?: string): string {
   return `<svg class="vote-mark vote-${position}" role="img" aria-label="${text}"><use href="#v-${position}"/></svg>`;
 }
 
-// Symbols ported from the mockup's hemi.js. Put once per page.
+// Symbols ported from the mockup's hemi.js. Put once per page. The site's
+// security policy forbids style attributes: the colours of every symbol come
+// from fiches.css (rules on #v-* and #hatch), tokens only.
 export function voteSprite(): string {
-  return '<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true"><defs>'
+  return '<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" class="sprite" aria-hidden="true"><defs>'
     + '<pattern id="hatch" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
-    + '<rect width="3" height="3" style="fill:var(--vote-abstention)"/><path d="M0 0v3" style="stroke:var(--vote-contour)" stroke-width="1.2"/></pattern>'
-    + '<symbol id="v-pour" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.6" style="fill:var(--vote-pour);stroke:var(--vote-contour)" stroke-width="1.5"/></symbol>'
-    + '<symbol id="v-contre" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.6" style="fill:var(--vote-contre);stroke:var(--vote-contour)" stroke-width="1.5"/><path d="M4.2 11.8 11.8 4.2" style="stroke:var(--brand-glace)" stroke-width="1.6"/></symbol>'
-    + '<symbol id="v-abstention" viewBox="0 0 16 16"><path d="M8 1.4a6.6 6.6 0 0 1 0 13.2z" fill="url(#hatch)"/><circle cx="8" cy="8" r="6.6" fill="none" style="stroke:var(--vote-contour)" stroke-width="1.5"/></symbol>'
-    + '<symbol id="v-nv" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.6" fill="none" style="stroke:var(--border-control)" stroke-width="1.5"/></symbol>'
-    + '<symbol id="v-vac" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2" style="fill:var(--border-subtle)"/></symbol>'
-    + '<symbol id="v-seat" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.6" style="fill:var(--seat, var(--border-subtle))"/></symbol>'
+    + '<rect width="3" height="3"/><path d="M0 0v3" stroke-width="1.2"/></pattern>'
+    + '<symbol id="v-pour" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.6" stroke-width="1.5"/></symbol>'
+    + '<symbol id="v-contre" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.6" stroke-width="1.5"/><path d="M4.2 11.8 11.8 4.2" stroke-width="1.6"/></symbol>'
+    + '<symbol id="v-abstention" viewBox="0 0 16 16"><path d="M8 1.4a6.6 6.6 0 0 1 0 13.2z" fill="url(#hatch)"/><circle cx="8" cy="8" r="6.6" fill="none" stroke-width="1.5"/></symbol>'
+    + '<symbol id="v-nv" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.6" fill="none" stroke-width="1.5"/></symbol>'
+    + '<symbol id="v-vac" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2"/></symbol>'
+    + '<symbol id="v-seat" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.6"/></symbol>'
     + '<symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z" fill="currentColor"/></symbol>'
     + "</defs></svg>";
 }
@@ -41,17 +43,35 @@ export function majorityThreshold(exprimes: number): number {
   return Math.floor(exprimes / 2) + 1;
 }
 
+export type BarSegment = { kind: "p" | "c" | "a" | "n"; count: number };
+
+// Segments of a vote bar as an inline SVG: widths are attributes (no style
+// attribute), the abstention hatching is the sprite's #hatch pattern. The
+// wrapper (.bar or .rbar) clips the rounded ends and draws the single outline
+// on top; a thin rule (.sep) separates two neighbouring segments.
+export function barSegments(segments: BarSegment[]): string {
+  const total = segments.reduce((sum, segment) => sum + segment.count, 0);
+  const rects: string[] = [];
+  const rules: string[] = [];
+  let x = 0;
+  for (const segment of segments) {
+    if (total <= 0 || segment.count <= 0) continue;
+    const width = Number(((segment.count / total) * 100).toFixed(1));
+    const start = Number(x.toFixed(1));
+    if (rects.length) rules.push(`<line class="sep" x1="${start}%" x2="${start}%" y1="0" y2="100%"/>`);
+    const hatch = segment.kind === "a" ? ' fill="url(#hatch)"' : "";
+    rects.push(`<rect class="${segment.kind}" x="${start}%" width="${width}%" height="100%"${hatch}/>`);
+    x += width;
+  }
+  return `<svg aria-hidden="true">${rects.join("")}${rules.join("")}</svg>`;
+}
+
 export function resultBar(counts: VoteCounts): string {
   const total = counts.pour + counts.contre + counts.abstention;
-  const width = (n: number) => `${total > 0 ? Number(((n / total) * 100).toFixed(1)) : 0}%`;
-  const threshold = majorityThreshold(counts.exprimes);
   const label = `${total} votants : ${counts.pour} pour, ${counts.contre} contre, ${counts.abstention} abstentions`;
-  const tick = total > 0 ? `<i class="thr" aria-hidden="true" style="left:${Number(Math.min(100, (threshold / total) * 100).toFixed(1))}%"></i>` : "";
   return `<div class="rbar" role="img" aria-label="${escapeHtml(label)}">`
-    + `<span class="p" style="width:${width(counts.pour)}"></span>`
-    + `<span class="c" style="width:${width(counts.contre)}"></span>`
-    + `<span class="a" style="width:${width(counts.abstention)}"></span>${tick}</div>`
-    + `<p class="rbar__thr">seuil : ${threshold}</p>`;
+    + barSegments([{ kind: "p", count: counts.pour }, { kind: "c", count: counts.contre }, { kind: "a", count: counts.abstention }])
+    + "</div>";
 }
 
 // Line icons (2 px stroke, Lucide family), from the mockup's chrome.js. Put
@@ -77,7 +97,7 @@ const ICONS: Record<string, string> = {
 
 export function iconSprite(names: string[]): string {
   const symbols = names.filter((name) => ICONS[name]).map((name) => `<symbol id="i-${name}" viewBox="0 0 24 24">${ICONS[name]}</symbol>`);
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">${symbols.join("")}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" class="sprite" aria-hidden="true">${symbols.join("")}</svg>`;
 }
 
 export function icon(name: string): string {

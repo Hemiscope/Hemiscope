@@ -126,14 +126,33 @@ test("fiches.js is served and cached at the edge", async () => {
   assert.match(js, /function initReport/);
 });
 
-// The fiches carry data in style attributes (bar widths, group dots, the vote
-// sprite's colours). The policy allows those attributes only: <style> elements
-// and style sheets from elsewhere stay blocked.
-test("the security policy lets the fiches use style attributes and nothing more", async () => {
-  const { response } = await page(101);
+// The site's policy forbids inline styles: the fiche draws bars, group dots and
+// vote marks with SVG attributes and fiches.css, never a style attribute.
+test("the vote page needs no style attribute and the policy allows none", async () => {
+  const { response, html } = await page(101);
+  assert.doesNotMatch(html, / style="/);
   const policy = response.headers.get("content-security-policy") || "";
   assert.match(policy, /style-src 'self'(;|$)/);
-  assert.match(policy, /style-src-attr 'unsafe-inline'/);
-  assert.doesNotMatch(policy, /style-src 'self' 'unsafe-inline'/);
+  assert.doesNotMatch(policy, /style-src[^;]*'unsafe-inline'/);
   assert.doesNotMatch(policy, /script-src[^;]*unsafe-inline/);
+  const missing = await page(999999);
+  assert.doesNotMatch(missing.html, / style="/);
+});
+
+test("the result bar is drawn in SVG, with no threshold tick under it", async () => {
+  const { html } = await page(101);
+  const result = (html.match(/<section class="result"[\s\S]*?<\/section>/) || [""])[0];
+  const bar = (result.match(/<div class="rbar"[\s\S]*?<\/div>/) || [""])[0];
+  assert.match(bar, /<svg[^>]*>[\s\S]*<rect [^>]*class="p"[^>]*width="[\d.]+%"/);
+  assert.doesNotMatch(result, /class="thr"|rbar__thr/);
+  // The threshold is still spelled out once, under the gauge.
+  assert.equal((result.match(/seuil : 7\b/g) || []).length, 1);
+  assert.match(result, /<div class="gauge" aria-hidden="true"><svg[^>]*>[\s\S]*<\/svg><\/div>/);
+});
+
+test("fiches.js writes no style attribute", async () => {
+  const { request } = await startTestApp();
+  const js = await (await request("/fiches.js")).text();
+  assert.doesNotMatch(js, /style=/);
+  assert.match(js, /class="grp__dot"/);
 });

@@ -58,21 +58,32 @@
 .panel { background: var(--bg-surface); border-radius: 24px; border: 1px solid var(--border-subtle); box-shadow: var(--shadow-card); padding: clamp(20px, 3vw, 32px); }
 .panel + .panel { margin-top: 16px; }
 
-/* Vote marks (symbols #v-* injected by the page script) */
+/* Vote marks: symbols #v-* of the page's sprite (fiche-parts.ts voteSprite). The
+   site's security policy forbids style attributes, so their colours live here. */
+.sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+#hatch rect { fill: var(--vote-abstention); }
+#hatch path { stroke: var(--vote-contour); }
+#v-pour circle { fill: var(--vote-pour); stroke: var(--vote-contour); }
+#v-contre circle { fill: var(--vote-contre); stroke: var(--vote-contour); }
+#v-contre path { stroke: var(--brand-glace); }
+#v-abstention circle { stroke: var(--vote-contour); }
+#v-nv circle { stroke: var(--border-control); }
+#v-vac circle { fill: var(--border-subtle); }
+#v-seat circle { fill: var(--seat, var(--border-subtle)); }
 .mk, .vote-mark { width: 16px; height: 16px; flex: none; display: inline-block; vertical-align: -2px; }
 .mk--lg { width: 22px; height: 22px; }
 
-/* Result bar. The outline is a single layer drawn on top of the segments, so the rounded
-   ends stay crisp; segments have no stroke of their own and a thin rule separates neighbours. */
-.bar, .rbar { --bar-edge: var(--vote-contour); --bar-w: 1.5px; position: relative; display: flex; height: 28px; border-radius: 999px; overflow: hidden; clip-path: inset(0 round 999px); background: var(--bg-surface); }
+/* Result bar. The segments are SVG rects sized by attributes (fiche-parts.ts barSegments);
+   the abstention rect uses the sprite's #hatch. The outline is a single layer drawn on top
+   of the segments, so the rounded ends stay crisp; segments have no stroke of their own and
+   a thin rule separates neighbours. */
+.bar, .rbar { --bar-edge: var(--vote-contour); --bar-w: 1.5px; position: relative; display: block; height: 28px; border-radius: 999px; overflow: hidden; clip-path: inset(0 round 999px); background: var(--bg-surface); }
 .bar::after, .rbar::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: var(--bar-w) solid var(--bar-edge); pointer-events: none; }
-.bar span, .rbar span { display: block; height: 100%; flex: none; }
-.bar span + span, .rbar span + span { box-shadow: inset var(--bar-w) 0 0 var(--bar-edge); }
-.bar span[style*="width:0"], .rbar span[style*="width:0"] { display: none; }
-.bar .p, .rbar .p { background: var(--vote-pour); }
-.bar .c, .rbar .c { background: var(--vote-contre); }
-.bar .a, .rbar .a { background: repeating-linear-gradient(135deg, var(--vote-abstention) 0 5px, var(--vote-contour) 5px 6.5px); }
-.bar .n, .rbar .n { background: transparent; }
+.bar > svg, .rbar > svg { display: block; width: 100%; height: 100%; }
+.bar .sep, .rbar .sep { stroke: var(--bar-edge); stroke-width: var(--bar-w); }
+.bar .p, .rbar .p { fill: var(--vote-pour); }
+.bar .c, .rbar .c { fill: var(--vote-contre); }
+.bar .n, .rbar .n { fill: transparent; }
 .bar--sm { height: 14px; }
 
 .counts { margin-top: 20px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
@@ -86,10 +97,12 @@
 .issue--sm { font-size: 13px; padding: 2px 10px 2px 6px; gap: 4px; }
 .issue--sm .icon { width: 14px; height: 14px; }
 
-/* Group dot: data, small, next to the acronym. The colour comes from --g. */
+/* Group dot: data, small, next to the acronym. The colour is the circle's fill
+   attribute (a checked hex); without one, a neutral token. */
 .grp { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; white-space: nowrap; }
-.grp::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--g); flex: none; }
-[data-theme="nuit"] .grp::before { box-shadow: 0 0 0 1.5px var(--text-muted); }
+.grp__dot { width: 10px; height: 10px; flex: none; border-radius: 50%; }
+.grp__dot circle:not([fill]) { fill: var(--border-control); }
+[data-theme="nuit"] .grp__dot { box-shadow: 0 0 0 1.5px var(--text-muted); }
 
 /* Sourced quotes */
 .cite { display: grid; gap: 8px; }
@@ -182,9 +195,6 @@
 .search input::placeholder { color: var(--text-muted); }
 .search:focus-within { outline: 3px solid var(--brand-surligneur); outline-offset: 3px; }
 
-/* Result bar extras: the majority threshold tick and its label */
-.rbar .thr { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--brand-indigo); z-index: 1; }
-.rbar__thr { margin-top: 6px; font-size: 13px; font-weight: 700; color: var(--text-muted); }
 /* A highlighted seat in a hemicycle (the deputy's own) */
 .seat-hl { filter: drop-shadow(0 0 .012px var(--brand-nuit)) drop-shadow(0 0 .012px var(--brand-nuit)); }
 
@@ -220,8 +230,10 @@ button.linklike { display: inline; padding: 0; border: 0; background: none; font
 .seuil { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: start; padding: 16px 18px; border-radius: 16px; background: var(--brand-glace); font-size: 15px; line-height: 1.55; }
 .seuil__n { font-family: var(--font-dot); font-size: 30px; line-height: 1; padding-top: 2px; }
 .gauge { margin-top: 10px; position: relative; height: 10px; border-radius: 999px; background: var(--bg-surface); box-shadow: inset 0 0 0 1.5px var(--border-control); }
-.gauge i { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: var(--vote-pour); box-shadow: inset 0 0 0 1.5px var(--vote-contour); }
-.gauge b { position: absolute; top: -6px; bottom: -6px; width: 2px; background: var(--brand-nuit); }
+/* The gauge's SVG sits 0.75px inside the track so the fill's 1.5px stroke ends on its edge. */
+.gauge > svg { position: absolute; inset: .75px; width: calc(100% - 1.5px); height: calc(100% - 1.5px); overflow: visible; }
+.gauge__fill { fill: var(--vote-pour); stroke: var(--vote-contour); stroke-width: 1.5; }
+.gauge__thr { stroke: var(--brand-nuit); stroke-width: 2; }
 .gauge-lbl { display: flex; justify-content: space-between; font-size: 13px; color: var(--text-muted); font-weight: 700; margin-top: 6px; }
 .absent-note { font-size: 15px; color: var(--ink-2); display: flex; gap: 10px; align-items: start; }
 .absent-note .mk, .absent-note .vote-mark { margin-top: 3px; }
@@ -249,6 +261,7 @@ button.linklike { display: inline; padding: 0; border: 0; background: none; font
 .who__row .pos { grid-row: 1 / span 2; grid-column: 2; display: inline-flex; gap: 8px; align-items: center; font-weight: 800; font-size: 15px; }
 .who .mk, .who .vote-mark { --vote-contour: var(--brand-glace); }
 .who__arc { position: absolute; right: -60px; bottom: -120px; width: 460px; opacity: .5; }
+.who__dots { fill: var(--border-subtle); }
 .who > :not(.fx) { position: relative; z-index: 1; }
 .who .search { box-shadow: none; min-height: 56px; max-width: 560px; }
 .who__tool { display: grid; gap: 16px; }
@@ -327,7 +340,7 @@ button.linklike { display: inline; padding: 0; border: 0; background: none; font
   background: transparent; color: var(--brand-glace); box-shadow: inset 0 0 0 1.5px var(--border-subtle); }
 .gtab:hover { box-shadow: inset 0 0 0 1.5px var(--brand-lavande); }
 .gtab[aria-selected="true"] { background: var(--brand-lavande); color: var(--brand-nuit); box-shadow: none; }
-.gtab[aria-selected="true"] .grp::before { box-shadow: 0 0 0 1.5px var(--brand-nuit); }
+.gtab[aria-selected="true"] .grp__dot { box-shadow: 0 0 0 1.5px var(--brand-nuit); }
 /* The group panel is a light panel inside a Nuit section: its markup carries data-theme="glace". */
 .gpanel { margin-top: 28px; background: var(--bg-page); color: var(--text-primary); border-radius: 28px; padding: clamp(22px, 3.4vw, 40px); display: grid; gap: 28px; }
 .gpanel__head { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; justify-content: space-between; padding-bottom: 20px; border-bottom: 1px solid var(--border-subtle); }
