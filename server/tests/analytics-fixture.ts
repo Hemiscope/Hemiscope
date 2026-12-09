@@ -325,7 +325,13 @@ export function buildAnalyticsFixture(
     "DLR5L17N4", "Conclusions de commission mixte", "projet", "Projet de loi ordinaire", "CION_ECO", "", 0, 0, "", "", "", "",
   );
   insertStep.run("DLR5L17N4", 1, "CMP-DEBATS-AN-SEANCE", "AN", "2025-07-01", "Discussion en séance publique", "PO838901");
+  // Alice 0 filed an older resolution before « Fin de vie »: her deputy page shows the latest one.
+  db.prepare("INSERT INTO dossiers VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
+    "DLR5L17N5", "Commission d'enquête sur les soins palliatifs", "resolution", "Résolution", "CION_SOC", "", 0, 0, "", "", "", "",
+  );
+  insertStep.run("DLR5L17N5", 1, "AN1-DEPOT", "AN", "2024-11-05", "1er dépôt d'une initiative.", "PO838901");
   const insertAuthor = db.prepare("INSERT INTO dossier_authors VALUES (?, ?, ?, ?)");
+  insertAuthor.run("DLR5L17N5", "PA1", 1, "author");
   insertAuthor.run("DLR5L17N1", "PA1", 1, "author");
   insertAuthor.run("DLR5L17N1", "PA2", 2, "cosigner");
   insertAuthor.run("DLR5L17N1", "PA13", 13, "cosigner");

@@ -482,3 +482,137 @@ test("dossier returns null for an unknown uid", () => {
   assert.equal(analytics.dossier("DLR5L17N999999", { showUnreviewed: true }), null);
   assert.equal(analytics.dossier("<script>", { showUnreviewed: true }), null);
 });
+
+test("fiche views are computed once per loaded database", () => {
+  assert.equal(analytics.deputyPage(ALICES[0]), analytics.deputyPage(ALICES[0]));
+  assert.equal(analytics.votePage(101), analytics.votePage(101));
+  assert.equal(analytics.dossier("DLR5L17N1", { showUnreviewed: false }), analytics.dossier("DLR5L17N1", { showUnreviewed: false }));
+});
+
+test("deputyPage gives the three markers computed for everyone", () => {
+  const alice = analytics.deputyPage(ALICES[0]);
+  assert.ok(alice);
+  assert.equal(alice.id, ALICES[0]);
+  assert.equal(alice.name, "M. Alice 0");
+  assert.equal(alice.party, "LFI_NFP");
+  assert.equal(alice.acteurId, "PA1");
+  assert.equal(alice.current, true);
+  assert.equal(alice.seat, 100);
+  assert.deepEqual(alice.activity, {
+    speeches: 4,
+    sittings: 4,
+    moreActiveThan: 12 / 13,
+    votes: 4,
+    // The censure motion and the 6-6 amendment are not comparable.
+    withGroup: { comparable: 2, share: 0.5 },
+    finals: { took: 1, held: 2, since: "2025-02-01" },
+  });
+  assert.deepEqual(alice.topics, [
+    { id: "fin-de-vie", label: "Fin de vie", speeches: 3, share: 0.75 },
+    { id: "social", label: "Santé, travail et solidarités", speeches: 3, share: 0.75 },
+  ]);
+  assert.deepEqual(alice.finalVotes, [
+    { number: 101, label: "Fin de vie", date: "2025-03-12", adopted: true, position: "pour", group: "pour" },
+  ]);
+  assert.deepEqual(alice.debates.map((debate) => [debate.date, debate.title, debate.speeches, debate.words, debate.sittings]), [
+    ["2025-03-12", "Droit à l'aide à mourir", 1, 120, 1],
+    ["2025-03-11", "Droit à l'aide à mourir", 1, 120, 1],
+    ["2025-03-10", "Droit à l'aide à mourir", 1, 120, 1],
+    ["2025-01-15", "Droit à l'aide à mourir", 1, 120, 1],
+  ]);
+  assert.ok(alice.debates.every((debate) => debate.url.startsWith("https://www.assemblee-nationale.fr/dyn/17/comptes-rendus/seance/")));
+  assert.equal(alice.dataDate, "2025-07-01");
+  assert.equal(alice.indexable, true);
+
+  // Same markers, same rules, for a deputy of another group.
+  const bob = analytics.deputyPage(BOB);
+  assert.ok(bob);
+  assert.equal(bob.seat, 5);
+  assert.deepEqual(bob.activity, {
+    speeches: 3,
+    sittings: 3,
+    moreActiveThan: 11 / 13,
+    votes: 2,
+    withGroup: { comparable: 2, share: 1 },
+    finals: { took: 1, held: 2, since: "2025-03-12" },
+  });
+  assert.deepEqual(bob.finalVotes.map((vote) => [vote.number, vote.position, vote.group]), [[101, "contre", "contre"]]);
+  assert.equal(bob.deposited, null, "a cosigner is not an author");
+});
+
+test("deputyPage lists the final votes against the group", () => {
+  const rebel = analytics.deputyPage(ALICES[11]);
+  assert.ok(rebel);
+  assert.equal(rebel.seat, null);
+  assert.deepEqual(rebel.deviations, {
+    count: 1,
+    comparable: 2,
+    latest: [{ number: 101, label: "Fin de vie", date: "2025-03-12", position: "contre", group: "pour" }],
+  });
+  // Alice 0 voted against her group on an amendment only: counted, but not listed among final votes.
+  const alice = analytics.deputyPage(ALICES[0]);
+  assert.deepEqual(alice?.deviations, { count: 1, comparable: 2, latest: [] });
+});
+
+test("deputyPage lists the dossier the deputy filed", () => {
+  const alice = analytics.deputyPage(ALICES[0]);
+  assert.ok(alice);
+  assert.deepEqual(alice.deposited, {
+    uid: "DLR5L17N1",
+    title: "Fin de vie",
+    filed: "2025-02-03",
+    cosigners: 2,
+    status: analytics.dossier("DLR5L17N1", { showUnreviewed: false })?.status.label,
+  });
+  assert.equal(analytics.deputyPage(ALICES[1])?.deposited, null);
+});
+
+test("deputyPage returns null for a government member and an unknown id", () => {
+  assert.equal(analytics.deputyPage(CARLA), null);
+  assert.equal(analytics.deputyPage("m-inconnu--rn"), null);
+  assert.equal(analytics.deputyPage("<script>"), null);
+});
+
+test("deputyPage counts the key votes of /hemicycle as final votes and names their text", () => {
+  const copy = path.join(mkdtempSync(path.join(os.tmpdir(), "polititia-deputy-")), "analytics.sqlite");
+  copyFileSync(analyticsFixturePath(), copy);
+  const db = new DatabaseSync(copy);
+  db.prepare("INSERT INTO votes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
+    6, "VTANR5L17V6", 106, "2025-06-02", "la première partie du projet de loi relatif à la sûreté dans les transports (première lecture).",
+    1, "SPS", 1, "Sûreté dans les transports", "{}",
+    JSON.stringify({ _total: { pour: 1, contre: 0, abstention: 0 }, RN: { pour: 1, contre: 0, abstention: 0, members: 1 } }), "DLR5L17N2",
+  );
+  const solemn = db.prepare("INSERT INTO votes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+  solemn.run(7, "VTANR5L17V7", 107, "2025-05-20", "la proposition de loi organique visant à protéger les soignants (première lecture).",
+    1, "SPS", 1, "", "{}", "{}", "DLR5L17N1");
+  solemn.run(8, "VTANR5L17V8", 108, "2025-05-19", "l'ensemble du projet de loi de fin de gestion pour 2025 (texte de la commission mixte paritaire).",
+    1, "SPO", 1, "", "{}", "{}", "");
+  db.prepare("INSERT INTO vote_positions VALUES (6, 13, 'RN', 'pour')").run();
+  db.prepare("INSERT INTO vote_positions VALUES (7, 13, 'RN', 'pour')").run();
+  db.prepare("INSERT INTO vote_positions VALUES (8, 13, 'RN', 'contre')").run();
+  db.close();
+  const bob = new Analytics(copy).deputyPage(BOB);
+  assert.ok(bob);
+  assert.deepEqual(bob.finalVotes[0], {
+    number: 106, label: "Sûreté dans les transports, la première partie", date: "2025-06-02", adopted: true, position: "pour", group: "pour",
+  });
+  assert.deepEqual(bob.finalVotes.slice(1, 3).map((vote) => vote.label), [
+    "Fin de vie",
+    "Projet de loi de fin de gestion pour 2025 (texte de la commission mixte paritaire)",
+  ]);
+  assert.deepEqual(bob.activity.finals, { took: 4, held: 5, since: "2025-03-12" });
+});
+
+test("deputyPage marks a deputy last seen long before the newest data as a former deputy", () => {
+  const copy = path.join(mkdtempSync(path.join(os.tmpdir(), "polititia-deputy-")), "analytics.sqlite");
+  copyFileSync(analyticsFixturePath(), copy);
+  const db = new DatabaseSync(copy);
+  db.prepare("UPDATE votes SET date = '2025-12-01' WHERE number = 105").run();
+  db.close();
+  const local = new Analytics(copy);
+  const alice = local.deputyPage(ALICES[1]);
+  assert.ok(alice);
+  assert.equal(alice.current, false, "last seen on 2025-06-02, six months before the newest vote");
+  assert.deepEqual(alice.activity.finals, { took: 1, held: 1, since: "2025-02-01" }, "held until the last vote they cast");
+  assert.equal(alice.indexable, true);
+});

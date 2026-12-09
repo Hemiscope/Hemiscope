@@ -169,6 +169,31 @@ export type DossierPage = {
   }>;
 };
 
+export type DeputyVote = { number: number; label: string; date: string; position: VotePosition; group: string };
+export type DeputyPage = {
+  id: string;
+  name: string;
+  party: string;
+  acteurId: string;
+  current: boolean;
+  seat: number | null;
+  activity: {
+    speeches: number;
+    sittings: number;
+    moreActiveThan: number | null;
+    votes: number;
+    withGroup: { comparable: number; share: number } | null;
+    finals: { took: number; held: number; since: string };
+  };
+  topics: Array<{ id: string; label: string; speeches: number; share: number }>;
+  finalVotes: Array<DeputyVote & { adopted: boolean }>;
+  deviations: { count: number; comparable: number; latest: DeputyVote[] };
+  deposited: { uid: string; title: string; filed: string; cosigners: number; status: string } | null;
+  debates: Array<{ date: string; title: string; speeches: number; words: number; sittings: number; url: string }>;
+  dataDate: string;
+  indexable: boolean;
+};
+
 const CHAMBER_SEATS = 577;
 const READINGS: Record<string, string> = {
   AN1: "Première lecture",
@@ -187,6 +212,14 @@ const READINGS: Record<string, string> = {
 const CMP_READING = "Conclusions de la CMP";
 const ENSEMBLE = /^l['’]ensemble\b/;
 const CIVILITY = /^(m\.|mme|mlle)\s+/i;
+// A deputy is still sitting when last seen (a public vote or a speech) this many days
+// before the newest data. The analytics database holds no end of mandate; the summer
+// recess (about ten weeks) must not turn everyone into a former deputy.
+const CURRENT_WINDOW_DAYS = 90;
+const DEPUTY_TOPICS = 5;
+const DEPUTY_FINAL_VOTES = 5;
+const DEPUTY_DEVIATIONS = 3;
+const DEPUTY_DEBATES = 4;
 
 export function reportUrl(sessionUid: string): string {
   return sessionUid ? `${REPORT_URL}${encodeURIComponent(sessionUid)}` : "";
@@ -1201,6 +1234,160 @@ export class Analytics {
     };
   }
 
+  // The data of a deputy's page, over the whole legislature: the same three markers for
+  // everyone (speeches, votes with the group, final votes), topics, final votes, final votes
+  // against the group, the latest dossier they filed and their latest debates.
+  // Members of the Government and unlabeled speakers have no deputy page.
+  deputyPage(id: string): DeputyPage | null {
+    if (!this.isValidId(id)) {
+      return null;
+    }
+    return this.cachedFiche(`deputy-page:${id}`, () => this.buildDeputyPage(id));
+  }
+
+  private buildDeputyPage(id: string): DeputyPage | null {
+    const person = this.db
+      .prepare("SELECT p.pid, p.party, ps.seat FROM politicians p LEFT JOIN politician_seats ps ON ps.pid = p.pid WHERE p.id = ?")
+      .get(id) as { pid: number; party: string; seat: number | null } | undefined;
+    if (!person || NON_DEPUTY_PARTIES.has(person.party)) {
+      return null;
+    }
+    const period = this.period();
+    const profile = this.politician(id, period);
+    if (!profile) {
+      return null;
+    }
+    const { positioned, entries, comparable, withGroup } = this.votesWithGroup(person.pid, period);
+    const asPosition = (value: string): VotePosition => (value === "pour" || value === "contre" || value === "abstention" ? value : "nv");
+    // Final votes are the key votes of /hemicycle (votes on a whole text, solemn votes, votes on
+    // a declaration of the Government) plus any vote on « l'ensemble »; a censure motion only
+    // lists the votes for, so it is left out, as in « key votes held ».
+    const isFinal = (vote: VoteRow) => vote.vote_type !== "MOC" && (vote.is_key === 1 || ENSEMBLE.test(vote.title.trim()));
+    const dossierTitles = new Map<string, string>();
+    const dossierTitle = (vote: VoteRow) => {
+      if (vote.dossier_uid && !dossierTitles.has(vote.dossier_uid)) {
+        const row = this.db.prepare("SELECT title FROM dossiers WHERE uid = ?").get(vote.dossier_uid) as { title: string } | undefined;
+        dossierTitles.set(vote.dossier_uid, row?.title || "");
+      }
+      return (vote.dossier_uid && dossierTitles.get(vote.dossier_uid)) || vote.dossier_title || "";
+    };
+    // A final vote takes the title of its dossier, completed by its own label when it bears on a
+    // part of the text (« La première partie » of a budget, « Article unique » of a resolution).
+    // Without a dossier, a vote on the whole text names the text from its own title, and any
+    // other final vote (a declaration of the Government) keeps its label.
+    const titleOf = (vote: VoteRow) => {
+      const label = voteLabel(vote.title);
+      const whole = ENSEMBLE.test(vote.title.trim());
+      const text = dossierTitle(vote);
+      if (!text) {
+        if (!whole) return label;
+        const named = vote.title.trim().replace(/^l['’]ensemble\s+(?:du|des|de la|de l['’])\s*/, "").replace(/\.$/, "");
+        return named ? `${named.charAt(0).toUpperCase()}${named.slice(1)}` : label;
+      }
+      if (!whole && /\s(?:de la proposition|du projet|de la résolution)\b/.test(vote.title)) {
+        return `${text}, ${label.charAt(0).toLowerCase()}${label.slice(1)}`;
+      }
+      return text;
+    };
+    const finals = entries.filter((entry) => isFinal(entry.vote));
+    const asVote = (entry: (typeof entries)[number]): DeputyVote => ({
+      number: entry.vote.number,
+      label: titleOf(entry.vote),
+      date: entry.vote.date,
+      position: asPosition(entry.position),
+      group: entry.groupPosition,
+    });
+
+    // Last seen: the newest public vote or speech. Final votes held count from the first
+    // vote to the last one, or to the newest data while the mandate goes on.
+    const newestVote = (this.db.prepare("SELECT MAX(date) AS date FROM votes").get() as { date: string | null }).date || "";
+    const newest = [newestVote, this.meta.lastDate].sort().pop() || "";
+    const lastVote = positioned.length ? positioned[0].date : "";
+    const lastSeen = [lastVote, profile.activity.lastDate || ""].sort().pop() || "";
+    const cutoff = newest ? new Date(Date.parse(`${newest}T00:00:00Z`) - CURRENT_WINDOW_DAYS * 86400000).toISOString().slice(0, 10) : "";
+    const current = Boolean(lastSeen) && lastSeen >= cutoff;
+    const since = positioned.length ? positioned[positioned.length - 1].date : "";
+    const until = current ? newest : lastVote;
+    let held = 0;
+    if (since) {
+      for (const vote of this.allVotes().values()) {
+        if (vote.date >= since && vote.date <= until && isFinal(vote)) held += 1;
+      }
+    }
+
+    const topics = profile.themes
+      .filter((theme) => this.themeIds.has(theme.id))
+      .slice(0, DEPUTY_TOPICS)
+      .map((theme) => ({ id: theme.id, label: this.themeIds.get(theme.id)!.label, speeches: theme.speechCount, share: theme.share }));
+
+    // The latest dossier they filed, by filing day; its status is the one of its own page.
+    const filed = this.db
+      .prepare(
+        `SELECT da.dossier_uid AS uid, MIN(ds.date) AS filed FROM dossier_authors da
+         LEFT JOIN dossier_steps ds ON ds.dossier_uid = da.dossier_uid AND ds.code LIKE '%-DEPOT' AND ds.date != ''
+         WHERE da.pid = ? AND da.role = 'author' GROUP BY da.dossier_uid ORDER BY filed IS NULL, filed DESC, uid DESC LIMIT 1`,
+      )
+      .get(person.pid) as { uid: string; filed: string | null } | undefined;
+    const dossier = filed ? this.dossier(filed.uid, { showUnreviewed: false }) : null;
+    const deposited = dossier
+      ? { uid: dossier.uid, title: dossier.title, filed: dossier.filedOn, cosigners: dossier.authors.cosigners, status: dossier.status.label }
+      : null;
+
+    // One debate per title and day; its link opens the report of the latest sitting.
+    const debates = (
+      this.db
+        .prepare(
+          `SELECT date, debate_title AS title, COUNT(*) AS speeches, COALESCE(SUM(words), 0) AS words,
+                  COUNT(DISTINCT session_uid) AS sittings, MAX(session_uid) AS sessionUid
+           FROM speeches WHERE pid = ? AND date BETWEEN ? AND ?
+           GROUP BY date, debate_title ORDER BY date DESC, MAX(sid) DESC LIMIT ?`,
+        )
+        .all(person.pid, period.firstDay, period.lastDay, DEPUTY_DEBATES) as Array<{
+        date: string;
+        title: string;
+        speeches: number;
+        words: number;
+        sittings: number;
+        sessionUid: string;
+      }>
+    ).map((row) => ({
+      date: row.date,
+      title: row.title,
+      speeches: Number(row.speeches),
+      words: Number(row.words),
+      sittings: Number(row.sittings),
+      url: reportUrl(row.sessionUid || ""),
+    }));
+
+    return {
+      id: profile.id,
+      name: profile.name,
+      party: profile.party,
+      acteurId: profile.acteurId,
+      current,
+      seat: person.seat ?? null,
+      activity: {
+        speeches: profile.activity.speeches,
+        sittings: profile.activity.sittings,
+        moreActiveThan: profile.activity.moreActiveThan,
+        votes: positioned.length,
+        withGroup: comparable ? { comparable, share: withGroup / comparable } : null,
+        finals: { took: finals.length, held, since },
+      },
+      topics,
+      finalVotes: finals.slice(0, DEPUTY_FINAL_VOTES).map((entry) => ({ ...asVote(entry), adopted: Boolean(entry.vote.adopted) })),
+      deviations: {
+        count: comparable - withGroup,
+        comparable,
+        latest: finals.filter((entry) => entry.deviates).slice(0, DEPUTY_DEVIATIONS).map(asVote),
+      },
+      deposited,
+      debates,
+      dataDate: this.meta.builtOn,
+      indexable: positioned.length > 0 || profile.activity.speeches > 0,
+    };
+  }
+
   // The reading (« Première lecture »...) a dossier's sitting on that day belongs to, "" when it had none.
   private readingOfDay(dossierUid: string, date: string): string {
     const step = this.db
@@ -1451,7 +1638,10 @@ export class Analytics {
     };
   }
 
-  private politicianVotes(pid: number, period: Period, themeId: string) {
+  // A politician's public votes in the period, newest first, each compared with the
+  // position of their group that day. A censure motion, a group with a tie and a
+  // « non-votant » are not comparable, so never counted as a deviation.
+  private votesWithGroup(pid: number, period: Period) {
     const positioned = this.db
       .prepare(
         `SELECT v.*, vp.position, vp.party AS voteParty
@@ -1460,10 +1650,6 @@ export class Analytics {
          ORDER BY v.date DESC, v.number DESC`,
       )
       .all(pid, period.firstDay, period.lastDay) as Array<VoteRow & { position: string; voteParty: string }>;
-    if (!positioned.length) {
-      return { cast: 0, withGroup: 0, comparable: 0, list: [], deviations: [], absentKey: 0, keyVotesHeld: 0, missed: [], themeVotes: 0 };
-    }
-    const themeVids = themeId ? this.themeVoteIds(themeId) : null;
     let comparable = 0;
     let withGroup = 0;
     const entries = positioned.map((vote) => {
@@ -1475,15 +1661,18 @@ export class Analytics {
           withGroup += 1;
         }
       }
-      return {
-        ...this.voteSummary(vote),
-        position: vote.position,
-        party: vote.voteParty,
-        groupPosition: group,
-        deviates: counted && group !== vote.position,
-        vid: vote.vid,
-      };
+      return { vote, position: vote.position, party: vote.voteParty, groupPosition: group, deviates: counted && group !== vote.position };
     });
+    return { positioned, entries, comparable, withGroup };
+  }
+
+  private politicianVotes(pid: number, period: Period, themeId: string) {
+    const { positioned, entries: compared, comparable, withGroup } = this.votesWithGroup(pid, period);
+    if (!positioned.length) {
+      return { cast: 0, withGroup: 0, comparable: 0, list: [], deviations: [], absentKey: 0, keyVotesHeld: 0, missed: [], themeVotes: 0 };
+    }
+    const themeVids = themeId ? this.themeVoteIds(themeId) : null;
+    const entries = compared.map(({ vote, ...rest }) => ({ ...this.voteSummary(vote), ...rest, vid: vote.vid }));
     const onTheme = themeVids ? entries.filter((entry) => themeVids.has(entry.vid)) : entries;
     const keyVotes = onTheme.filter((entry) => entry.isKey);
     const list = (themeVids ? [...keyVotes, ...onTheme.filter((entry) => !entry.isKey)] : keyVotes).slice(0, 15);
