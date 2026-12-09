@@ -468,9 +468,14 @@ test("dossier exists without a debated text", () => {
   assert.equal(page.domain, null);
 });
 
-test("a debated dossier is indexable, and so is one whose description is visible", () => {
+test("a dossier with a texts row is indexable", () => {
   assert.equal(analytics.dossier("DLR5L17N1", { showUnreviewed: false })?.indexable, true);
   assert.equal(analytics.dossier("DLR5L17N2", { showUnreviewed: false })?.indexable, true);
+});
+
+test("the status of a dossier at its CMP reading keeps the acronym and reads naturally", () => {
+  const page = analytics.dossier("DLR5L17N4", { showUnreviewed: true });
+  assert.equal(page?.status.label, "Examiné par l'Assemblée sur les conclusions de la CMP");
 });
 
 test("dossier returns null for an unknown uid", () => {

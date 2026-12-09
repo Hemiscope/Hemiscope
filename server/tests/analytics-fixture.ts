@@ -246,7 +246,7 @@ export function buildAnalyticsFixture(
     "l'ensemble de la proposition de loi relative au droit à l'aide à mourir (deuxième lecture)",
     1,
     "SPS",
-   0,
+    0,
     "Fin de vie",
     JSON.stringify({ LFI_NFP: "pour", RN: "contre" }),
     JSON.stringify({
@@ -320,6 +320,11 @@ export function buildAnalyticsFixture(
     "https://www.assemblee-nationale.fr/dyn/17/dossiers/dlr5l17n3", 0, 0, "", "", "", "",
   );
   insertStep.run("DLR5L17N3", 1, "AN1-DEPOT", "AN", "2025-04-01", "1er dépôt d'une initiative.", "PO838901");
+  // A dossier whose last step is the reading of the conclusions of a joint committee (CMP).
+  db.prepare("INSERT INTO dossiers VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
+    "DLR5L17N4", "Conclusions de commission mixte", "projet", "Projet de loi ordinaire", "CION_ECO", "", 0, 0, "", "", "", "",
+  );
+  insertStep.run("DLR5L17N4", 1, "CMP-DEBATS-AN-SEANCE", "AN", "2025-07-01", "Discussion en séance publique", "PO838901");
   const insertAuthor = db.prepare("INSERT INTO dossier_authors VALUES (?, ?, ?, ?)");
   insertAuthor.run("DLR5L17N1", "PA1", 1, "author");
   insertAuthor.run("DLR5L17N1", "PA2", 2, "cosigner");

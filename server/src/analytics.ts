@@ -184,6 +184,7 @@ const READINGS: Record<string, string> = {
   SNLDEF: "Lecture définitive",
   SNLUNI: "Lecture unique",
 };
+const CMP_READING = "Conclusions de la CMP";
 const ENSEMBLE = /^l['’]ensemble\b/;
 const CIVILITY = /^(m\.|mme|mlle)\s+/i;
 
@@ -921,7 +922,7 @@ export class Analytics {
       dossier,
       sameDay,
       dossierUrl,
-      indexable: /^l['’]ensemble\b/.test(vote.title.trim()) || vote.vote_type === "MOC" || vote.is_key === 1,
+      indexable: ENSEMBLE.test(vote.title.trim()) || vote.vote_type === "MOC" || vote.is_key === 1,
     };
   }
 
@@ -1044,7 +1045,7 @@ export class Analytics {
     }
     for (const sitting of sittings.values()) {
       const { date, end } = range(sitting.dates);
-      const reading = sitting.prefix === "CMP" ? "Conclusions de la CMP" : READINGS[sitting.prefix] || "";
+      const reading = sitting.prefix === "CMP" ? CMP_READING : READINGS[sitting.prefix] || "";
       const decisive = voteRows.filter((vote) => ENSEMBLE.test(vote.title.trim()) && vote.date >= date && vote.date <= (end || date)).pop();
       const place = sitting.chamber === "AN" ? "en séance" : "au Sénat";
       const result = decisive ? tally(decisive) : null;
@@ -1078,7 +1079,11 @@ export class Analytics {
 
     // Where it stands, and what comes next.
     const house = (step: Built) => (step.chamber === "SN" ? "le Sénat" : "l'Assemblée");
-    const inReading = (step: Built) => (step.reading ? ` en ${step.reading.toLowerCase()}` : "");
+    const inReading = (step: Built) => {
+      if (!step.reading) return "";
+      if (step.reading === CMP_READING) return " sur les conclusions de la CMP";
+      return ` en ${step.reading.charAt(0).toLowerCase()}${step.reading.slice(1)}`;
+    };
     let status: DossierPage["status"] = { label: "Dossier ouvert", date: "", isLaw: false };
     let next: DossierPage["next"] = null;
     if (row.promulgated) {
@@ -1117,7 +1122,7 @@ export class Analytics {
     for (const vote of voteRows) {
       let label = readingOfDate.get(vote.date);
       if (label === undefined) {
-        label = this.readingOfDay(uid, vote.date) || (cmpDays.has(vote.date) ? "Conclusions de la CMP" : "Autres scrutins");
+        label = this.readingOfDay(uid, vote.date) || (cmpDays.has(vote.date) ? CMP_READING : "Autres scrutins");
         readingOfDate.set(vote.date, label);
       }
       const group = groups.get(label) || { label, date: vote.date, votes: [] };
@@ -1189,6 +1194,7 @@ export class Analytics {
       steps,
       next,
       description,
+      // A description is keyed by text, so today it implies a texts row; kept for descriptions that may exist without a debate.
       indexable: Boolean(text) || voteRows.length > 0 || description !== null,
       filedOn,
       readings,
