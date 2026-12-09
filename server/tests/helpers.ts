@@ -127,3 +127,27 @@ export async function startTestApp(overrides: Partial<AppConfig> = {}, env: Reco
 
   return { ...started, config, ...client(), client };
 }
+
+// Structural checks shared by the server-rendered fiche pages (SEO and AI reading):
+// one h1, no skipped heading level, a breadcrumb, dated <time> elements and real
+// content in the HTML itself (not behind JavaScript).
+export function assertSemantic(html: string): void {
+  const fail = (message: string): never => {
+    throw new Error(`assertSemantic: ${message}`);
+  };
+  const h1s = html.match(/<h1[\s>]/g) || [];
+  if (h1s.length !== 1) fail(`expected exactly one <h1>, found ${h1s.length}`);
+  let previous = 0;
+  for (const match of html.matchAll(/<h([1-6])[\s>]/g)) {
+    const level = Number(match[1]);
+    if (previous && level > previous + 1) fail(`heading level jumps from h${previous} to h${level}`);
+    previous = level;
+  }
+  if (!/<nav[^>]*aria-label="Fil d'Ariane"/.test(html)) fail(`missing <nav aria-label="Fil d'Ariane">`);
+  for (const match of html.matchAll(/<time\b[^>]*>/g)) {
+    if (!/datetime="\d{4}-\d{2}-\d{2}"/.test(match[0])) fail(`<time> without a valid datetime: ${match[0]}`);
+  }
+  const main = (html.match(/<main[\s\S]*?<\/main>/) || [html])[0];
+  const text = main.replace(/<script[\s\S]*?<\/script>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  if (text.length <= 500) fail(`<main> text is only ${text.length} characters`);
+}
