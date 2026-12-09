@@ -463,7 +463,8 @@ export function withDeputyPage(
     "@type": "Person",
     name,
     url: canonical,
-    jobTitle: "Député·e",
+    // A former deputy is named as on the page header, agreed with the name.
+    jobTitle: bundled(page, bundle).current ? "Député·e" : voiceOf(page.name).former,
     memberOf: [
       { "@type": "Organization", name: "Assemblée nationale", url: "https://www.assemblee-nationale.fr" },
       { "@type": "Organization", name: party.name, alternateName: party.label },

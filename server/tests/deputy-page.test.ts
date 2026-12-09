@@ -119,6 +119,10 @@ test("a former deputy is shown as such, without a highlighted seat", async () =>
   assert.doesNotMatch(html, /Sa place, avec son groupe, à/);
   assert.ok(seatsOf(html).every((seat) => !/Alice 11/.test(seat.title)));
   assert.match(html, /Gironde, 3e circonscription/);
+  const person = [...html.matchAll(/<script type="application\/ld\+json">([^]*?)<\/script>/g)]
+    .map((match) => JSON.parse(match[1]))
+    .find((block) => block["@type"] === "Person");
+  assert.equal(person?.jobTitle, "Ancien député", "the JSON-LD agrees with the page header");
 });
 
 test("a former deputy is not offered a follow", async () => {
