@@ -114,6 +114,8 @@ export function sitePageOf(relative: string, query: URLSearchParams): SitePage {
       return "agenda";
     case "scrutin.html":
       return "votes";
+    case "depute.html":
+      return "deputes";
     case "methode.html":
       return "methode";
     case "a-propos.html":

@@ -3,7 +3,8 @@
    - initDeputyLookup: « Et votre député·e ? » on a vote page, by name or commune;
    - initReport: « Signalez-la » opens a small form posting to /api/reports;
    - initGroupPicker: one group's panel at a time on a text page;
-   - initTrack: the shuttle line between the steps of a text page.
+   - initTrack: the shuttle line between the steps of a text page;
+   - initFollow: « Suivre son activité » on a deputy page, through /api/follows.
    Everything personal (sign-in, follows, quota) is read here, never in the
    cached HTML. */
 (function () {
@@ -330,6 +331,94 @@
     draw();
   }
 
+  // « Suivre son activité ». The cached page always says « not followed »: the
+  // real state comes from /api/follows (never cached). A visitor who is not
+  // signed in goes to the dashboard's sign-in dialog, which comes back to the
+  // deputy and finishes the follow (?suivre=).
+  function initFollow(button) {
+    var id = button.getAttribute("data-follow") || "";
+    var label = button.querySelector("span");
+    var use = button.querySelector("use");
+    var message = document.querySelector("[data-follow-message]");
+    var signedIn = null;
+    var busy = false;
+
+    function render(on) {
+      button.setAttribute("aria-pressed", on ? "true" : "false");
+      if (label) label.textContent = button.getAttribute(on ? "data-label-on" : "data-label-off") || "";
+      if (use) use.setAttribute("href", on ? "#i-check" : "#i-bell");
+    }
+
+    function say(text) {
+      if (!message) return;
+      message.textContent = text;
+      message.hidden = !text;
+    }
+
+    function signIn() {
+      var query = "depute=" + encodeURIComponent(id) + "&suivre=" + encodeURIComponent(id) + "&connexion=1";
+      window.location.href = "/hemicycle?" + query;
+    }
+
+    function read(payload) {
+      var follows = (payload && payload.follows) || [];
+      var on = false;
+      for (var i = 0; i < follows.length; i++) if (follows[i].id === id) on = true;
+      render(on);
+    }
+
+    fetch("/api/follows", { credentials: "same-origin", headers: { accept: "application/json" } })
+      .then(function (response) {
+        if (response.status === 401) {
+          signedIn = false;
+          return null;
+        }
+        if (!response.ok) return null;
+        signedIn = true;
+        return response.json().then(read);
+      })
+      .catch(function () { return null; });
+
+    button.addEventListener("click", function () {
+      if (busy) return;
+      if (signedIn === false) {
+        signIn();
+        return;
+      }
+      var on = button.getAttribute("aria-pressed") !== "true";
+      busy = true;
+      say("");
+      var request = on
+        ? fetch("/api/follows", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ politicianId: id }),
+        })
+        : fetch("/api/follows/" + encodeURIComponent(id), { method: "DELETE", credentials: "same-origin" });
+      request
+        .then(function (response) {
+          if (response.status === 401) {
+            signedIn = false;
+            signIn();
+            return null;
+          }
+          return response.json().then(function (payload) {
+            if (!response.ok) {
+              say(payload && payload.error === "follow_limit"
+                ? "Vous suivez déjà le nombre maximal de député·es. Retirez-en un depuis « Mon compte »."
+                : "Le suivi n'a pas pu être enregistré. Réessayez dans un instant.");
+              return;
+            }
+            signedIn = true;
+            read(payload);
+          });
+        })
+        .catch(function () { say("Le suivi n'a pas pu être enregistré. Vérifiez votre connexion et réessayez."); })
+        .then(function () { busy = false; });
+    });
+  }
+
   function start() {
     var lookups = document.querySelectorAll("[data-deputy-lookup]");
     for (var i = 0; i < lookups.length; i++) initDeputyLookup(lookups[i]);
@@ -339,9 +428,11 @@
     for (var k = 0; k < pickers.length; k++) initGroupPicker(pickers[k]);
     var tracks = document.querySelectorAll("[data-track]");
     for (var t = 0; t < tracks.length; t++) initTrack(tracks[t]);
+    var follows = document.querySelectorAll("[data-follow]");
+    for (var f = 0; f < follows.length; f++) initFollow(follows[f]);
   }
 
-  window.HemiscopeFiches = { initDeputyLookup: initDeputyLookup, initReport: initReport, initGroupPicker: initGroupPicker, initTrack: initTrack };
+  window.HemiscopeFiches = { initDeputyLookup: initDeputyLookup, initReport: initReport, initGroupPicker: initGroupPicker, initTrack: initTrack, initFollow: initFollow };
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", start);
   } else {

@@ -416,17 +416,22 @@ button.linklike { display: inline; padding: 0; border: 0; background: none; font
 
 /* ---------- Deputy page. The highlight is the seat in the hemicycle. ---------- */
 .dhero__grid { display: grid; gap: 8px; }
-.dhero h1 { font-size: clamp(38px, 6vw, 72px); line-height: 1.02; max-width: 12ch; }
+.dhero h1 { font-size: clamp(38px, 6vw, 72px); line-height: 1.02; max-width: 12ch; margin-top: 20px; }
+.dhero .fhero__tags + h1 { margin-top: 16px; }
 .dhero__who { margin-top: 18px; display: grid; gap: 6px; font-size: 17px; }
 .dhero__who .grp { font-size: 17px; }
 .dhero__who span.muted { color: var(--text-muted); font-weight: 500; }
 .dhero__note { margin-top: 10px; font-size: 14px; color: var(--text-muted); max-width: 44ch; }
+.dhero__place .icon { width: 18px; height: 18px; vertical-align: -3px; margin-right: 6px; }
+.follow__msg[hidden] { display: none; }
+.follow__msg { color: var(--brand-glace); font-weight: 700; }
 .seat { position: relative; }
-.seat svg { width: 100%; height: auto; display: block; overflow: visible; }
-.seat__cap { display: flex; gap: 10px; align-items: center; justify-content: center; margin-top: 10px; font-size: 14px; font-weight: 700; color: var(--text-muted); }
-.seat__cap i { width: 14px; height: 14px; border-radius: 50%; background: var(--brand-surligneur); box-shadow: 0 0 0 2px var(--brand-nuit), 0 0 0 3.5px var(--brand-glace); }
-.seat__sparks { position: absolute; width: 40px; pointer-events: none; }
-.seat .me { filter: drop-shadow(0 0 .02px var(--brand-glace)); }
+.seat > svg { width: 100%; height: auto; display: block; overflow: visible; }
+.seat__cap { text-align: center; display: flex; gap: 10px; align-items: center; justify-content: center; margin-top: 10px; font-size: 14px; font-weight: 700; color: var(--text-muted); }
+.seat__cap i { flex: none; width: 14px; height: 14px; border-radius: 50%; background: var(--brand-surligneur); box-shadow: 0 0 0 2px var(--brand-nuit), 0 0 0 3.5px var(--brand-glace); }
+/* Her group in Lavande, the other seats neutral (fiche-parts.ts hemicycleSvg, class set per seat). */
+.seat use.is-group { --seat: var(--brand-lavande); }
+.seat__fx { pointer-events: none; }
 
 /* Figures: one panel, three columns separated by a rule */
 .nums { margin-top: 32px; display: grid; background: var(--bg-surface); border-radius: 28px; border: 1px solid var(--border-subtle); box-shadow: var(--shadow-card); }
@@ -437,7 +442,9 @@ button.linklike { display: inline; padding: 0; border: 0; background: none; font
 .num__v small { font-size: 18px; letter-spacing: 0; color: var(--text-muted); font-weight: 700; }
 .num p { font-size: 15px; color: var(--ink-2); }
 .num .meter { margin-top: 6px; height: 8px; border-radius: 999px; background: var(--brand-glace); box-shadow: inset 0 0 0 1px var(--border-subtle); overflow: hidden; }
-.num .meter i { display: block; height: 100%; background: var(--brand-indigo); border-radius: inherit; }
+/* Meters and topic bars are SVG rects sized by attributes: no style attribute. */
+.meter > svg, .tbar > svg { display: block; width: 100%; height: 100%; }
+.num .meter rect { fill: var(--brand-indigo); }
 
 /* Topics: Lavande bars, never the vote colours */
 .topics { margin-top: 28px; display: grid; gap: 14px; max-width: 760px; }
@@ -445,7 +452,8 @@ button.linklike { display: inline; padding: 0; border: 0; background: none; font
 .tp b { font-weight: 800; }
 .tp span { font-size: 14px; color: var(--text-muted); font-weight: 700; }
 .tp .tbar { grid-column: 1 / -1; height: 14px; border-radius: 999px; background: color-mix(in srgb, var(--brand-lavande) 30%, var(--bg-surface)); overflow: hidden; }
-.tp .tbar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--brand-lavande), var(--brand-indigo)); }
+.tgrad__a { stop-color: var(--brand-lavande); }
+.tgrad__b { stop-color: var(--brand-indigo); }
 
 .two { display: grid; gap: 24px; }
 
@@ -456,6 +464,7 @@ button.linklike { display: inline; padding: 0; border: 0; background: none; font
 .law-card h3 a:hover { text-decoration: underline; text-decoration-color: var(--brand-lavande); }
 .law-card p { color: var(--text-muted); font-size: 15px; }
 .law-card .more { color: var(--brand-glace); }
+.law-card__k { color: var(--brand-lavande); }
 
 .talks { display: grid; }
 .talk { display: grid; grid-template-columns: 92px 1fr; gap: 4px 16px; padding: 16px 0; border-top: 1px solid var(--border-subtle); }

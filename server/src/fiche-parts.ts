@@ -5,7 +5,7 @@ import { escapeHtml } from "./mailer.ts";
 
 export type VotePosition = "pour" | "contre" | "abstention" | "nv" | "vac";
 export type VoteCounts = { pour: number; contre: number; abstention: number; nonVotants: number; exprimes: number };
-export type Seat = { position: VotePosition | "seat"; party: string; title: string; highlight?: boolean };
+export type Seat = { position: VotePosition | "seat"; party: string; title: string; highlight?: boolean; cls?: string; scale?: number };
 
 const POSITION_LABEL: Record<VotePosition, string> = {
   pour: "Pour",
@@ -104,12 +104,14 @@ export function icon(name: string): string {
   return `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 }
 
-// Concentric rows, same geometry as drawHemicycle in the mockup's hemi.js.
-export function hemicycleSvg(seats: Seat[], options: { rows?: number; r0?: number; size?: number; label: string }): string {
-  const total = seats.length;
+export type HemicycleSpot = { a: number; r: number; x: number; y: number };
+
+// Seat positions in concentric rows, same geometry as drawHemicycle in the
+// mockup's hemi.js, sorted from left to right: spot k is drawn for seat k.
+// The angle a runs from pi (far left) to 0 (far right).
+export function hemicycleSpots(total: number, options: { rows?: number; r0?: number } = {}): HemicycleSpot[] {
   const rows = options.rows || 12;
   const r0 = options.r0 || 0.36;
-  const size = options.size || 0.05;
   const radii: number[] = [];
   let sum = 0;
   for (let i = 0; i < rows; i++) {
@@ -119,7 +121,7 @@ export function hemicycleSvg(seats: Seat[], options: { rows?: number; r0?: numbe
   }
   const counts = radii.map((r) => Math.round((total * r) / sum));
   counts[rows - 1] += total - counts.reduce((a, b) => a + b, 0);
-  const spots: Array<{ a: number; r: number; x: number; y: number }> = [];
+  const spots: HemicycleSpot[] = [];
   radii.forEach((r, row) => {
     const n = counts[row];
     for (let j = 0; j < n; j++) {
@@ -128,12 +130,22 @@ export function hemicycleSvg(seats: Seat[], options: { rows?: number; r0?: numbe
     }
   });
   spots.sort((p, q) => q.a - p.a || p.r - q.r);
+  return spots;
+}
+
+// One mark per seat. A seat may carry a class (cls) and a scale; `extra` is
+// trusted SVG drawn over the seats (decoration placed by the caller).
+export function hemicycleSvg(seats: Seat[], options: { rows?: number; r0?: number; size?: number; label: string; extra?: string }): string {
+  const size = options.size || 0.05;
+  const spots = hemicycleSpots(seats.length, options);
   const marks = seats.map((seat, k) => {
     const p = spots[k];
-    const cls = seat.highlight ? ' class="seat-hl"' : "";
-    return `<use href="#v-${seat.position}"${cls} data-party="${escapeHtml(seat.party)}" x="${(p.x - size / 2).toFixed(4)}" y="${(p.y - size / 2).toFixed(4)}" width="${size}" height="${size}"><title>${escapeHtml(seat.title)}</title></use>`;
+    const classes = [seat.highlight ? "seat-hl" : "", seat.cls || ""].filter(Boolean).join(" ");
+    const cls = classes ? ` class="${escapeHtml(classes)}"` : "";
+    const side = Number((size * (seat.scale || 1)).toFixed(4));
+    return `<use href="#v-${seat.position}"${cls} data-party="${escapeHtml(seat.party)}" x="${(p.x - side / 2).toFixed(4)}" y="${(p.y - side / 2).toFixed(4)}" width="${side}" height="${side}"><title>${escapeHtml(seat.title)}</title></use>`;
   });
-  return `<svg viewBox="-1.04 -1.04 2.08 1.08" role="img" aria-label="${escapeHtml(options.label)}">${marks.join("")}</svg>`;
+  return `<svg viewBox="-1.04 -1.04 2.08 1.08" role="img" aria-label="${escapeHtml(options.label)}">${marks.join("")}${options.extra || ""}</svg>`;
 }
 
 // Highlights the last two words of a title (at least four words), nothing otherwise.

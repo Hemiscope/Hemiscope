@@ -52,6 +52,7 @@ import { hearingList, openAgenda, parisToday } from "./agenda.ts";
 import { AGENDA_PAGE, withAgenda, withAgendaTeaser } from "./agenda-page.ts";
 import { withLatestVote } from "./home.ts";
 import { finalVoteNumber, TEXT_PAGE, withTextPage } from "./text-page.ts";
+import { DEPUTY_PAGE, withDeputyPage } from "./deputy-page.ts";
 import { VOTE_PAGE, withVotePage } from "./vote-page.ts";
 import { EDGE_CACHE_HEADER, edgeCacheValue } from "./edge-cache.ts";
 import { SITE_MENU_SCRIPT, sitePageOf, siteFooter, siteHeader, withSiteChrome } from "./site-chrome.ts";
@@ -1089,6 +1090,23 @@ export async function createApp(config: AppConfig) {
   app.get("/texte/:uid{DL[A-Z0-9]{2,30}}", (c) => textPageResponse(c.req.param("uid")));
   app.get("/texte/*", () => textPageResponse(null));
   app.get("/texte", () => textPageResponse(null));
+
+  // Deputy pages: same rules as vote pages. Only public data: the follow
+  // button's state is read by fiches.js from /api/follows, never cached.
+  let deputyPageTemplate: string | null = null;
+  function deputyPageResponse(id: string | null): Response {
+    const analytics = id ? openAnalytics(config.analyticsPath) : null;
+    const bundle = bundleOrNull(config);
+    const deputy = analytics && id ? analytics.deputyPage(id) : null;
+    deputyPageTemplate ??= withSiteChrome(readFileSync(path.join(config.dashboardDir, DEPUTY_PAGE), "utf8"), "deputes", true);
+    return new Response(withDeputyPage(deputyPageTemplate, deputy, bundle, config.baseURL, analytics?.meta.firstDate || ""), {
+      status: deputy ? 200 : 404,
+      headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
+    });
+  }
+  app.get("/depute/:id{[a-z0-9-]{3,80}}", (c) => deputyPageResponse(c.req.param("id")));
+  app.get("/depute/*", () => deputyPageResponse(null));
+  app.get("/depute", () => deputyPageResponse(null));
 
   for (const [urlPath, file] of Object.entries(STATIC_FILES)) {
     app.get(urlPath, (c) => {

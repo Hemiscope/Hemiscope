@@ -259,16 +259,52 @@ function arc(): string {
   return `<svg class="who__arc fx" viewBox="0 0 320 200" aria-hidden="true"><g class="who__dots">${dots.join("")}</g></svg>`;
 }
 
-export type Constituency = { place: string; circo: string };
+export type Constituency = { place: string; circo: string; number: number };
 
+// Official constituency of each deputy, from the bundle: department name,
+// "dept-circo" key (as /api/communes gives it) and constituency number.
 export function constituencies(bundle: DashboardBundle | null): Map<string, Constituency> {
   const seats = new Map<string, Constituency>();
-  for (const person of (bundle?.politicians || []) as Array<{ id: string; seat?: { dept?: string; deptName?: string; circo?: number } }>) {
+  for (const person of (bundle?.politicians || []) as Array<{ id: string; seat?: { dept?: string; deptName?: string; circo?: number } | null }>) {
     if (person.seat?.dept) {
-      seats.set(person.id, { place: person.seat.deptName || "", circo: `${person.seat.dept}-${person.seat.circo}` });
+      seats.set(person.id, { place: person.seat.deptName || "", circo: `${person.seat.dept}-${person.seat.circo}`, number: Number(person.seat.circo) || 0 });
     }
   }
   return seats;
+}
+
+// « Gironde, 1re circonscription »
+export function constituencyLabel(seat: Constituency | undefined): string {
+  if (!seat?.place) return "";
+  if (!seat.number) return seat.place;
+  return `${seat.place}, ${seat.number === 1 ? "1re" : `${seat.number}e`} circonscription`;
+}
+
+// Parties of the bundle that are not groups of the chamber.
+export const NOT_GROUPS = new Set(["GOUV", "UNLABELED"]);
+
+export type ChamberMember = { id: string; name: string; place: number | null };
+
+// The sitting chamber, from the bundle's official mandates (seat.current):
+// groups in the order of the hemicycle (partyOrder, then any other group),
+// members of a group by seat number, highest first as on the vote page, a
+// member with no seat number last of the group. `include` adds people the
+// bundle gives no mandate for (a deputy page's own deputy, judged current).
+export function chamberMembers(bundle: DashboardBundle | null, include: string[] = []): Array<{ party: string; members: ChamberMember[] }> {
+  const byParty = new Map<string, ChamberMember[]>();
+  type Person = { id: string; name: string; party: string; place?: number | null; seat?: { current?: boolean } | null };
+  for (const person of (bundle?.politicians || []) as Person[]) {
+    if (!(person.seat?.current || (typeof person.seat?.current !== "boolean" && include.includes(person.id))) || NOT_GROUPS.has(person.party)) continue;
+    const list = byParty.get(person.party) || [];
+    list.push({ id: person.id, name: person.name, place: typeof person.place === "number" && person.place > 0 ? person.place : null });
+    byParty.set(person.party, list);
+  }
+  const order = [...(bundle?.partyOrder || [])];
+  for (const party of byParty.keys()) if (!order.includes(party)) order.push(party);
+  return order.filter((party) => byParty.has(party)).map((party) => ({
+    party,
+    members: byParty.get(party)!.sort((a, b) => (b.place ?? 0) - (a.place ?? 0) || a.name.localeCompare(b.name, "fr")),
+  }));
 }
 
 function whoSection(page: VotePage, bundle: DashboardBundle | null, parties: Map<string, Party>): string {

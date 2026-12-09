@@ -5,7 +5,9 @@ import {
   sourcesSection, voteSprite, type Seat,
 } from "./fiche-parts.ts";
 import { escapeHtml } from "./mailer.ts";
-import { groupDot, highlightedTitle, inWords, mark, partiesOf, partyOf, type Party } from "./vote-page.ts";
+import {
+  chamberMembers, constituencies, constituencyLabel, groupDot, highlightedTitle, inWords, mark, partiesOf, partyOf, type Party,
+} from "./vote-page.ts";
 
 // Server-rendered text page (/texte/<uid>), faithful to the « fiches v2 »
 // mockup: where the text stands, who filed it, its shuttle between the two
@@ -18,8 +20,6 @@ const HEAD_SLOT = "<!-- head -->";
 const FICHE_SLOT = "<!-- fiche -->";
 const CHAMBER_SEATS = 577;
 const ICONS = ["arrow", "chev", "check", "x", "ext", "info", "doc", "quote", "mic", "down"];
-// Parties of the bundle that are not groups of the chamber.
-const NOT_GROUPS = new Set(["GOUV", "UNLABELED"]);
 const CIVILITY = /^(m\.|mme|mlle)\s+/i;
 const OTHER_VOTES = "Autres scrutins";
 
@@ -114,25 +114,15 @@ function hero(page: DossierPage): string {
 
 // ---------- Who filed it ----------
 
-type SeatInfo = { place: string; circo: number };
-
-function seatsOf(bundle: DashboardBundle | null): Map<string, SeatInfo> {
-  const seats = new Map<string, SeatInfo>();
-  for (const person of (bundle?.politicians || []) as Array<{ id: string; seat?: { deptName?: string; circo?: number } | null }>) {
-    if (person.seat?.deptName && person.seat.circo) seats.set(person.id, { place: person.seat.deptName, circo: Number(person.seat.circo) });
-  }
-  return seats;
-}
-
 // « MR » for Mereana Reid Arbelot: the first letters of the first two words.
 function initials(name: string): string {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word.charAt(0)).join("").toUpperCase();
 }
 
 function authorsSection(page: DossierPage, bundle: DashboardBundle | null, parties: Map<string, Party>): string {
-  const seats = seatsOf(bundle);
+  const seats = constituencies(bundle);
   const people = page.authors.main.map((author) => {
-    const seat = author.seat || (author.id && seats.get(author.id) ? `${seats.get(author.id)!.place}, ${seats.get(author.id)!.circo === 1 ? "1re" : `${seats.get(author.id)!.circo}e`} circonscription` : "");
+    const seat = author.seat || (author.id ? constituencyLabel(seats.get(author.id)) : "");
     const name = escapeHtml(author.name);
     const link = author.id ? `<a href="/depute/${encodeURIComponent(author.id)}">${name}</a>` : `<b>${name}</b>`;
     const group = author.party ? groupDot(partyOf(parties, author.party)) : "";
@@ -310,13 +300,7 @@ function votesSection(page: DossierPage): string {
 
 // The chamber's groups in the order of the hemicycle, with their current seats.
 function chamberGroups(bundle: DashboardBundle | null): Array<{ party: string; seats: number }> {
-  const counts = new Map<string, number>();
-  for (const person of (bundle?.politicians || []) as Array<{ party: string; seat?: { current?: boolean } | null }>) {
-    if (person.seat?.current && !NOT_GROUPS.has(person.party)) counts.set(person.party, (counts.get(person.party) || 0) + 1);
-  }
-  const order = [...(bundle?.partyOrder || [])];
-  for (const party of counts.keys()) if (!order.includes(party)) order.push(party);
-  return order.filter((party) => counts.has(party)).map((party) => ({ party, seats: counts.get(party) || 0 }));
+  return chamberMembers(bundle).map((group) => ({ party: group.party, seats: group.members.length }));
 }
 
 function quoteFigure(item: Quote, cls: string): string {
