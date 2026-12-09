@@ -1028,7 +1028,13 @@ export class Analytics {
       .all(uid) as Array<{ role: string; id: string | null; name: string | null; party: string | null }>;
     const main = people
       .filter((person) => person.role === "author" && person.id && person.name)
-      .map((person) => ({ id: person.id, name: (person.name as string).replace(CIVILITY, "").trim(), party: person.party || "", seat: "" }));
+      // A minister or anyone without a deputy page is named without a link.
+      .map((person) => ({
+        id: this.hasDeputyPage(person.id as string) ? person.id : null,
+        name: (person.name as string).replace(CIVILITY, "").trim(),
+        party: person.party || "",
+        seat: "",
+      }));
     const cosigners = people.filter((person) => person.role === "cosigner");
     const byParty = new Map<string, number>();
     for (const person of cosigners) {
@@ -1262,6 +1268,12 @@ export class Analytics {
       return null;
     }
     return this.cachedFiche(`deputy-page:${id}`, () => this.buildDeputyPage(id));
+  }
+
+  // Whether /depute/<id> has a page, without building it: every deputy page is indexable,
+  // so this is the deputies list of indexableFiches(), the same rule as deputyPage().
+  hasDeputyPage(id: string): boolean {
+    return this.cachedFiche("deputy-ids", () => new Set(this.indexableFiches().deputes)).has(id);
   }
 
   // The fiches whose page is indexed, for the sitemap: the same rules as the `indexable` flag of

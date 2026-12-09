@@ -412,6 +412,13 @@ test("dossier names its author and counts the cosigners by group", () => {
   ]);
 });
 
+test("a dossier author without a deputy page is named, not linked", () => {
+  const page = analytics.dossier("DLR5L17N2", { showUnreviewed: true });
+  assert.ok(page);
+  assert.equal(analytics.deputyPage(CARLA), null);
+  assert.deepEqual(page.authors.main, [{ id: null, name: "Carla", party: "GOUV", seat: "" }]);
+});
+
 test("dossier hides an unreviewed description when asked", () => {
   assert.equal(analytics.dossier("DLR5L17N2", { showUnreviewed: false })?.description, null);
   const shown = analytics.dossier("DLR5L17N2", { showUnreviewed: true })?.description;

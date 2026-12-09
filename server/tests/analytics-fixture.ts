@@ -335,6 +335,8 @@ export function buildAnalyticsFixture(
   insertAuthor.run("DLR5L17N1", "PA1", 1, "author");
   insertAuthor.run("DLR5L17N1", "PA2", 2, "cosigner");
   insertAuthor.run("DLR5L17N1", "PA13", 13, "cosigner");
+  // The transport bill was filed by a member of the Government, who has no deputy page.
+  insertAuthor.run("DLR5L17N2", "PA14", 14, "author");
   const insertSeat = db.prepare("INSERT INTO politician_seats VALUES (?, ?, ?)");
   ALICES.forEach((_id, index) => {
     if (index < 11) {

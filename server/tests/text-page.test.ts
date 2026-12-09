@@ -168,3 +168,19 @@ test("fiches.js drives the group picker and the shuttle path without style attri
   assert.match(js, /ArrowRight/);
   assert.doesNotMatch(js, /style=|\.style\b/);
 });
+
+test("a minister who filed the text is named without a link to a missing deputy page", async () => {
+  const { request } = await startTestApp();
+  const html = await (await request("/texte/DLR5L17N2")).text();
+  assert.match(html, /<b>Carla<\/b>/);
+  assert.doesNotMatch(html, /mme-carla--gouv/);
+  const markdown = await (await request("/texte/DLR5L17N2.md")).text();
+  assert.match(markdown, /Carla/);
+  assert.doesNotMatch(markdown, /mme-carla--gouv/);
+  for (const uid of ["DLR5L17N1", "DLR5L17N2", "DLR5L17N3", "DLR5L17N4", "DLR5L17N5"]) {
+    const page = await (await request(`/texte/${uid}`)).text();
+    for (const match of page.matchAll(/href="(\/depute\/[^"]+)"/g)) {
+      assert.equal((await request(match[1])).status, 200, `${uid} links ${match[1]}`);
+    }
+  }
+});
