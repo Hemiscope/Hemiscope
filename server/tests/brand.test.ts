@@ -70,3 +70,16 @@ test("the former name of the project appears nowhere in the repository", () => {
   });
   assert.deepEqual(hits, []);
 });
+
+test("the e-mail signature images stay at /signature/img/, readable from any mail client", async () => {
+  const { request } = await startTestApp();
+  for (const name of ["symbole-72", "symbole-40", "instagram-24", "x-24", "facebook-24"]) {
+    const url = `/signature/img/${name}.png`;
+    const response = await request(url);
+    assert.equal(response.status, 200, url);
+    assert.equal(response.headers.get("content-type"), "image/png", url);
+    assert.equal(response.headers.get("Cross-Origin-Resource-Policy"), "cross-origin", url);
+    assert.ok(edgeMaxAge(url, new URLSearchParams()) > 0, url);
+  }
+  assert.equal((await request("/signature/img/inconnu.png")).status, 404);
+});

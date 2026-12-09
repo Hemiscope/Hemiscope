@@ -20,10 +20,11 @@ test("robots.txt points to the sitemap and keeps the API out", async () => {
   const body = await response.text();
   assert.equal(
     body,
-    ["User-agent: *", "Allow: /", "Disallow: /api/", "Disallow: /admin", "Disallow: /desabonnement", "", `Sitemap: ${ORIGIN}/sitemap.xml`, ""].join("\n"),
+    ["User-agent: *", "Content-Signal: search=yes, ai-input=yes, ai-train=yes", "Allow: /", "Disallow: /api/", "Disallow: /admin", "Disallow: /desabonnement", "", `Sitemap: ${ORIGIN}/sitemap.xml`, ""].join("\n"),
   );
-  // No rule of its own for an AI crawler: the site wants to be read and quoted.
-  assert.doesNotMatch(body, /GPTBot|ClaudeBot|CCBot|Google-Extended|Content-Signal/i);
+  // No rule of its own for an AI crawler: the site wants to be read, quoted and
+  // learnt from (maintainer's decision, 9 December 2026: ai-train=yes).
+  assert.doesNotMatch(body, /GPTBot|ClaudeBot|CCBot|Google-Extended/i);
 });
 
 test("the sitemap lists only indexable fiches", async () => {

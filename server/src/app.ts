@@ -94,6 +94,12 @@ const STATIC_FILES: Record<string, string> = {
   "/assets/exclamation.svg": "assets/exclamation.svg",
   "/assets/exclamation-nuit.svg": "assets/exclamation-nuit.svg",
   "/assets/grain.svg": "assets/grain.svg",
+  // E-mail signatures already sent load these from this exact path: never move them.
+  "/signature/img/symbole-72.png": "signature/img/symbole-72.png",
+  "/signature/img/symbole-40.png": "signature/img/symbole-40.png",
+  "/signature/img/instagram-24.png": "signature/img/instagram-24.png",
+  "/signature/img/x-24.png": "signature/img/x-24.png",
+  "/signature/img/facebook-24.png": "signature/img/facebook-24.png",
 };
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -278,6 +284,15 @@ export async function createApp(config: AppConfig) {
 
   // Share cards are fetched by other sites' crawlers and may be cached. This
   // runs last on the way out, after secureHeaders and the no-store default.
+  // Signature images are loaded by webmail pages on other origins.
+  app.use("/signature/img/*", async (c, next) => {
+    await next();
+    if (c.res.status === 200) {
+      c.res.headers.set("Cache-Control", `public, max-age=${CARD_MAX_AGE_SECONDS}`);
+      c.res.headers.set("Cross-Origin-Resource-Policy", "cross-origin");
+    }
+  });
+
   app.use("/og/*", async (c, next) => {
     await next();
     if (c.res.status === 200) {
