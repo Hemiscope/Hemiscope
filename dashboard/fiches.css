@@ -184,6 +184,8 @@
 :where(.fiche) :where(img) { display: block; max-width: 100%; }
 :where(.fiche) :where(a) { color: var(--text-accent); text-underline-offset: 3px; text-decoration-thickness: 1.5px; }
 :where(.fiche) :where([data-theme="nuit"]) :where(a) { color: var(--brand-lavande); }
+/* A Glace panel inside a Nuit section (.gpanel) gets the light links back. */
+:where(.fiche) :where([data-theme="nuit"]) :where([data-theme="glace"]) :where(a) { color: var(--text-accent); }
 @media (max-width: 560px) { .fiche { font-size: 16px; } }
 
 /* Page width and the pill search (the mockup's shared .wrap and .search) */
@@ -291,7 +293,7 @@ button.linklike { display: inline; padding: 0; border: 0; background: none; font
 .status small { font-size: 15px; color: var(--text-muted); font-weight: 500; }
 .figs { margin-top: 28px; display: flex; flex-wrap: wrap; gap: 12px 36px; }
 .figs div { display: grid; }
-.figs b { font-family: var(--font-dot); font-size: 34px; line-height: 1.1; font-weight: 400; color: var(--brand-glace); }
+.figs b { font-family: var(--font-dot); font-size: 34px; line-height: 1.1; font-weight: 400; color: var(--brand-glace); text-transform: uppercase; }
 .figs span { font-size: 14px; color: var(--text-muted); font-weight: 700; }
 
 /* Shuttle path: one lane for the Assemblée, one for the Sénat. Phones get one column. */
@@ -306,12 +308,16 @@ button.linklike { display: inline; padding: 0; border: 0; background: none; font
 .stp__when { grid-column: 2; font-size: 14px; color: var(--text-muted); font-weight: 700; }
 .stp__what { grid-column: 2; font-weight: 800; line-height: 1.3; }
 .stp__res { grid-column: 2; font-size: 15px; color: var(--ink-2); }
-.stp__res a { font-weight: 700; }
+.stp__res a { font-weight: 700; white-space: nowrap; }
 /* The current step sits in a box with extra inner padding. */
 .stp--now { background: var(--bg-surface); border-radius: 20px; padding: 26px 26px 28px; box-shadow: var(--shadow-card); margin-block: -4px 18px; }
 .track__date { display: none; grid-column: 1; font-size: 13px; font-weight: 700; color: var(--text-muted); padding-top: 12px; }
 .lane-an, .lane-sn { grid-column: 1; }
 .stp.lane-sn { margin-left: 48px; }
+/* The line joining the steps (drawn by fiches.js initTrack): done in Nuit, what comes next dotted. */
+.track .path__done, .track .path__next { fill: none; stroke-width: 3; stroke-linecap: round; }
+.track .path__done { stroke: var(--brand-nuit); }
+.track .path__next { stroke: var(--border-control); stroke-dasharray: 2 8; }
 
 /* In plain words */
 .clear { display: grid; gap: 24px; }
@@ -326,21 +332,31 @@ button.linklike { display: inline; padding: 0; border: 0; background: none; font
 .votes { display: grid; gap: 24px; }
 .final { display: grid; gap: 18px; }
 .final .counts { margin-top: 0; }
+.final .fhero__tags { margin-top: 0; }
+.final__foot { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.more { display: inline-flex; gap: 6px; align-items: center; font-weight: 800; }
+.more .icon { width: 18px; height: 18px; }
+.vlist.acc__body { gap: 0; }
 
 /* Groups: Nuit band with noise */
-.groupsec { overflow: hidden; }
+.groupsec { overflow: hidden; background: var(--brand-nuit); color: var(--brand-glace); }
 .groupsec .lead { color: var(--text-muted); }
 .gpick { margin-top: 32px; display: grid; gap: 20px; }
 .gpick__hemi { position: relative; max-width: 620px; width: 100%; justify-self: center; }
 .gpick__hemi svg { width: 100%; height: auto; display: block; overflow: visible; }
 .gpick__hemi use { cursor: pointer; transition: opacity .15s; }
+/* The chosen group's sector (class set by fiches.js initGroupPicker). */
+.gpick__hemi use.is-on { --seat: var(--brand-lavande); }
+/* Picker controls exist only once fiches.js runs; without it every panel shows in turn. */
+[data-picker-only][hidden], .gpanel[hidden] { display: none; }
+.gpanels { display: grid; gap: 16px; }
 .gpick__cap { text-align: center; font-size: 14px; font-weight: 700; color: var(--text-muted); margin-top: 8px; }
 .gtabs { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 4px 2px 8px; scrollbar-width: thin; }
 .gtab { flex: none; scroll-snap-align: start; display: inline-flex; align-items: center; min-height: 44px; padding: 8px 16px; border-radius: 999px; border: 0; cursor: pointer; font: inherit; font-size: 15px;
   background: transparent; color: var(--brand-glace); box-shadow: inset 0 0 0 1.5px var(--border-subtle); }
 .gtab:hover { box-shadow: inset 0 0 0 1.5px var(--brand-lavande); }
-.gtab[aria-selected="true"] { background: var(--brand-lavande); color: var(--brand-nuit); box-shadow: none; }
-.gtab[aria-selected="true"] .grp__dot { box-shadow: 0 0 0 1.5px var(--brand-nuit); }
+.gtab[aria-selected="true"], .gtab[aria-pressed="true"] { background: var(--brand-lavande); color: var(--brand-nuit); box-shadow: none; }
+.gtab[aria-selected="true"] .grp__dot, .gtab[aria-pressed="true"] .grp__dot { box-shadow: 0 0 0 1.5px var(--brand-nuit); }
 /* The group panel is a light panel inside a Nuit section: its markup carries data-theme="glace". */
 .gpanel { margin-top: 28px; background: var(--bg-page); color: var(--text-primary); border-radius: 28px; padding: clamp(22px, 3.4vw, 40px); display: grid; gap: 28px; }
 .gpanel__head { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; justify-content: space-between; padding-bottom: 20px; border-bottom: 1px solid var(--border-subtle); }
@@ -392,8 +408,11 @@ button.linklike { display: inline; padding: 0; border: 0; background: none; font
 .author { display: flex; gap: 16px; align-items: center; }
 .author__av { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: var(--brand-lavande); color: var(--brand-nuit); font-family: var(--font-dot); font-size: 20px; flex: none; }
 .author a { font-weight: 800; color: var(--text-primary); }
+.author .grp { font-size: 15px; }
+.author__seat { font-size: 15px; color: var(--text-muted); }
+.cos__n { font-weight: 700; }
 .cos { display: flex; flex-wrap: wrap; gap: 8px; }
-.cos span { display: inline-flex; gap: 6px; align-items: center; padding: 6px 12px; border-radius: 999px; background: var(--bg-surface); border: 1px solid var(--border-subtle); font-size: 14px; }
+.cos > span { display: inline-flex; gap: 6px; align-items: center; padding: 6px 12px; border-radius: 999px; background: var(--bg-surface); border: 1px solid var(--border-subtle); font-size: 14px; }
 
 /* ---------- Deputy page. The highlight is the seat in the hemicycle. ---------- */
 .dhero__grid { display: grid; gap: 8px; }
@@ -470,8 +489,14 @@ button.linklike { display: inline; padding: 0; border: 0; background: none; font
   .thero .crumb, .thero .fhero__tags { padding-right: 0; }
   .gbubble { right: -80px; top: 60px; width: 300px; }
   .gpanel__body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; align-items: start; }
+  .gtabs { flex-wrap: wrap; overflow-x: visible; }
 
-  .track, .navette { grid-template-columns: 120px repeat(6, minmax(0, 1fr)); grid-template-rows: auto auto; column-gap: 16px; row-gap: 64px; }
+  .track, .navette { grid-template-columns: 120px; grid-auto-columns: minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 16px; row-gap: 64px; }
+  /* Each step takes its own column, in order (class set by text-page.ts). */
+  .stp--c2 { grid-column: 2; } .stp--c3 { grid-column: 3; } .stp--c4 { grid-column: 4; } .stp--c5 { grid-column: 5; }
+  .stp--c6 { grid-column: 6; } .stp--c7 { grid-column: 7; } .stp--c8 { grid-column: 8; } .stp--c9 { grid-column: 9; }
+  .stp--c10 { grid-column: 10; } .stp--c11 { grid-column: 11; } .stp--c12 { grid-column: 12; } .stp--c13 { grid-column: 13; }
+  .stp--c14 { grid-column: 14; } .stp--c15 { grid-column: 15; }
   .track__lane { display: block; position: static; grid-column: 1; align-self: end; padding-bottom: 4px; }
   .lane-row-an { grid-row: 1; }
   .lane-row-sn { grid-row: 2; align-self: start; padding: 4px 0 0; }
@@ -484,6 +509,8 @@ button.linklike { display: inline; padding: 0; border: 0; background: none; font
   .stp__when, .stp__what, .stp__res { grid-column: 1; }
   .stp--now { margin: 0 -28px -28px; padding: 28px 28px 30px; }
   .stp--now .stp__dot { margin-top: 20px; }
+  /* The current step's box overlaps the column before it: keep that text clear of it. */
+  .stp:has(+ .stp--now) { padding-right: 16px; }
   .clear { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 56px; align-items: start; }
   .votes { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: start; }
   .debate { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 56px; }

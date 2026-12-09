@@ -51,6 +51,7 @@ import { LANDING_PAGE, opensDashboard, withLandingFigures } from "./landing.ts";
 import { hearingList, openAgenda, parisToday } from "./agenda.ts";
 import { AGENDA_PAGE, withAgenda, withAgendaTeaser } from "./agenda-page.ts";
 import { withLatestVote } from "./home.ts";
+import { finalVoteNumber, TEXT_PAGE, withTextPage } from "./text-page.ts";
 import { VOTE_PAGE, withVotePage } from "./vote-page.ts";
 import { EDGE_CACHE_HEADER, edgeCacheValue } from "./edge-cache.ts";
 import { SITE_MENU_SCRIPT, sitePageOf, siteFooter, siteHeader, withSiteChrome } from "./site-chrome.ts";
@@ -1069,6 +1070,25 @@ export async function createApp(config: AppConfig) {
   app.get("/scrutin/:number{[0-9]{1,6}}", (c) => votePageResponse(Number(c.req.param("number"))));
   app.get("/scrutin/*", () => votePageResponse(null));
   app.get("/scrutin", () => votePageResponse(null));
+
+  // Text pages: same rules as vote pages. The AI description follows the
+  // visibility rule of /api/texts (config.showUnreviewedTexts).
+  let textPageTemplate: string | null = null;
+  function textPageResponse(uid: string | null): Response {
+    const analytics = uid ? openAnalytics(config.analyticsPath) : null;
+    const bundle = bundleOrNull(config);
+    const dossier = analytics && uid ? analytics.dossier(uid, { showUnreviewed: config.showUnreviewedTexts }) : null;
+    const finalNumber = dossier ? finalVoteNumber(dossier) : null;
+    const finalVote = analytics && finalNumber ? analytics.votePage(finalNumber, bundle?.partyOrder || []) : null;
+    textPageTemplate ??= withSiteChrome(readFileSync(path.join(config.dashboardDir, TEXT_PAGE), "utf8"), "none", true);
+    return new Response(withTextPage(textPageTemplate, dossier, bundle, config.baseURL, finalVote), {
+      status: dossier ? 200 : 404,
+      headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
+    });
+  }
+  app.get("/texte/:uid{DL[A-Z0-9]{2,30}}", (c) => textPageResponse(c.req.param("uid")));
+  app.get("/texte/*", () => textPageResponse(null));
+  app.get("/texte", () => textPageResponse(null));
 
   for (const [urlPath, file] of Object.entries(STATIC_FILES)) {
     app.get(urlPath, (c) => {

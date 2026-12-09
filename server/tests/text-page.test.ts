@@ -1,0 +1,170 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { assertSemantic, startTestApp } from "./helpers.ts";
+import type { AppConfig } from "../src/config.ts";
+
+async function page(uid: string, overrides: Partial<AppConfig> = {}) {
+  const { request } = await startTestApp(overrides);
+  const response = await request(`/texte/${uid}`);
+  return { response, html: await response.text() };
+}
+
+function sectionOf(html: string, headingId: string): string {
+  const start = html.lastIndexOf("<section", html.indexOf(`id="${headingId}"`));
+  assert.ok(start >= 0, headingId);
+  return html.slice(start, html.indexOf("</section>", start));
+}
+
+function panels(html: string): string[] {
+  return [...html.matchAll(/<article class="gpanel"[\s\S]*?<\/article>/g)].map((match) => match[0]);
+}
+
+test("serves the text page in the validated order", async () => {
+  const { response, html } = await page("DLR5L17N1");
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type") || "", /text\/html/);
+  assert.equal(response.headers.get("Cloudflare-CDN-Cache-Control"), "max-age=86400");
+  const titles = ["Qui l'a déposé", "Son parcours", "Ce que prévoit le texte", "Les votes sur ce texte", "Ce que chaque groupe en a dit", "Sources"];
+  const positions = titles.map((title) => html.indexOf(title));
+  positions.forEach((position, index) => assert.ok(position > 0, titles[index]));
+  assert.deepEqual([...positions].sort((a, b) => a - b), positions);
+  assert.match(html, /<title>Fin de vie · Hemiscope<\/title>/);
+  assert.match(html, /<link rel="canonical" href="[^"]*\/texte\/DLR5L17N1" \/>/);
+  assert.match(html, /<meta property="og:image" content="[^"]*\/og\/accueil\.png" \/>/);
+  assert.match(html, /<nav class="crumb" aria-label="Fil d'Ariane"><a href="\/">Accueil<\/a>[^]*?Textes de loi[^]*?<span aria-current="page">Fin de vie<\/span><\/nav>/);
+  // Lede: the first sentence of what the text provides.
+  assert.match(html, /<p class="fhero__lede">Le texte crée un droit à l(?:'|&#39;)aide à mourir\.<\/p>/);
+  assert.match(html, /Où en est-il/);
+  // The author, with the constituency from the bundle; the final vote links to its page.
+  assert.match(html, /href="\/depute\/m-alice-0--lfi-nfp"/);
+  assert.match(html, /Gironde, 1re circonscription/);
+  assert.match(html, /href="\/scrutin\/105"/);
+  assert.match(html, /<details class="acc"/);
+  assert.match(html, /data-report-subject="texte:DLR5L17N1"/);
+  assert.match(html, /<script src="\/fiches\.js\?v=[\w-]+" defer><\/script>/);
+  assert.equal((html.match(/class="hl"/g) || []).length, 1);
+});
+
+test("renders a dossier with no debate, no vote and no description", async () => {
+  const { response, html } = await page("DLR5L17N3");
+  assert.equal(response.status, 200);
+  assert.doesNotMatch(html, /Ce que prévoit/);
+  assert.doesNotMatch(html, /Les votes sur ce texte/);
+  assert.doesNotMatch(html, /Ce que chaque groupe/);
+  assert.doesNotMatch(html, /partagé l'hémicycle/);
+  assert.match(html, /Son parcours/);
+  for (const match of html.matchAll(/<section[\s\S]*?<\/section>/g)) {
+    const section = match[0];
+    if (!/<h2[\s>]/.test(section)) continue;
+    const rest = section.replace(/<h2[\s\S]*?<\/h2>/, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    assert.ok(rest.length > 0, `empty section after its h2: ${section.slice(0, 120)}`);
+  }
+});
+
+test("each AI-written section carries its notice and none names a model", async () => {
+  const { html } = await page("DLR5L17N1");
+  assert.match(sectionOf(html, "h-clear"), /Écrit par une IA à partir des débats, non relu\. Chaque phrase cite sa source\. Généré le 1er avril 2025\. <a href="\/methode">Notre méthode<\/a>/);
+  assert.match(sectionOf(html, "h-groups"), /Citations choisies par une IA dans le compte rendu, non relues\./);
+  assert.match(sectionOf(html, "h-debate"), /Citations choisies par une IA dans le compte rendu, non relues\./);
+  assert.doesNotMatch(html, /deepseek|mistral|openrouter|gpt|llama|claude|typesafe/i);
+});
+
+test("the same template for every group", async () => {
+  const { html } = await page("DLR5L17N1");
+  const all = panels(html);
+  assert.ok(all.length >= 2, "one panel per group");
+  const rubrics = ["Sa position", "Ses arguments", "Ce qu'il demande"];
+  for (const panel of all) {
+    assert.match(panel, /data-theme="glace"/);
+    assert.match(panel, /<div class="gpanel__head"><h3/);
+    const found = rubrics.filter((rubric) => panel.includes(rubric));
+    const order = found.map((rubric) => panel.indexOf(rubric));
+    assert.deepEqual([...order].sort((a, b) => a - b), order);
+    // An empty rubric is left out, never printed with nothing under it.
+    for (const rubric of found) {
+      const after = panel.slice(panel.indexOf(rubric));
+      assert.match(after, /<figure class="g(pos|arg)/, rubric);
+    }
+  }
+  const rn = all.find((panel) => /data-party="RN"/.test(panel)) || "";
+  assert.match(rn, /Sa position/);
+  assert.doesNotMatch(rn, /Ses arguments|Ce qu'il demande/);
+  // A group that said nothing in the debate still gets its panel, with the same head.
+  const lfi = all.find((panel) => /data-party="LFI_NFP"/.test(panel)) || "";
+  assert.match(lfi, /class="gnone"/);
+  // Group colours are SVG attributes, like the vote page.
+  assert.match(html, /<svg class="grp__dot" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="5" fill="#c43b58"\/><\/svg>/);
+  // The picker: one button per group, a hemicycle drawn by group sectors.
+  assert.match(html, /<button type="button" class="gtab" aria-pressed="false" data-party="RN"/);
+  assert.match(sectionOf(html, "h-groups"), /<use href="#v-seat"[^>]*data-party="LFI_NFP"/);
+});
+
+test("answers 404 for an unknown or malformed uid", async () => {
+  const { request } = await startTestApp();
+  for (const url of ["/texte/DLINCONNU", "/texte/%3Cscript%3E", "/texte/", "/texte", "/texte/dlr5l17n1"]) {
+    const response = await request(url);
+    assert.equal(response.status, 404, url);
+    const html = await response.text();
+    assert.match(html, /Cette fiche n'existe pas/, url);
+    assert.match(html, /<meta name="robots" content="noindex/, url);
+    assert.doesNotMatch(html, /<script>|DLINCONNU/, url);
+    assert.equal(response.headers.get("Cloudflare-CDN-Cache-Control"), null, url);
+  }
+});
+
+test("hides the description when TEXTS_SHOW_UNREVIEWED=0", async () => {
+  const shown = await page("DLR5L17N2", { showUnreviewedTexts: true });
+  assert.match(shown.html, /Ce que prévoit le texte/);
+  const hidden = await page("DLR5L17N2", { showUnreviewedTexts: false });
+  assert.equal(hidden.response.status, 200);
+  assert.doesNotMatch(hidden.html, /Ce que prévoit le texte|Ce que chaque groupe|Écrit par une IA|Citations choisies/);
+  assert.doesNotMatch(hidden.html, /Le texte crée un droit/);
+});
+
+test("the text page passes assertSemantic", async () => {
+  for (const uid of ["DLR5L17N1", "DLR5L17N2"]) {
+    const { html } = await page(uid);
+    assertSemantic(html);
+  }
+});
+
+test("a dossier with no debate and no vote is noindex", async () => {
+  const { html } = await page("DLR5L17N3");
+  assert.match(html, /<meta name="robots" content="noindex, follow" \/>/);
+});
+
+test("a dossier with a texts row is indexable", async () => {
+  const { html } = await page("DLR5L17N2");
+  assert.match(html, /<meta name="robots" content="index, follow" \/>/);
+});
+
+test("the Legislation JSON-LD names the official dossier", async () => {
+  const { html } = await page("DLR5L17N1");
+  const blocks = [...html.matchAll(/<script type="application\/ld\+json">([^]*?)<\/script>/g)].map((match) => JSON.parse(match[1]));
+  assert.ok(blocks.some((block) => block["@type"] === "BreadcrumbList"));
+  const law = blocks.find((block) => block["@type"] === "Legislation");
+  assert.ok(law, "Legislation block");
+  assert.equal(law.name, "Fin de vie");
+  assert.equal(law.legislationIdentifier, "DLR5L17N1");
+  assert.equal(law.legislationDate, "2025-02-03");
+  assert.equal(law.legislationType, "Proposition de loi");
+  assert.equal(law.sameAs, "https://www.assemblee-nationale.fr/dyn/17/dossiers/dlr5l17n1");
+  assert.match(law.url, /\/texte\/DLR5L17N1$/);
+  assert.deepEqual(law.legislationPassedBy, { "@type": "Organization", name: "Assemblée nationale" });
+});
+
+test("the text page needs no style attribute", async () => {
+  for (const uid of ["DLR5L17N1", "DLR5L17N2", "DLR5L17N3", "DLINCONNU"]) {
+    const { html } = await page(uid);
+    assert.doesNotMatch(html, / style="/, uid);
+  }
+});
+
+test("fiches.js drives the group picker and the shuttle path without style attributes", async () => {
+  const { request } = await startTestApp();
+  const js = await (await request("/fiches.js")).text();
+  assert.match(js, /function initGroupPicker/);
+  assert.match(js, /initGroupPicker: initGroupPicker/);
+  assert.match(js, /ArrowRight/);
+  assert.doesNotMatch(js, /style=|\.style\b/);
+});

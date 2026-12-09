@@ -16,9 +16,9 @@ const FICHE_SLOT = "<!-- fiche -->";
 const SAME_DAY_SHOWN = 5;
 const ICONS = ["arrow", "chev", "check", "x", "cal", "ext", "landmark", "info", "search"];
 
-type Party = { label: string; name: string; color: string };
+export type Party = { label: string; name: string; color: string };
 
-function partiesOf(bundle: DashboardBundle | null): Map<string, Party> {
+export function partiesOf(bundle: DashboardBundle | null): Map<string, Party> {
   const parties = new Map<string, Party>();
   for (const party of (bundle?.parties || []) as Array<{ id?: string; label?: string; name?: string; color?: string }>) {
     if (party.id) {
@@ -32,26 +32,26 @@ function partiesOf(bundle: DashboardBundle | null): Map<string, Party> {
   return parties;
 }
 
-function partyOf(parties: Map<string, Party>, id: string): Party {
+export function partyOf(parties: Map<string, Party>, id: string): Party {
   return parties.get(id) || { label: id === "NI" ? "NI" : id, name: id === "NI" ? "Non-inscrit·es" : id, color: "" };
 }
 
 // Group colour is data: a small dot only. The colour is a checked hex (partiesOf)
 // written as an SVG attribute, since the security policy forbids style
 // attributes; without one, fiches.css paints the dot in a neutral token.
-function groupDot(party: Party): string {
+export function groupDot(party: Party): string {
   const fill = party.color ? ` fill="${party.color}"` : "";
   return `<span class="grp"><svg class="grp__dot" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="5"${fill}/></svg>${escapeHtml(party.label)}</span>`;
 }
 
-function mark(position: VotePosition, large = false): string {
+export function mark(position: VotePosition, large = false): string {
   return `<svg class="mk${large ? " mk--lg" : ""}" aria-hidden="true"><use href="#v-${position}"/></svg>`;
 }
 
 const NUMBERS = ["zéro", "un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix", "onze", "douze",
   "treize", "quatorze", "quinze", "seize", "dix-sept", "dix-huit", "dix-neuf", "vingt"];
 
-function inWords(n: number): string {
+export function inWords(n: number): string {
   return n >= 0 && n < NUMBERS.length ? NUMBERS[n] : String(n);
 }
 
@@ -88,7 +88,7 @@ function heading(page: VotePage): string {
 // Exactly one highlight per page, on the h1: highlightTail marks the last two
 // words of a title of four words or more; a title of two or three words is
 // highlighted whole; a single word gets none.
-function highlightedTitle(title: string): string {
+export function highlightedTitle(title: string): string {
   const html = highlightTail(title);
   const words = title.trim().split(/\s+/).length;
   if (!html.includes('class="hl"') && words >= 2 && words <= 3) {
@@ -259,9 +259,9 @@ function arc(): string {
   return `<svg class="who__arc fx" viewBox="0 0 320 200" aria-hidden="true"><g class="who__dots">${dots.join("")}</g></svg>`;
 }
 
-type Constituency = { place: string; circo: string };
+export type Constituency = { place: string; circo: string };
 
-function constituencies(bundle: DashboardBundle | null): Map<string, Constituency> {
+export function constituencies(bundle: DashboardBundle | null): Map<string, Constituency> {
   const seats = new Map<string, Constituency>();
   for (const person of (bundle?.politicians || []) as Array<{ id: string; seat?: { dept?: string; deptName?: string; circo?: number } }>) {
     if (person.seat?.dept) {
