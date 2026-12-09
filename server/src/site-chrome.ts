@@ -28,8 +28,12 @@ function current(page: SitePage, target: SitePage): string {
 // The dashboard drives sign-in from its own buttons (quota-gate.js finds them
 // by id); every other page links to the dashboard's sign-in dialog. A fiche
 // page marks a dashboard entry as current but has no quota-gate.js: it links.
+function isTool(page: SitePage, signInLink: boolean): boolean {
+  return !signInLink && (page === "deputes" || page === "votes");
+}
+
 function tools(page: SitePage, signInLink: boolean): string {
-  if (!signInLink && (page === "deputes" || page === "votes")) {
+  if (isTool(page, signInLink)) {
     return (
       '<button class="site-signin" id="signInButton" type="button">Se connecter</button>' +
       '<button class="site-account" id="accountButton" type="button" hidden></button>'
@@ -38,10 +42,13 @@ function tools(page: SitePage, signInLink: boolean): string {
   return '<a class="site-signin" href="/hemicycle?connexion=1">Se connecter</a>';
 }
 
+// The tool fills the screen, so its header does too (logo at the left edge,
+// menu and account at the right, on the tool's own margins); editorial pages
+// keep the centred column.
 export function siteHeader(page: SitePage, signInLink = false): string {
   const links = NAV.map(([id, href, label]) => `<a href="${href}"${current(page, id)} data-nav="${id}">${label}</a>`).join("");
   return `<a class="skip-link" href="#contenu">Aller au contenu</a>
-    <header class="site-top" data-theme="nuit">
+    <header class="${isTool(page, signInLink) ? "site-top site-top--app" : "site-top"}" data-theme="nuit">
       <div class="site-top-in">
         <a class="site-logo" href="/"${current(page, "accueil")}><img src="/assets/hemiscope-logo-glace.svg" alt="Hemiscope, accueil" width="477" height="52" /></a>
         <nav class="site-nav" id="siteNav" aria-label="Navigation principale">${links}</nav>
