@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { Analytics, PeriodError } from "../src/analytics.ts";
+import { Analytics, PeriodError, voteKind } from "../src/analytics.ts";
 import { median, rankAmong, wordingStandouts, WORDING_KEYS } from "../src/flavor.ts";
 import { ALICES, BOB, CARLA } from "./analytics-fixture.ts";
 import { analyticsFixturePath, phantomDeputiesFixture } from "./helpers.ts";
@@ -459,6 +459,7 @@ test("dossier groups votes by reading, newest first", () => {
   assert.deepEqual(first.votes.map((vote) => vote.number), [101, 104]);
   assert.equal(first.votes[1].label, "Amendement n° 7 de Mme Alice, article 2");
   assert.equal(first.votes[1].adopted, false);
+  assert.deepEqual(first.votes.map((vote) => vote.kind), ["ensemble", "amendement"]);
 });
 
 test("dossier exists without a debated text", () => {
@@ -664,4 +665,15 @@ test("each debated text says whether it has a page", () => {
     assert.equal(text.hasPage, analytics.hasDossier(text.uid), text.uid);
   }
   assert.ok(texts.some((text) => text.uid === "DLR5L17N1" && text.hasPage));
+});
+
+test("voteKind sorts a title by what it puts to the vote, typos included", () => {
+  assert.equal(voteKind("l'ensemble de la proposition de loi"), "ensemble");
+  assert.equal(voteKind("l'article premier du projet de loi"), "article");
+  assert.equal(voteKind("l'aticle 6 du projet de loi"), "article");
+  assert.equal(voteKind("l'amendement n° 7 de Mme Alice"), "amendement");
+  assert.equal(voteKind("l'amendemement n° 95 de M. Bob"), "amendement");
+  assert.equal(voteKind("le sous-amendement n° 196 de M. Bob"), "amendement");
+  assert.equal(voteKind("la motion de rejet préalable"), "motion");
+  assert.equal(voteKind("la demande de suspension de séance"), "autre");
 });

@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { assertSemantic, startTestApp } from "./helpers.ts";
 import type { AppConfig } from "../src/config.ts";
+import type { DossierPage, VoteKind } from "../src/analytics.ts";
+import { votesLead } from "../src/text-page.ts";
 
 async function page(uid: string, overrides: Partial<AppConfig> = {}) {
   const { request } = await startTestApp(overrides);
@@ -183,4 +185,29 @@ test("a minister who filed the text is named without a link to a missing deputy 
       assert.equal((await request(match[1])).status, 200, `${uid} links ${match[1]}`);
     }
   }
+});
+
+function withVotes(kinds: VoteKind[]): DossierPage {
+  const votes = kinds.map((kind, index) => ({ number: index + 1, label: "", kind, adopted: true, pour: 1, contre: 0, abstention: 0 }));
+  return { readings: [{ label: "Première lecture", date: "2025-03-12", final: null, votes }] } as unknown as DossierPage;
+}
+
+test("the votes lead names only the kinds of vote held", () => {
+  assert.equal(votesLead(withVotes(["motion"])), "1 vote public en une lecture : sur une motion.");
+  assert.equal(
+    votesLead(withVotes(["article", "article", "ensemble"])),
+    "3 votes publics en une lecture : sur les articles, puis sur l'ensemble du texte.",
+  );
+  assert.equal(
+    votesLead(withVotes(["motion", "motion", "article", "article", "amendement", "amendement", "ensemble"])),
+    "7 votes publics en une lecture : sur les articles, les amendements et des motions, puis sur l'ensemble du texte.",
+  );
+  assert.equal(votesLead(withVotes(["article", "ensemble", "autre"])), "3 votes publics en une lecture.", "no list when a vote fits none");
+});
+
+test("the votes lead of the fixture follows its votes, in HTML and Markdown", async () => {
+  const { request } = await startTestApp();
+  const lead = "3 votes publics en deux lectures : sur un amendement, puis sur l(?:'|&#39;)ensemble du texte\\.";
+  assert.match(await (await request("/texte/DLR5L17N1")).text(), new RegExp(lead));
+  assert.match(await (await request("/texte/DLR5L17N1.md")).text(), /3 votes publics en deux lectures : sur un amendement, puis sur l\\?'ensemble du texte\\?\./);
 });

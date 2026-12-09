@@ -1,4 +1,4 @@
-import type { DossierPage, DossierStep, VotePage } from "./analytics.ts";
+import type { DossierPage, DossierStep, VoteKind, VotePage } from "./analytics.ts";
 import type { DashboardBundle } from "./data.ts";
 import {
   aiNotice, aiQuotesNotice, breadcrumbLd, frenchDate, hemicycleSvg, icon, iconSprite, notFoundPage, pageHead, resultBar,
@@ -275,11 +275,34 @@ export function finalReading(page: DossierPage) {
   return page.readings.find((reading) => reading.final !== null) || null;
 }
 
+// The kinds of vote held, in the order of a reading. A vote that fits none of them
+// (a request for a suspension, a part of a budget) drops the list rather than leave it incomplete.
+function voteKindsClause(page: DossierPage): string {
+  const counts = new Map<VoteKind, number>();
+  for (const vote of page.readings.flatMap((reading) => reading.votes)) {
+    counts.set(vote.kind, (counts.get(vote.kind) || 0) + 1);
+  }
+  if (!counts.size || counts.has("autre")) return "";
+  const named = (kind: VoteKind, one: string, many: string) => {
+    const count = counts.get(kind) || 0;
+    return count === 0 ? "" : count === 1 ? one : many;
+  };
+  const parts = [
+    named("article", "un article", "les articles"),
+    named("amendement", "un amendement", "les amendements"),
+    named("motion", "une motion", "des motions"),
+  ].filter(Boolean);
+  const list = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} et ${parts[parts.length - 1]}` : parts[0] || "";
+  const whole = counts.has("ensemble") ? "l'ensemble du texte" : "";
+  if (list && whole) return ` : sur ${list}, puis sur ${whole}`;
+  return ` : sur ${list || whole}`;
+}
+
 export function votesLead(page: DossierPage): string {
   const total = page.readings.reduce((sum, reading) => sum + reading.votes.length, 0);
   const lectures = page.readings.filter((reading) => reading.label !== OTHER_VOTES).length;
   return lectures
-    ? `${plural(total, "vote public", "votes publics")} en ${lectures === 1 ? "une lecture" : `${inWords(lectures)} lectures`} : sur les articles, les amendements, puis sur l'ensemble du texte.`
+    ? `${plural(total, "vote public", "votes publics")} en ${lectures === 1 ? "une lecture" : `${inWords(lectures)} lectures`}${voteKindsClause(page)}.`
     : `${plural(total, "vote public", "votes publics")} sur ce texte.`;
 }
 

@@ -136,7 +136,10 @@ export type DossierStep = {
   voteNumber: number | null;
   current: boolean;
 };
-type ReadingVote = { number: number; label: string; adopted: boolean; pour: number; contre: number; abstention: number };
+// What a vote puts to the chamber, for « sur les articles, les amendements... »: read from its
+// official title, whose typos (« l'amendemement », « l'aticle ») are those of the source.
+export type VoteKind = "ensemble" | "article" | "amendement" | "motion" | "autre";
+type ReadingVote = { number: number; label: string; kind: VoteKind; adopted: boolean; pour: number; contre: number; abstention: number };
 export type DossierPage = {
   uid: string;
   title: string;
@@ -217,6 +220,15 @@ const ENSEMBLE = /^l['’]ensemble\b/;
 const TRIMMED_TITLE = "ltrim(title, char(32, 9, 10, 11, 12, 13, 160))";
 const ENSEMBLE_SQL = `(${TRIMMED_TITLE} GLOB 'l[''’]ensemble*' AND NOT ${TRIMMED_TITLE} GLOB 'l[''’]ensemble[A-Za-z0-9_]*')`;
 const CIVILITY = /^(m\.|mme|mlle)\s+/i;
+
+export function voteKind(title: string): VoteKind {
+  if (ENSEMBLE.test(title.trim())) return "ensemble";
+  const text = title.trim().toLowerCase();
+  if (/^(?:l['’]|le )(?:sous-)?amen/.test(text)) return "amendement";
+  if (/^l['’]a(?:r)?ticle\b/.test(text)) return "article";
+  if (/^(?:sur )?la motion\b/.test(text)) return "motion";
+  return "autre";
+}
 // A deputy is still sitting when last seen (a public vote or a speech) this many days
 // before the newest data. The analytics database holds no end of mandate; the summer
 // recess (about ten weeks) must not turn everyone into a former deputy.
@@ -1184,7 +1196,7 @@ export class Analytics {
       }
       const group = groups.get(label) || { label, date: vote.date, votes: [] };
       group.date = vote.date > group.date ? vote.date : group.date;
-      group.votes.push({ vote, summary: { number: vote.number, label: voteLabel(vote.title), adopted: Boolean(vote.adopted), ...tally(vote) } });
+      group.votes.push({ vote, summary: { number: vote.number, label: voteLabel(vote.title), kind: voteKind(vote.title), adopted: Boolean(vote.adopted), ...tally(vote) } });
       groups.set(label, group);
     }
     const readings: DossierPage["readings"] = [...groups.values()]
