@@ -94,3 +94,25 @@ test("one address cannot flood the reports", async () => {
   }
   assert.deepEqual(statuses, [200, 200, 200, 200, 200, 429, 429]);
 });
+
+test("each fiche's « Signalez-la » is accepted and named in the admin list", async () => {
+  const started = await startTestApp({}, { ADMIN_EMAILS: "boss@example.org" });
+  const subjects: Array<[string, RegExp]> = [
+    ["scrutin:101", /^scrutin n° 101$/],
+    ["texte:DLR5L17N1", /^texte « Fin de vie »$/],
+    [`depute:${BOB}`, /Bob/i],
+  ];
+  for (const [subject] of subjects) {
+    const reader = started.client(visitor());
+    const response = await reader.request("/api/reports", post({ subject, message: MESSAGE }));
+    assert.equal(response.status, 200, subject);
+  }
+  const boss = started.client(visitor());
+  await boss.signIn("boss@example.org");
+  const list = await (await boss.request("/api/admin/reports")).json();
+  for (const [subject, label] of subjects) {
+    const report = list.open.find((item: { subject: string }) => item.subject === subject);
+    assert.ok(report, subject);
+    assert.match(report.label, label, subject);
+  }
+});

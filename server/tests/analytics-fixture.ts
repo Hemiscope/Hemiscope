@@ -218,6 +218,44 @@ export function buildAnalyticsFixture(
     }),
     "",
   );
+  // Another vote of the same dossier on the same day (an amendment) where LFI_NFP is split 6 to 6.
+  insertVote.run(
+    4,
+    "VTANR5L17V4",
+    104,
+    "2025-03-12",
+    "l'amendement n° 7 de Mme Alice à l'article 2 de la proposition de loi relative au droit à l'aide à mourir",
+    0,
+    "SPO",
+    0,
+    "Fin de vie",
+    JSON.stringify({ LFI_NFP: "pour", RN: "contre" }),
+    JSON.stringify({
+      _total: { pour: 6, contre: 6, abstention: 0 },
+      LFI_NFP: { pour: 6, contre: 6, abstention: 0, members: 12 },
+      RN: { pour: 0, contre: 0, abstention: 0, members: 1 },
+    }),
+    "DLR5L17N1",
+  );
+  // The vote on the whole text at its second reading, four months after the first one.
+  insertVote.run(
+    5,
+    "VTANR5L17V5",
+    105,
+    "2025-06-10",
+    "l'ensemble de la proposition de loi relative au droit à l'aide à mourir (deuxième lecture)",
+    1,
+    "SPS",
+    0,
+    "Fin de vie",
+    JSON.stringify({ LFI_NFP: "pour", RN: "contre" }),
+    JSON.stringify({
+      _total: { pour: 9, contre: 3, abstention: 1 },
+      LFI_NFP: { pour: 9, contre: 2, abstention: 1, members: 12 },
+      RN: { pour: 0, contre: 1, abstention: 0, members: 1 },
+    }),
+    "DLR5L17N1",
+  );
   const insertPosition = db.prepare("INSERT INTO vote_positions VALUES (?, ?, ?, ?)");
   ALICES.forEach((_id, index) => {
     insertPosition.run(1, index + 1, "LFI_NFP", index === 11 ? "contre" : "pour");
@@ -225,6 +263,9 @@ export function buildAnalyticsFixture(
       insertPosition.run(2, index + 1, "LFI_NFP", "pour");
     }
     insertPosition.run(3, index + 1, "LFI_NFP", index === 0 ? "abstention" : "pour");
+  });
+  ALICES.forEach((_id, index) => {
+    insertPosition.run(4, index + 1, "LFI_NFP", index < 6 ? "pour" : "contre");
   });
   insertPosition.run(1, 13, "RN", "contre");
   insertPosition.run(3, 13, "RN", "pour");
@@ -255,6 +296,54 @@ export function buildAnalyticsFixture(
   const insertTextVote = db.prepare("INSERT INTO text_votes VALUES (?, ?)");
   insertTextVote.run(1, 1);
   insertTextVote.run(2, 3);
+  insertTextVote.run(1, 4);
+  // The first dossier: its steps, its author and two cosigners, and official seats (Bob sits furthest right).
+  db.prepare("INSERT INTO dossiers VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
+    "DLR5L17N1", "Fin de vie", "proposition", "Proposition de loi ordinaire", "CION_SOC",
+    "https://www.assemblee-nationale.fr/dyn/17/dossiers/dlr5l17n1", 0, 0, "", "", "", "",
+  );
+  const insertStep = db.prepare("INSERT INTO dossier_steps VALUES (?, ?, ?, ?, ?, ?, ?)");
+  insertStep.run("DLR5L17N1", 1, "AN1-DEBATS-SEANCE", "AN", "2025-03-12", "Discussion en séance publique", "PO838901");
+  insertStep.run("DLR5L17N1", 2, "SN1-DEBATS-SEANCE", "SN", "2025-05-20", "Discussion en séance publique", "PO78718");
+  insertStep.run("DLR5L17N1", 3, "AN2-DEBATS-SEANCE", "AN", "2025-06-10", "Discussion en séance publique", "PO838901");
+  insertStep.run("DLR5L17N1", 4, "AN1-DEPOT", "AN", "2025-02-03", "1er dépôt d'une initiative.", "PO838901");
+  insertStep.run("DLR5L17N1", 5, "AN1-COM-FOND-REUNION", "AN", "2025-02-20", "Réunion de commission", "PO419865");
+  insertStep.run("DLR5L17N1", 6, "AN1-COM-FOND-REUNION", "AN", "2025-02-27", "Réunion de commission", "PO419865");
+  insertStep.run("DLR5L17N1", 7, "AN1-COM-FOND-RAPPORT", "AN", "2025-03-05", "Dépôt de rapport", "PO419865");
+  insertStep.run("DLR5L17N1", 8, "AN1", "AN", "", "1ère lecture (1ère assemblée saisie)", "PO838901");
+  // The transport bill is a dossier too (no steps beyond its filing), and a dossier nobody debated has no texts row.
+  db.prepare("INSERT INTO dossiers VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
+    "DLR5L17N2", "Sûreté dans les transports", "projet", "Projet de loi ordinaire", "CION_LOIS", "", 0, 0, "", "", "", "",
+  );
+  db.prepare("INSERT INTO dossiers VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
+    "DLR5L17N3", "Simplification de la vie économique", "projet", "Projet de loi ordinaire", "CION_ECO",
+    "https://www.assemblee-nationale.fr/dyn/17/dossiers/dlr5l17n3", 0, 0, "", "", "", "",
+  );
+  insertStep.run("DLR5L17N3", 1, "AN1-DEPOT", "AN", "2025-04-01", "1er dépôt d'une initiative.", "PO838901");
+  // A dossier whose last step is the reading of the conclusions of a joint committee (CMP).
+  db.prepare("INSERT INTO dossiers VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
+    "DLR5L17N4", "Conclusions de commission mixte", "projet", "Projet de loi ordinaire", "CION_ECO", "", 0, 0, "", "", "", "",
+  );
+  insertStep.run("DLR5L17N4", 1, "CMP-DEBATS-AN-SEANCE", "AN", "2025-07-01", "Discussion en séance publique", "PO838901");
+  // Alice 0 filed an older resolution before « Fin de vie »: her deputy page shows the latest one.
+  db.prepare("INSERT INTO dossiers VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
+    "DLR5L17N5", "Commission d'enquête sur les soins palliatifs", "resolution", "Résolution", "CION_SOC", "", 0, 0, "", "", "", "",
+  );
+  insertStep.run("DLR5L17N5", 1, "AN1-DEPOT", "AN", "2024-11-05", "1er dépôt d'une initiative.", "PO838901");
+  const insertAuthor = db.prepare("INSERT INTO dossier_authors VALUES (?, ?, ?, ?)");
+  insertAuthor.run("DLR5L17N5", "PA1", 1, "author");
+  insertAuthor.run("DLR5L17N1", "PA1", 1, "author");
+  insertAuthor.run("DLR5L17N1", "PA2", 2, "cosigner");
+  insertAuthor.run("DLR5L17N1", "PA13", 13, "cosigner");
+  // The transport bill was filed by a member of the Government, who has no deputy page.
+  insertAuthor.run("DLR5L17N2", "PA14", 14, "author");
+  const insertSeat = db.prepare("INSERT INTO politician_seats VALUES (?, ?, ?)");
+  ALICES.forEach((_id, index) => {
+    if (index < 11) {
+      insertSeat.run(index + 1, 100 + index, "2025-03-12"); // Alice 11 has no seat
+    }
+  });
+  insertSeat.run(13, 5, "2025-03-12");
   const insertTextTheme = db.prepare("INSERT INTO text_themes VALUES (?, ?)");
   for (const [tid, theme] of options.textThemes || []) {
     insertTextTheme.run(tid, theme);

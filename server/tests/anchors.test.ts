@@ -107,3 +107,20 @@ test("each table of contents lists every section of its page", () => {
     assert.deepEqual(listed, sections, name);
   }
 });
+
+test("each « how we count » link of a fiche lands on its own section of the method", () => {
+  const cited = new Map<string, string>([
+    ["vote-page.ts", "seuil"],
+    ["deputy-page.ts", "comparables"],
+  ]);
+  for (const [file, anchor] of cited) {
+    const links = linksOf(path.join(SERVER_SRC, file)).filter((link) => link.page === "/methode");
+    assert.ok(links.some((link) => link.anchor === anchor), `${file} links to /methode#${anchor}`);
+  }
+  const deputy = linksOf(path.join(SERVER_SRC, "deputy-page.ts"));
+  assert.ok(deputy.some((link) => link.page === "/methode" && link.anchor === "themes-discours"), "deputy-page.ts links to /methode#themes-discours");
+  const method = idsOf(["dashboard/methode.html"]);
+  for (const anchor of ["seuil", "comparables", "themes-discours"]) {
+    assert.ok(method.has(anchor), `methode.html has #${anchor}`);
+  }
+});

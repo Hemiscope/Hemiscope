@@ -628,6 +628,12 @@ Script reproductible : [`scripts/spike_commission_presence.py`](scripts/spike_co
   - Chaque ligne de vote du tableau de bord y renvoie (« Qui a voté quoi »).
   - Correctif associé : chaque député garde **la même place** dans l'hémicycle sur tous les écrans, dans l'ordre de son siège officiel (`numPlace`).
   - Reste : la carte de partage d'un scrutin (image OG), la vue par texte (tous les scrutins d'un dossier), et les mises au point de vote.
+- **Fait le 9 décembre 2026 : les fiches texte, scrutin et député·e**, pages rendues par le serveur, hors quota, gardées un jour par Cloudflare (plan `docs/superpowers/plans/2026-12-08-fiches-scrutin-texte-depute.md`).
+  - `/texte/<uid>` : titre, auteur·rices, « Où en est-il », frise du parcours entre l'Assemblée et le Sénat, ce que prévoit le texte (description IA quand elle existe, avec la mention IA), les votes de chaque lecture avec le vote sur l'ensemble, ce que chaque groupe en a dit, la question qui a partagé l'hémicycle, les sources. Une fiche pour chacun des dossiers de la base, débattu ou non.
+  - `/scrutin/<numéro>` : le résultat en dix secondes avec le seuil de majorité expliqué, l'hémicycle, le vote de chaque groupe, les votes du même texte le même jour, la recherche de son député·e, « Ce vote, et après ? » pour un vote sur l'ensemble.
+  - `/depute/<id>` : place dans l'hémicycle, trois repères d'activité en séance, sujets, votes sur l'ensemble d'un texte, écarts au groupe, dernier texte déposé, dernières prises de parole, bouton « Suivre ».
+  - Les cartes de vote, de texte et le détail d'un·e député·e de l'outil, le dernier vote de l'accueil et l'agenda mènent à ces fiches. Les anciennes adresses `/hemicycle?scrutin=N` et `/hemicycle?depute=<id>` continuent de marcher.
+  - Reste : un onglet « Textes » dans le menu, la carte de partage (image OG) de chaque fiche, les positions annoncées confrontées aux votes et les étapes après le vote (R2) sur la fiche texte.
 
 **R3. Agenda et mémoire du sujet** (`/agenda`, plus un bloc « Cette semaine à l'Assemblée » sur l'accueil). **M**
 - Contenu : les points de l'ordre du jour, chacun relié à sa fiche texte ; la mémoire du sujet (débats antérieurs par thème, scrutins, textes liés avec la raison du lien) ; l'état de chaque point, la date de mise à jour et la mention « susceptible d'évoluer ».
@@ -647,7 +653,7 @@ Script reproductible : [`scripts/spike_commission_presence.py`](scripts/spike_co
   - auditions : séparer l'organisme entendu du nom de la personne, pour relier les organisations au répertoire de la HATVP (R22) ;
   - mémoire par thème plus fine (débats antérieurs les plus pertinents, textes liés avec la raison du lien) ;
   - XVIe législature : mémoire légère validée le 30 novembre 2026 (§ 6.2), effort **M** ;
-  - lien vers la fiche texte une fois R1 livrée.
+  - ~~lien vers la fiche texte une fois R1 livrée~~ : fait le 9 décembre 2026, chaque texte de l'agenda dont le dossier est dans la base mène à sa fiche `/texte/<uid>`, sur la page et dans le bloc d'accueil ; les autres gardent leur fiche sur l'agenda.
 
 **R4. Suivre un texte ou un thème.** **S-M**
 - Étendre `follows` à trois types : député, dossier, thème. Événements d'alerte : inscription à l'ordre du jour, vote, CMP, décision du Conseil constitutionnel, promulgation. Mêmes règles de désabonnement en un clic.
@@ -664,6 +670,7 @@ Script reproductible : [`scripts/spike_commission_presence.py`](scripts/spike_co
 
 **R14. Pédagogie.** **S**
 - Page `/glossaire`, infobulles dans les fiches, frise « comment se fait une loi » appliquée au texte consulté.
+- **Fait le 9 décembre 2026 : la frise du parcours** sur la fiche texte (étapes réelles du dossier, en navette entre l'Assemblée et le Sénat, étape en cours et étape à venir), et l'explication « Ce vote, et après ? » sur la fiche d'un vote sur l'ensemble. Reste : la page `/glossaire` et les infobulles.
 
 **R13. Confiance.** **M**
 - Journal public `/corrections` (date, élément corrigé, avant / après, origine du signalement).
@@ -687,6 +694,7 @@ Script reproductible : [`scripts/spike_commission_presence.py`](scripts/spike_co
 
 **R16. Scrutins en clair.** **M**
 - Objet de l'amendement (attribué à son auteur), article visé, sort, avis quand la donnée existe, partout où un scrutin est cité (fiches, alertes, partages).
+- **En partie fait le 9 décembre 2026, avec la fiche scrutin** : le type de vote en mots (sur un amendement, un article, l'ensemble, une motion), le résultat et le seuil de majorité expliqués, les votes du même texte le même jour. Reste l'essentiel de R16 : l'objet de l'amendement selon son auteur, l'article visé et les avis.
 
 **R9. Sa circonscription dans ses interventions.** **M**
 - Échantillon de vérification d'au moins 100 mentions, jugé par IA, désaccords relus ; seuil de 85 % ; mention « un député représente la Nation entière ».

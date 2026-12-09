@@ -1,6 +1,7 @@
-import { mkdtempSync } from "node:fs";
+import { copyFileSync, mkdtempSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { loadConfig, type AppConfig } from "../src/config.ts";
 import { createApp } from "../src/app.ts";
@@ -126,4 +127,71 @@ export async function startTestApp(overrides: Partial<AppConfig> = {}, env: Reco
   }
 
   return { ...started, config, ...client(), client };
+}
+
+// Structural checks shared by the server-rendered fiche pages (SEO and AI reading):
+// one h1, no skipped heading level, a breadcrumb, dated <time> elements and real
+// content in the HTML itself (not behind JavaScript).
+export function assertSemantic(html: string): void {
+  const fail = (message: string): never => {
+    throw new Error(`assertSemantic: ${message}`);
+  };
+  const h1s = html.match(/<h1[\s>]/g) || [];
+  if (h1s.length !== 1) fail(`expected exactly one <h1>, found ${h1s.length}`);
+  let previous = 0;
+  for (const match of html.matchAll(/<h([1-6])[\s>]/g)) {
+    const level = Number(match[1]);
+    if (previous && level > previous + 1) fail(`heading level jumps from h${previous} to h${level}`);
+    previous = level;
+  }
+  if (!/<nav[^>]*aria-label="Fil d'Ariane"/.test(html)) fail(`missing <nav aria-label="Fil d'Ariane">`);
+  for (const match of html.matchAll(/<time\b[^>]*>/g)) {
+    if (!/datetime="\d{4}-\d{2}-\d{2}"/.test(match[0])) fail(`<time> without a valid datetime: ${match[0]}`);
+  }
+  const main = (html.match(/<main[\s\S]*?<\/main>/) || [html])[0];
+  const text = main.replace(/<script[\s\S]*?<\/script>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  if (text.length <= 500) fail(`<main> text is only ${text.length} characters`);
+}
+
+/**
+ * A copy of the analytics fixture with three speaker rows that must never get a fiche:
+ * a silent deputy (valid acteur id, no vote, no speech), the "PA0" placeholder and a
+ * row without acteur id (both with a public vote, so only the acteur id keeps them out).
+ */
+export function phantomDeputiesFixture(): { path: string; ids: { silent: string; pa0: string; noActeur: string } } {
+  const copy = path.join(mkdtempSync(path.join(os.tmpdir(), "hemiscope-deputy-")), "analytics.sqlite");
+  copyFileSync(analyticsFixturePath(), copy);
+  const db = new DatabaseSync(copy);
+  const insert = db.prepare("INSERT INTO politicians VALUES (?, ?, ?, ?, ?)");
+  insert.run(20, "m-silent--lfi-nfp", "M. Silent", "LFI_NFP", "PA20");
+  insert.run(21, "plusieurs-deputes--lfi-nfp", "Plusieurs députés", "LFI_NFP", "PA0");
+  insert.run(22, "m-sans-acteur--rn", "M. Sans acteur", "RN", "");
+  db.prepare("INSERT INTO vote_positions VALUES (1, 21, 'LFI_NFP', 'pour')").run();
+  db.prepare("INSERT INTO vote_positions VALUES (1, 22, 'RN', 'pour')").run();
+  db.close();
+  return { path: copy, ids: { silent: "m-silent--lfi-nfp", pa0: "plusieurs-deputes--lfi-nfp", noActeur: "m-sans-acteur--rn" } };
+}
+
+// A copy of the analytics fixture with a bill the Assemblée rejected on the whole text, at its
+// first reading, and nothing after: its fiches must not promise an adoption to come.
+export const REJECTED = { uid: "DLR5L17N6", number: 106 };
+export function rejectedDossierFixture(): string {
+  const copy = path.join(mkdtempSync(path.join(os.tmpdir(), "hemiscope-rejected-")), "analytics.sqlite");
+  copyFileSync(analyticsFixturePath(), copy);
+  const db = new DatabaseSync(copy);
+  db.prepare("INSERT INTO dossiers VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
+    REJECTED.uid, "Statut de l'élu local", "projet", "Projet de loi ordinaire", "CION_LOIS",
+    "https://www.assemblee-nationale.fr/dyn/17/dossiers/dlr5l17n6", 0, 0, "", "", "", "",
+  );
+  const step = db.prepare("INSERT INTO dossier_steps VALUES (?, ?, ?, ?, ?, ?, ?)");
+  step.run(REJECTED.uid, 1, "AN1-DEPOT", "AN", "2025-04-01", "1er dépôt d'une initiative.", "PO838901");
+  step.run(REJECTED.uid, 2, "AN1-DEBATS-SEANCE", "AN", "2025-04-10", "Discussion en séance publique", "PO838901");
+  db.prepare("INSERT INTO votes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
+    6, "VTANR5L17V6", REJECTED.number, "2025-04-10", "l'ensemble du projet de loi relatif au statut de l'élu local", 0, "SPO", 0,
+    "Statut de l'élu local", JSON.stringify({ LFI_NFP: "contre", RN: "pour" }),
+    JSON.stringify({ _total: { pour: 1, contre: 12, abstention: 0 }, LFI_NFP: { pour: 0, contre: 12, abstention: 0, members: 12 }, RN: { pour: 1, contre: 0, abstention: 0, members: 1 } }),
+    REJECTED.uid,
+  );
+  db.close();
+  return copy;
 }

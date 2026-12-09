@@ -4,7 +4,8 @@
 @font-face { font-family: Manrope; src: url("/assets/manrope.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
 @font-face { font-family: "Bitcount Single"; src: url("/assets/bitcount-single.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 
-:root {
+:root,
+[data-theme="glace"] {
   --brand-nuit: #0B122A; --brand-glace: #F4F7FF; --brand-surligneur: #E9F86B;
   --brand-lavande: #C7C7FF; --brand-indigo: #6B5BFF;
 
@@ -26,6 +27,7 @@
   --vote-pour: var(--brand-surligneur); --vote-contre: var(--brand-nuit);
   --vote-abstention: var(--brand-glace); --vote-contour: var(--brand-nuit);
 }
+/* data-theme="glace" restates the light values so a Glace panel can sit inside a Nuit section. */
 [data-theme="nuit"] {
   --bg-page: var(--brand-nuit); --bg-surface: #141B38; --bg-inverse: var(--brand-glace);
   --text-primary: var(--brand-glace); --text-muted: #B3BAD4; --text-inverse: var(--brand-nuit);
@@ -36,7 +38,8 @@
 
 /* Site additions, not brand colors: an error must read as an error, and
    overlays need the brand colors with transparency. */
-:root {
+:root,
+[data-theme="glace"] {
   --text-danger: #B3261E;
   --bg-soft: color-mix(in srgb, var(--brand-lavande) 14%, var(--bg-surface));
   --bg-overlay: color-mix(in srgb, var(--brand-nuit) 55%, transparent);

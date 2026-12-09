@@ -26,9 +26,10 @@ function current(page: SitePage, target: SitePage): string {
 }
 
 // The dashboard drives sign-in from its own buttons (quota-gate.js finds them
-// by id); every other page links to the dashboard's sign-in dialog.
-function tools(page: SitePage): string {
-  if (page === "deputes" || page === "votes") {
+// by id); every other page links to the dashboard's sign-in dialog. A fiche
+// page marks a dashboard entry as current but has no quota-gate.js: it links.
+function tools(page: SitePage, signInLink: boolean): string {
+  if (!signInLink && (page === "deputes" || page === "votes")) {
     return (
       '<button class="site-signin" id="signInButton" type="button">Se connecter</button>' +
       '<button class="site-account" id="accountButton" type="button" hidden></button>'
@@ -37,14 +38,14 @@ function tools(page: SitePage): string {
   return '<a class="site-signin" href="/hemicycle?connexion=1">Se connecter</a>';
 }
 
-export function siteHeader(page: SitePage): string {
+export function siteHeader(page: SitePage, signInLink = false): string {
   const links = NAV.map(([id, href, label]) => `<a href="${href}"${current(page, id)} data-nav="${id}">${label}</a>`).join("");
   return `<a class="skip-link" href="#contenu">Aller au contenu</a>
     <header class="site-top" data-theme="nuit">
       <div class="site-top-in">
         <a class="site-logo" href="/"${current(page, "accueil")}><img src="/assets/hemiscope-logo-glace.svg" alt="Hemiscope, accueil" width="477" height="52" /></a>
         <nav class="site-nav" id="siteNav" aria-label="Navigation principale">${links}</nav>
-        <div class="site-tools">${tools(page)}</div>
+        <div class="site-tools">${tools(page, signInLink)}</div>
         <button class="site-menu-button" type="button" aria-controls="siteNav" aria-expanded="false">${MENU_ICON}<span>Menu</span></button>
       </div>
     </header>`;
@@ -97,12 +98,13 @@ export function siteFooter(page: SitePage): string {
 // links into a menu on small screens (without it, they simply wrap).
 export const SITE_MENU_SCRIPT = '<script src="/site-menu.js?v=entete-1"></script>';
 
-export function withSiteChrome(html: string, page: SitePage): string {
-  return html.replace(HEADER_SLOT, siteHeader(page)).replace(FOOTER_SLOT, siteFooter(page));
+export function withSiteChrome(html: string, page: SitePage, signInLink = false): string {
+  return html.replace(HEADER_SLOT, siteHeader(page, signInLink)).replace(FOOTER_SLOT, siteFooter(page));
 }
 
 // Which link a served page marks as current. The dashboard opens on the
-// deputies; its votes tab has its own entry (app.js keeps it in sync).
+// deputies; its votes tab has its own entry (app.js keeps it in sync). Each
+// fiche marks the entry of the tool it details.
 export function sitePageOf(relative: string, query: URLSearchParams): SitePage {
   switch (relative) {
     case "accueil.html":
@@ -111,6 +113,13 @@ export function sitePageOf(relative: string, query: URLSearchParams): SitePage {
       return query.get("onglet") === "votes" || query.has("scrutin") ? "votes" : "deputes";
     case "agenda.html":
       return "agenda";
+    case "scrutin.html":
+      return "votes";
+    case "depute.html":
+      return "deputes";
+    // No « Textes » entry in the menu yet.
+    case "texte.html":
+      return "none";
     case "methode.html":
       return "methode";
     case "a-propos.html":

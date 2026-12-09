@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { sitePageOf } from "../src/site-chrome.ts";
 import { startTestApp } from "./helpers.ts";
 
 const DASHBOARD = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "dashboard");
@@ -138,4 +139,19 @@ test("the menu script is served and cached like the other scripts", async () => 
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("content-type"), "text/javascript; charset=utf-8");
   assert.match(await response.text(), /aria-expanded/);
+});
+
+test("each fiche marks the menu entry it belongs to", async () => {
+  const none = new URLSearchParams();
+  assert.equal(sitePageOf("scrutin.html", none), "votes");
+  assert.equal(sitePageOf("depute.html", none), "deputes");
+  // No « Textes » entry in the menu yet: the text page marks none.
+  assert.equal(sitePageOf("texte.html", none), "none");
+  const { request } = await startTestApp();
+  const vote = mainNav(await (await request("/scrutin/101")).text());
+  assert.match(vote, /href="\/hemicycle\?onglet=votes" aria-current="page"/);
+  const deputy = mainNav(await (await request("/depute/m-alice-0--lfi-nfp")).text());
+  assert.match(deputy, /href="\/hemicycle\?onglet=depute" aria-current="page"/);
+  const text = mainNav(await (await request("/texte/DLR5L17N1")).text());
+  assert.doesNotMatch(text, /aria-current/);
 });

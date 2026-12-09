@@ -10,12 +10,19 @@ import { startTestApp } from "./helpers.ts";
 const DASHBOARD = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "dashboard");
 const PAGES = readdirSync(DASHBOARD).filter((name) => name.endsWith(".html"));
 
-test("every color of the site stylesheet comes from the Hemiscope tokens", () => {
-  const css = readFileSync(path.join(DASHBOARD, "styles.css"), "utf8");
-  const hex = css.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
-  const rgb = css.match(/rgba?\(/g) || [];
-  assert.deepEqual(hex, [], "hex colors belong in tokens.css");
-  assert.deepEqual(rgb, [], "rgb() colors belong in tokens.css");
+test("every color of the site stylesheets comes from the Hemiscope tokens", () => {
+  for (const file of ["styles.css", "fiches.css"]) {
+    const css = readFileSync(path.join(DASHBOARD, file), "utf8");
+    const hex = css.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
+    const rgb = css.match(/rgba?\(/g) || [];
+    assert.deepEqual(hex, [], `${file}: hex colors belong in tokens.css`);
+    assert.deepEqual(rgb, [], `${file}: rgb() colors belong in tokens.css`);
+  }
+});
+
+test("the glace theme can be set explicitly", () => {
+  const tokens = readFileSync(path.join(DASHBOARD, "tokens.css"), "utf8");
+  assert.match(tokens, /\[data-theme="glace"\]/);
 });
 
 test("every page loads the tokens, the Hemiscope logo and favicon", () => {
@@ -33,6 +40,7 @@ test("the tokens, fonts and logos are served with their types and cached at the 
   {
     const expected: Record<string, string> = {
       "/tokens.css": "text/css; charset=utf-8",
+      "/fiches.css": "text/css; charset=utf-8",
       "/assets/manrope.woff2": "font/woff2",
       "/assets/bitcount-single.woff2": "font/woff2",
       "/assets/hemiscope-logo-nuit.svg": "image/svg+xml",
@@ -45,6 +53,7 @@ test("the tokens, fonts and logos are served with their types and cached at the 
       assert.equal(response.headers.get("content-type"), type, url);
       assert.ok(edgeMaxAge(url, new URLSearchParams()) > 0, url);
     }
+    assert.equal(edgeMaxAge("/fiches.css", new URLSearchParams()), 86400);
   }
 });
 

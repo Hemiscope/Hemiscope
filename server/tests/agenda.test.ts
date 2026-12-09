@@ -6,7 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
-import { addDays, agendaView, downloadAgenda, hearingList, openAgenda, parisToday } from "../src/agenda.ts";
+import { addDays, Agenda, agendaView, downloadAgenda, hearingList, openAgenda, parisToday } from "../src/agenda.ts";
 import { renderAgenda, renderAgendaTeaser } from "../src/agenda-page.ts";
 import { escapeHtml } from "../src/mailer.ts";
 import { openAnalytics } from "../src/analytics.ts";
@@ -104,7 +104,7 @@ describe("agenda view", () => {
     const [known, fresh] = view.dossiers;
     assert.equal(known.author?.name, "Mme Anne Exemple");
     assert.equal(known.memory?.speeches, 3);
-    assert.equal(known.memory?.votes, 1);
+    assert.equal(known.memory?.votes, 3);
     assert.deepEqual(known.memory?.keyVotes.map((vote) => vote.number), [101]);
     assert.deepEqual(known.themes, [{ id: "fin-de-vie", label: "Fin de vie", speeches: 3, keyVotes: 1 }]);
     assert.deepEqual(fresh.memory, { speeches: 0, sittings: 0, lastDate: "", votes: 0, keyVotes: [] });
@@ -240,6 +240,48 @@ describe("agenda configuration", () => {
     assert.equal(config.agendaPath, path.join(base.DATA_DIR, "agenda.sqlite"));
     assert.equal(loadConfig({ ...base, AGENDA_DB_URL: "off" }).agendaUrl, "");
     assert.throws(() => loadConfig({ ...base, AGENDA_DB_URL: "http://example.org/a.gz" }), /https/);
+  });
+});
+
+// The fixture agenda with DLR1 renamed to a dossier the analytics fixture holds.
+function agendaWithKnownDossier(today: string): string {
+  const file = buildAgendaFixture(today);
+  const db = new DatabaseSync(file);
+  db.prepare("UPDATE agenda_item_dossiers SET dossier_uid = 'DLR5L17N1' WHERE dossier_uid = 'DLR1'").run();
+  db.prepare("UPDATE dossiers SET uid = 'DLR5L17N1' WHERE uid = 'DLR1'").run();
+  db.close();
+  return file;
+}
+
+describe("links to the text pages", () => {
+  const today = "2026-11-17";
+  // Its own handle: openAgenda keeps a single one, which the other suites use.
+  const agenda = new Agenda(agendaWithKnownDossier(today));
+  const analytics = openAnalytics(analyticsFixturePath());
+  assert.ok(analytics);
+  const view = agendaView(agenda, analytics, today);
+  const bundle = loadDashboardData(BUNDLE);
+
+  test("a text has a page only when its dossier is in the analytics base", () => {
+    assert.deepEqual(view.dossiers.map((card) => [card.uid, card.hasPage]), [["DLR5L17N1", true], ["DLR2", false]]);
+    const alone = agendaView(agenda, null, today);
+    assert.ok(alone.dossiers.every((card) => !card.hasPage), "no analytics, no page");
+  });
+
+  test("the agenda leads to the text page when there is one, to its card otherwise", () => {
+    const html = renderAgenda(view, bundle);
+    assert.match(html, /<a class="agenda-item-link" href="\/texte\/DLR5L17N1">Le texte et ce qui en a déjà été dit<\/a>/);
+    assert.match(html, /<a class="agenda-item-short" href="\/texte\/DLR5L17N1">Fin de vie<\/a>/);
+    assert.match(html, /<h3><a href="\/texte\/DLR5L17N1">Fin de vie<\/a><\/h3>/, "the card's title leads to the page");
+    assert.match(html, /<a class="agenda-item-link" href="#texte-DLR2">/);
+    assert.match(html, /<h3>Texte nouveau<\/h3>/);
+    assert.doesNotMatch(html, /\/texte\/DLR2/);
+  });
+
+  test("the home page leads to the text page when there is one, to the agenda otherwise", () => {
+    const week = renderAgendaTeaser(view, bundle);
+    assert.match(week, /<h3[^>]*><a href="\/texte\/DLR5L17N1">Fin de vie<\/a><\/h3>/);
+    assert.match(week, /<h3[^>]*><a href="\/agenda#texte-DLR2">Texte nouveau<\/a><\/h3>/);
   });
 });
 

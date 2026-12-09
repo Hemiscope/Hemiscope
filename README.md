@@ -191,6 +191,30 @@ Open http://127.0.0.1:8000.
   release at start (when its copy is more than three hours old) and every
   three hours, into `DATA_DIR`; a download that does not read back as an
   agenda database leaves the current file in place.
+- Three fiches are rendered by the server from `analytics.sqlite` and the
+  bundle, free (not metered) and kept a day at the edge: `/scrutin/<number>`
+  (a public vote: result, majority threshold, hemicycle, each group's vote,
+  the other votes of the same text that day, a deputy lookup),
+  `/texte/<uid>` (a legislative dossier: authors, journey between the two
+  chambers, AI description when there is one, votes of each reading, what each
+  group said) and `/depute/<id>` (a deputy: seat, three activity markers,
+  topics, final votes, votes against the group, latest speeches, « Suivre »).
+  An unknown or malformed id answers 404 with the site's « not found » page.
+  A fiche that only repeats the official source is `noindex, follow`. The
+  dashboard's vote cards, text cards and deputy detail,
+  the home page's latest vote and the agenda's texts link to them; the older
+  `/hemicycle?scrutin=N` and `/hemicycle?depute=<id>` addresses keep working
+  and name the fiche as their canonical address when it exists.
+- Robots: `/robots.txt` (everything allowed but `/api/`, `/admin` and
+  `/desabonnement`, no rule of its own for AI crawlers), `/sitemap.xml` (an
+  index of `/sitemap-pages.xml`, `-deputes`, `-textes` and `-scrutins`, which
+  list only the indexed fiches, from `Analytics.indexableFiches()`, the same
+  rule as each fiche's `meta robots`) and `/llms.txt` (what the site is, the
+  fiche address templates, the method page and the licences: contents
+  CC BY-SA 4.0, data Licence Ouverte 2.0). All three are kept a day at the
+  edge; the purge after each data refresh updates the sitemap. Declare
+  `https://hemiscope.fr/sitemap.xml` in Google Search Console and Bing
+  Webmaster Tools.
 - `GET /api/communes?q=` (free, same origin, 120 per minute and per IP)
   searches communes by name or postal code; without `communes.json` it
   answers 503 and the dashboard hides the finder.
@@ -250,7 +274,7 @@ may be kept: it adds `Cloudflare-CDN-Cache-Control: max-age=N` (an instruction
 for the edge only, removed before the browser) to GET answers that are the same
 for everyone, and browsers still receive `Cache-Control: no-store`. The rules
 live in `server/src/edge-cache.ts`: home page and agenda 15 minutes; other
-pages, scripts, images, share cards, `/api/votes`, `/api/texts`,
+pages, fiches, `robots.txt`, `llms.txt`, the sitemap, scripts, images, share cards, `/api/votes`, `/api/texts`,
 `/api/vote/<n>` and `/api/communes` one day. Metered analyses
 (`/api/politician`, `/api/party`, `/api/theme`, `/api/assembly`), accounts,
 `/admin`, error answers, answers setting a cookie and campaign links

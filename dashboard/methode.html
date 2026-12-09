@@ -6,7 +6,7 @@
     <title>Méthode · Hemiscope</title>
     <link rel="icon" href="/assets/hemiscope-symbole-nuit.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/tokens.css?v=hemiscope-1" />
-    <link rel="stylesheet" href="/styles.css?v=pages-1" />
+    <link rel="stylesheet" href="/styles.css?v=pages-2" />
     <script src="/site-menu.js?v=entete-1"></script>
   </head>
   <body class="page-body">
@@ -63,7 +63,7 @@
           Chaque intervention est rattachée à des thèmes d’une liste établie à la main (santé, sécurité, fin de vie,
           budget…). Pour éviter les rapprochements hors sujet, un simple mot-clé ne suffit jamais :
         </p>
-        <ol>
+        <ol id="themes-discours">
           <li><strong>Le débat d’abord.</strong> Si le texte débattu (titre du projet ou de la proposition de loi,
             commission saisie) relève clairement d’un thème, toutes les interventions de ce débat y sont rattachées.
             C’est le cas de 86 % des rattachements.</li>
@@ -105,12 +105,18 @@
           <li><strong>Position du groupe :</strong> calculée à partir du décompte réel des voix de ses membres
             (l’option la plus choisie parmi pour, contre et abstention), et non à partir de la position déclarée, qui
             est parfois incohérente dans les données sources.</li>
-          <li><strong>Vote comme son groupe :</strong> part des scrutins où le député a voté comme la majorité de son
-            groupe, parmi ceux où il a voté et où le groupe avait une majorité nette.</li>
+          <li id="comparables"><strong>Vote comme son groupe :</strong> part des scrutins où le député a voté comme la majorité de son
+            groupe, parmi ceux où il a voté et où le groupe avait une majorité nette. Ce sont les « votes comparables »
+            de la fiche de chaque député·e : un scrutin où le groupe est partagé, sans position qui l’emporte, n’en fait
+            pas partie. Ces repères ne comptent que la séance publique.</li>
           <li><strong>Absences :</strong> scrutins clés tenus pendant la période où le député pouvait voter et
             auxquels il n’a pas pris part. Les motions de censure sont exclues : seuls les députés favorables
             votent, ne pas voter n’y est donc pas une absence.</li>
           <li><strong>Votes clés :</strong> votes sur l’ensemble d’un texte et motions de censure.</li>
+          <li id="seuil"><strong>Seuil de majorité :</strong> un texte est adopté s’il obtient plus de la moitié des
+            suffrages exprimés, c’est-à-dire la moitié des voix pour et contre, plus une (arrondie à l’entier
+            inférieur). Les abstentions ne sont pas des suffrages exprimés : elles ne comptent ni pour ni contre.
+            C’est le seuil affiché sur la fiche de chaque scrutin.</li>
           <li><strong>Qui vote quoi :</strong> l’onglet Votes liste tous les scrutins publics, du plus récent au plus
             ancien, par thème (les mêmes règles que pour les débats, appliquées au titre du scrutin et de son texte).
             Pour un scrutin choisi, chaque député prend dans l’hémicycle la couleur de son vote, tel que le publie

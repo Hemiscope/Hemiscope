@@ -77,7 +77,7 @@ test("the latest vote block gives three counts, a neutral outcome and its source
   assert.match(html, /aria-label="40 pour, 60 contre, 10 abstentions"/);
   assert.match(html, /110 votant·es/);
   assert.match(html, /100 suffrages exprimés/);
-  assert.match(html, /href="\/hemicycle\?scrutin=4242"/);
+  assert.match(html, /href="\/scrutin\/4242"/);
   assert.match(html, /href="https:\/\/www\.assemblee-nationale\.fr\/dyn\/17\/scrutins\/4242"/);
   assert.doesNotMatch(html, /style="/, "the CSP forbids inline styles");
 });
@@ -106,7 +106,7 @@ test("the home page shows the latest key vote, the same for every visitor and un
   const home = await (await request("/")).text();
   const vote = section(home, "dernier-vote");
   assert.match(vote, /Le dernier grand vote, expliqué/);
-  assert.match(vote, /href="\/hemicycle\?scrutin=101"/);
+  assert.match(vote, /href="\/scrutin\/101"/);
   assert.match(vote, /<strong>11<\/strong>\s*<span>pour<\/span>/);
   assert.match(vote, />Adopté</);
   const quota = await (await request("/api/quota")).json();
