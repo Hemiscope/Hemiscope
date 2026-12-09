@@ -44,7 +44,7 @@ Cinq cas que les maquettes ne montrent pas et qui casseront la page d'un visiteu
 
 Demande du mainteneur : vérifier que la plateforme est prête pour les moteurs et pour les IA avant de coder. État constaté sur `main` le 9 décembre 2026, puis verdicts.
 
-**État du site.** Pas de `robots.txt`, pas de `sitemap.xml`, pas de `llms.txt`, aucun JSON-LD. L'outil `/hemicycle` est vide sans JavaScript (`<main class="app-shell">` rempli par `app.js`) : un robot n'y lit que les balises OG de `share.ts`. L'accueil, l'agenda, la méthode et les pages fixes sont rendus par le serveur et lisibles. Cloudflare (offre gratuite) ne bloque aucun robot d'IA sur la zone (`ai_bots_protection`, `ai_search`, `ai_training` : `disabled` ; `robots.txt` non géré). La conversion Markdown de Cloudflare n'existe pas sur l'offre gratuite (`content_converter` non modifiable).
+**État du site.** Pas de `robots.txt`, pas de `sitemap.xml`, pas de `llms.txt`, aucun JSON-LD. L'outil `/hemicycle` est vide sans JavaScript (`<main class="app-shell">` rempli par `app.js`) : un robot n'y lit que les balises OG de `share.ts`. L'accueil, l'agenda, la méthode et les pages fixes sont rendus par le serveur et lisibles. Les robots d'IA ne sont pas bloqués. La conversion Markdown à la volée n'est pas disponible derrière le cache.
 
 **Verdicts.**
 
@@ -55,14 +55,14 @@ Demande du mainteneur : vérifier que la plateforme est prête pour les moteurs 
 | Règle d'indexation (valeur ajoutée indexée, copie de la source en `noindex`) | **Impact fort, tâches 3, 5, 7, 10** | 3 144 dossiers sans débat ni vote et 10 000 scrutins d'amendement presque identiques recopient les pages de l'Assemblée. Indexés, ils feraient du site un réservoir de pages minces, et Google juge la qualité au niveau du site entier (politique « scaled content abuse »). Une synthèse IA seule ne suffit pas non plus : c'est l'agrégat de données qui fait la page, l'IA l'enrichit. |
 | Sémantique HTML et `canonical` | **Impact moyen, tâches 2 et 10** | Aide moteurs, IA et lecteurs d'écran ; les liens partagés `/hemicycle?depute=…` désignent la fiche comme `canonical`. |
 | JSON-LD (`BreadcrumbList`, `Legislation`, `Person`) | **Impact moyen, tâches 4, 6, 8** | Fil d'Ariane enrichi dans Google, entités claires pour les IA. Aucun résultat enrichi dédié aux lois : ne pas en attendre plus. |
-| Pages `.md` | **Gain faible, tâche 11, en dernier** | Un agent lit très bien du HTML propre ; le Markdown économise des jetons. Pas de négociation sur `Accept` : Cloudflare gratuit ne tient pas compte de `Vary: Accept` et servirait le Markdown à un navigateur. Donc des URL distinctes `.md`. |
+| Pages `.md` | **Gain faible, tâche 11, en dernier** | Un agent lit très bien du HTML propre ; le Markdown économise des jetons. Pas de négociation sur `Accept` : elle n'est pas fiable derrière le cache, qui pourrait servir le Markdown à un navigateur. Donc des URL distinctes `.md`. |
 | `llms.txt` | **Gadget, mais coûte dix minutes, tâche 10** | Aucun grand moteur ni assistant ne documente sa lecture ; Google dit qu'aucun fichier spécial n'est nécessaire. Gardé comme sommaire pour les agents. |
 | WebMCP | **Gadget aujourd'hui, pas dans ce plan** | Brouillon de groupe communautaire W3C, essai d'origine dans Chrome seulement, aucun assistant ne l'utilise. Le vrai levier IA reste le connecteur MCP de R25 (D-027). |
 | Astro | **Non** | Le serveur rend déjà le HTML : Astro n'ajoute rien au référencement. Il imposerait une étape de build (interdite par `AGENTS.md`), la réécriture de l'accueil et de l'agenda, et une génération statique de 14 000 pages à chaque rafraîchissement des données, ou un mode serveur qui refait ce que fait Hono. |
 
 **Le volume.** Il dope le référencement seulement s'il apporte des faits que personne d'autre n'assemble : vote de chaque député·e, parcours d'un texte, citations sourcées. Environ 1 300 pages indexées et solides valent mieux que 14 000 pages dont 90 % se ressemblent. Ce nombre monte avec le lot nocturne des descriptions IA (19 dossiers décrits aujourd'hui) : chaque texte décrit, débattu ou voté entre seul dans l'index, sans réglage. Les sections écrites par IA restent minoritaires sur chaque page, sourcées et signalées ; le cœur de chaque fiche est de la donnée officielle. Requêtes visées : nom d'un·e député·e plus « vote », titre d'un texte, « scrutin n° ».
 
-Sources : Google, « AI features and your website » (aucun fichier spécial requis) ; Cloudflare, « Markdown for Agents » (offres payantes, `Vary: Accept`) ; brouillon WebMCP du W3C Web Machine Learning CG (4 décembre 2026) ; Google, règles anti-spam « scaled content abuse ».
+Sources : Google, « AI features and your website » (aucun fichier spécial requis) ; Cloudflare, « Markdown for Agents » (`Vary: Accept`) ; brouillon WebMCP du W3C Web Machine Learning CG (4 décembre 2026) ; Google, règles anti-spam « scaled content abuse ».
 
 ---
 
