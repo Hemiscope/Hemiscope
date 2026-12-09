@@ -46,6 +46,7 @@ export function edgeMaxAge(pathname: string, query: URLSearchParams): number {
   if (
     LONG_LIVED.has(pathname) ||
     /^\/assets\/[\w.-]+$/.test(pathname) ||
+    /^\/signature\/img\/[\w.-]+\.png$/.test(pathname) ||
     /^\/og\/[\w./-]+\.png$/.test(pathname) ||
     /^\/api\/vote\/[0-9]{1,6}$/.test(pathname) ||
     /^\/scrutin\/[0-9]{1,6}(?:\.md)?$/.test(pathname) ||

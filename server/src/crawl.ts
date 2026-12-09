@@ -18,10 +18,11 @@ export const VOTE_NUMBER = /^[0-9]{1,6}$/;
 
 const SITEMAP_NS = "http://www.sitemaps.org/schemas/sitemap/0.9";
 
-// No rule of its own for an AI crawler: the site wants to be read and quoted.
-// The training policy (Content-Signal) is left to a later decision.
+// No rule of its own for an AI crawler: the site wants to be read, quoted and
+// learnt from. Content-Signal (contentsignals.org) says so for every use,
+// training included (maintainer's decision, 9 December 2026).
 export function robotsTxt(origin: string): string {
-  return ["User-agent: *", "Allow: /", "Disallow: /api/", "Disallow: /admin", "Disallow: /desabonnement", "", `Sitemap: ${origin}/sitemap.xml`, ""].join("\n");
+  return ["User-agent: *", "Content-Signal: search=yes, ai-input=yes, ai-train=yes", "Allow: /", "Disallow: /api/", "Disallow: /admin", "Disallow: /desabonnement", "", `Sitemap: ${origin}/sitemap.xml`, ""].join("\n");
 }
 
 function lastmodTag(lastmod: string): string {
