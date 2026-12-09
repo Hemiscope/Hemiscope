@@ -6,7 +6,7 @@
 
 **Architecture :** chaque fiche suit le modèle de l'agenda (`server/src/agenda-page.ts`) : un gabarit HTML statique dans `dashboard/` avec un emplacement `<!-- fiche -->`, une vue de données dans `Analytics`, une fonction de rendu pure qui renvoie du HTML, une route dans `app.ts`, un cache Cloudflare d'un jour. Les briques communes (marques de vote, barre de résultat, hémicycle en SVG, mention IA, sources) vivent dans `server/src/fiche-parts.ts`. Le seul JavaScript client (`dashboard/fiches.js`) améliore la page sans être nécessaire à sa lecture : chercher son député·e sur la fiche scrutin, choisir un groupe sur la fiche texte, suivre un·e député·e.
 
-**Tech :** Node 22, Hono, `node:sqlite`, TypeScript exécuté par `--experimental-strip-types`, tests `node:test` ; HTML, CSS et JS sans build.
+**Tech :** Node 22 (pas d'Astro : voir le volet SEO et IA), Hono, `node:sqlite`, TypeScript exécuté par `--experimental-strip-types`, tests `node:test` ; HTML, CSS et JS sans build.
 
 **Spec :** maquettes `design/maquettes/fiches-v2/` du dépôt privé `Hemiscope/strategie` (PR strategie #4 : `scrutin.html`, `texte.html`, `depute.html`, `fiches.css`, `hemi.js`, `tokens.css`) et leurs captures 390 et 1440 px ; `design/DESIGN.md` du même dépôt ; esquisse P3 de `docs/superpowers/plans/2026-12-01-roadmap-index.md` ; `roadmap.md` R1, R6, R8, R14, R16. Le dépôt privé se clone à côté (`../strategie`). **Ne copiez aucun fichier du dépôt privé tel quel dans ce dépôt** : on porte le CSS et le balisage, on ne recopie ni les données d'exemple ni les commentaires de travail.
 
@@ -26,6 +26,8 @@
 - La page d'accueil ne montre que des fonctions en ligne ; toute PR qui ajoute ou change un bloc d'accueil le dit dans sa description (`data-feature`).
 - Une route nouvelle n'est cachée par Cloudflare que si `edge-cache.ts` l'autorise : jamais une réponse qui dépend du visiteur.
 - Les descriptions IA de textes respectent `config.showUnreviewedTexts` exactement comme `/api/texts`.
+- Référencement et lecture par les IA (volet du 9 décembre 2026, ci-dessous) : tout le contenu d'une fiche est dans le HTML servi, jamais derrière du JavaScript ; un seul `h1`, aucun saut de niveau de titre, chaque section a un `h2` ; dates en `<time datetime="AAAA-MM-JJ">` ; fil d'Ariane en `<nav aria-label="Fil d'Ariane">` ; `link rel="canonical"`, `meta description` et JSON-LD sur chaque fiche ; `meta robots` selon la règle d'indexation.
+- Règle d'indexation : indexées = les 646 fiches député·e, les fiches texte d'un dossier débattu ou voté (317 sur 3 461), les fiches scrutin d'un vote sur l'ensemble, d'une motion ou d'un scrutin clé (environ 300 sur 10 271). Toutes les autres fiches existent, sont reliées, mais portent `noindex, follow` et restent hors du plan de site.
 
 ## Points de vigilance
 
@@ -36,6 +38,30 @@ Cinq cas que les maquettes ne montrent pas et qui casseront la page d'un visiteu
 3. **Député·e sans numéro de siège, ancien·ne député·e, membre du Gouvernement** : le siège manquant va en fin de son groupe ; un mandat terminé affiche « Ancien·ne député·e » et pas de place en Surligneur ; un identifiant `GOUV` répond 404 (tâche 8).
 4. **Identifiant d'URL invalide ou inconnu** (`/scrutin/0`, `/scrutin/9999999`, `/texte/<script>`, `/depute/inconnu`) : 404 avec la page « introuvable » du site, jamais une erreur 500, jamais une valeur de l'URL réécrite sans échappement (tâches 4, 6, 8).
 5. **Égalité ou absence de majorité dans un groupe** : la position du groupe est vide, affichée « Partagé », jamais attribuée à un camp (tâche 3, `groups with a tie get no position`).
+
+## Volet SEO et IA (ajouté le 9 décembre 2026)
+
+Demande du mainteneur : vérifier que la plateforme est prête pour les moteurs et pour les IA avant de coder. État constaté sur `main` le 9 décembre 2026, puis verdicts.
+
+**État du site.** Pas de `robots.txt`, pas de `sitemap.xml`, pas de `llms.txt`, aucun JSON-LD. L'outil `/hemicycle` est vide sans JavaScript (`<main class="app-shell">` rempli par `app.js`) : un robot n'y lit que les balises OG de `share.ts`. L'accueil, l'agenda, la méthode et les pages fixes sont rendus par le serveur et lisibles. Cloudflare (offre gratuite) ne bloque aucun robot d'IA sur la zone (`ai_bots_protection`, `ai_search`, `ai_training` : `disabled` ; `robots.txt` non géré). La conversion Markdown de Cloudflare n'existe pas sur l'offre gratuite (`content_converter` non modifiable).
+
+**Verdicts.**
+
+| Sujet | Verdict | Pourquoi |
+| --- | --- | --- |
+| Rendu serveur, zéro contenu derrière du JS | **Impact fort, fait par ce plan** | Les fiches sont rendues par le serveur. C'est le gain principal : aujourd'hui aucune page de détail n'est lisible par un robot. |
+| `sitemap.xml` et `robots.txt` | **Impact fort, tâche 10** | Sans plan de site, Google découvre mal 1 300 pages profondes. Coût : une heure. |
+| Règle d'indexation (pages minces en `noindex`) | **Impact fort, tâches 4, 6, 8, 10** | 3 144 dossiers sans débat ni vote et 10 000 scrutins d'amendement presque identiques feraient du site un réservoir de pages minces. Google juge la qualité au niveau du site entier (politique « scaled content abuse »). |
+| Sémantique HTML et `canonical` | **Impact moyen, tâches 2 et 10** | Aide moteurs, IA et lecteurs d'écran ; les liens partagés `/hemicycle?depute=…` désignent la fiche comme `canonical`. |
+| JSON-LD (`BreadcrumbList`, `Legislation`, `Person`) | **Impact moyen, tâches 4, 6, 8** | Fil d'Ariane enrichi dans Google, entités claires pour les IA. Aucun résultat enrichi dédié aux lois : ne pas en attendre plus. |
+| Pages `.md` | **Gain faible, tâche 11, en dernier** | Un agent lit très bien du HTML propre ; le Markdown économise des jetons. Pas de négociation sur `Accept` : Cloudflare gratuit ne tient pas compte de `Vary: Accept` et servirait le Markdown à un navigateur. Donc des URL distinctes `.md`. |
+| `llms.txt` | **Gadget, mais coûte dix minutes, tâche 10** | Aucun grand moteur ni assistant ne documente sa lecture ; Google dit qu'aucun fichier spécial n'est nécessaire. Gardé comme sommaire pour les agents. |
+| WebMCP | **Gadget aujourd'hui, pas dans ce plan** | Brouillon de groupe communautaire W3C, essai d'origine dans Chrome seulement, aucun assistant ne l'utilise. Le vrai levier IA reste le connecteur MCP de R25 (D-027). |
+| Astro | **Non** | Le serveur rend déjà le HTML : Astro n'ajoute rien au référencement. Il imposerait une étape de build (interdite par `AGENTS.md`), la réécriture de l'accueil et de l'agenda, et une génération statique de 14 000 pages à chaque rafraîchissement des données, ou un mode serveur qui refait ce que fait Hono. |
+
+**Le volume.** Il dope le référencement seulement s'il apporte des faits que personne d'autre n'assemble : vote de chaque député·e, parcours d'un texte, citations sourcées. Environ 1 300 pages indexées et solides valent mieux que 14 000 pages dont 90 % se ressemblent. Les sections écrites par IA restent minoritaires sur chaque page, sourcées et signalées ; le cœur de chaque fiche est de la donnée officielle. Requêtes visées : nom d'un·e député·e plus « vote », titre d'un texte, « scrutin n° ».
+
+Sources : Google, « AI features and your website » (aucun fichier spécial requis) ; Cloudflare, « Markdown for Agents » (offres payantes, `Vary: Accept`) ; brouillon WebMCP du W3C Web Machine Learning CG (4 décembre 2026) ; Google, règles anti-spam « scaled content abuse ».
 
 ---
 
@@ -81,6 +107,8 @@ Cinq cas que les maquettes ne montrent pas et qui casseront la page d'un visiteu
   - `aiQuotesNotice(): string` : « Citations choisies par une IA dans le compte rendu, non relues. Les sigles et le vote du groupe viennent de l'Assemblée. » et le lien « Notre méthode », pour « Ce que chaque groupe en a dit » et « La question qui a partagé l'hémicycle ».
   - Les types `VotePosition` et `VoteCounts` sont déclarés ici et importés par `analytics.ts` avec `import type`.
   - `sourcesSection(lines: string[], reportSubject: string): string` : section « Sources » terminée par « Une erreur ? Signalez-la, nous corrigeons et datons chaque correction. », où « Signalez-la » est un `<button data-report-subject="<reportSubject>">` (sujets admis par `parseReport` : `scrutin:<n>`, `textes:<uid>`, `depute:<id>`). `fiches.js` `initReport(button)` ouvre un petit formulaire (message, e-mail facultatif, champ piège `website`) qui poste sur `POST /api/reports` avec `page: ""`.
+  - `pageHead(meta: { title: string; description: string; canonical: string; index: boolean; jsonLd: object[]; markdown?: string }): string` : balises à insérer dans `<head>` : `<title>`, `meta description`, `link rel="canonical"` (adresse absolue sur `config.baseURL`, comme `share.ts`), `meta robots` (`index, follow` ou `noindex, follow`), OG de base, un `<script type="application/ld+json">` par objet (JSON échappé : `<` devient `\u003c`), et `link rel="alternate" type="text/markdown"` si `markdown` est donné.
+  - `breadcrumbLd(items: Array<[string, string]>): object` : `BreadcrumbList` schema.org à partir de paires (libellé, chemin).
   - `notFoundPage(): string` : contenu de `<main>` pour une fiche introuvable (« Cette fiche n'existe pas », lien vers l'accueil et vers `/hemicycle`), servi avec le statut 404 dans le gabarit de la fiche, sans cache.
 
 - [ ] **Étape 1 : écrire les tests qui échouent.**
@@ -139,6 +167,14 @@ test("the report button carries a subject the report API accepts", () => {
   assert.match(sourcesSection(["x"], "scrutin:10227"), /data-report-subject="scrutin:10227"/);
 });
 
+test("the page head carries canonical, robots and escaped JSON-LD", () => {
+  const head = pageHead({ title: "T", description: "D", canonical: "https://hemiscope.fr/texte/DL1", index: false,
+    jsonLd: [{ "@type": "Thing", name: "</script><x>" }] });
+  assert.match(head, /<link rel="canonical" href="https:\/\/hemiscope\.fr\/texte\/DL1" \/>/);
+  assert.match(head, /<meta name="robots" content="noindex, follow" \/>/);
+  assert.doesNotMatch(head, /<\/script><x>/);
+});
+
 test("the result bar marks the threshold and sizes the segments by votes", () => {
   const html = resultBar({ pour: 203, contre: 0, abstention: 99, nonVotants: 272, exprimes: 203 });
   assert.match(html, /seuil : 102/);
@@ -147,6 +183,7 @@ test("the result bar marks the threshold and sizes the segments by votes", () =>
 ```
 
 - [ ] **Étape 2 : lancer `cd server && node --test tests/fiche-parts.test.ts`.** Attendu : échec (module absent).
+- [ ] **Étape 2 bis : ajouter à `server/tests/helpers.ts`** `assertSemantic(html: string): void`, réutilisé par les tâches 4, 6 et 8 : exactement un `<h1`, aucun saut de niveau (un `h3` suit un `h2`), un `<nav aria-label="Fil d'Ariane">`, chaque `<time` a un `datetime="\d{4}-\d{2}-\d{2}"`, le texte du `<main>` sans ses `<script>` dépasse 500 caractères (le contenu est dans le HTML).
 - [ ] **Étape 3 : implémenter `server/src/fiche-parts.ts`** selon les signatures ci-dessus. `voteLabel` : une expression par cas testé, sur les apostrophes droite et typographique ; on retire la queue « de la proposition de loi… (…lecture). » ou « du projet de loi… ».
 - [ ] **Étape 4 : relancer.** Attendu : PASS.
 - [ ] **Étape 5 : commit** `"Fiches : briques de rendu communes (marques de vote, hémicycle, seuil, mention IA)"`.
@@ -174,6 +211,7 @@ export type VotePage = {
   dossier: { uid: string; title: string; reading: string } | null;
   sameDay: Array<{ number: number; label: string; adopted: boolean; pour: number; contre: number; abstention: number }>;
   dossierUrl: string | null;
+  indexable: boolean;                           // vote sur l'ensemble, motion (MOC) ou scrutin clé (is_key)
 };
 votePage(number: number): VotePage | null
 ```
@@ -192,7 +230,7 @@ votePage(number: number): VotePage | null
 ### Tâche 4 : page scrutin `/scrutin/<numéro>`
 
 **Fichiers :**
-- Créer : `dashboard/scrutin.html` (gabarit : `<head>` comme `agenda.html` plus `fiches.css` et `fiches.js` en `defer`, `<!-- site-header -->`, `<main id="contenu">` avec `<!-- fiche -->`, `<!-- site-footer -->`)
+- Créer : `dashboard/scrutin.html` (gabarit : `<head>` comme `agenda.html`, `<title>` et description remplacés par un emplacement `<!-- head -->`, plus `fiches.css` et `fiches.js` en `defer`, `<!-- site-header -->`, `<main id="contenu">` avec `<!-- fiche -->`, `<!-- site-footer -->`)
 - Créer : `server/src/vote-page.ts`, `dashboard/fiches.js`
 - Modifier : `server/src/app.ts` (route, `STATIC_FILES` pour `/fiches.js`), `server/src/edge-cache.ts`, `server/src/site-chrome.ts`
 - Test : `server/tests/vote-page.test.ts`
@@ -201,13 +239,13 @@ votePage(number: number): VotePage | null
 - Consomme : `Analytics.votePage` (tâche 3), `fiche-parts.ts` (tâche 2), bundle (`parties` : sigle, nom, couleur).
 - Produit :
   - `renderVotePage(page: VotePage, bundle: DashboardBundle | null): string` : le contenu de `<main>`, sections dans l'ordre de la maquette : en-tête Glace (fil d'Ariane « Accueil › Votes › Scrutin n° N », sur-titre type de vote et thème, `h1` = titre du dossier sinon `label`, passé par `highlightTail`, phrase de résultat, issue neutre, date avec jour, hémicycle et légende) ; « Le résultat en dix secondes » (`resultBar`, phrase du seuil, phrase des non-votant·es) ; « Le vote de chaque groupe » ; « Ce qui s'est joué avant ce vote » (5 premiers de `sameDay`, lien « Voir les N votes » vers la fiche texte) ; « Et votre député·e, qu'a-t-il ou elle voté ? » ; « Ce vote, et après ? » seulement pour un vote sur l'ensemble d'un dossier ; « Sources ».
-  - `withVotePage(html: string, page: VotePage | null, bundle): string` : remplace `<!-- fiche -->`, le `<title>` (« Qui a voté quoi au scrutin n° N · Hemiscope », même titre que `pageTitle()` de `app.js`) et ajoute `<meta name="description">`, `og:title`, `og:url`, `og:image` = `/og/accueil.png`.
+  - `withVotePage(html: string, page: VotePage | null, bundle): string` : remplace `<!-- fiche -->` et `<!-- head -->` par `pageHead` : titre « Qui a voté quoi au scrutin n° N · Hemiscope » (même titre que `pageTitle()` de `app.js`), description = la phrase de résultat, `index = page.indexable`, JSON-LD = `breadcrumbLd` plus un `WebPage` dont `about` est le dossier (`Legislation`, `url` = `/texte/<uid>`) quand il existe, `og:image` = `/og/accueil.png`.
   - Route `GET /scrutin/:number{[0-9]{1,6}}` ; 404 avec `notFoundPage()` sinon. `SitePage` du gabarit : `"votes"`.
   - `edgeMaxAge` : `/^\/scrutin\/[0-9]{1,6}$/` → un jour.
   - `fiches.js` : `initDeputyLookup(root: HTMLElement)` lit le JSON embarqué `<script type="application/json" id="vote-positions">` (`[{id, name, party, place, position}]`) et `/api/communes` (déjà servi), filtre par nom ou commune à chaque frappe, affiche au plus 8 lignes avec `voteMark` côté client (même sprite). Sans JavaScript, la section affiche un lien vers `/hemicycle?onglet=votes&scrutin=N`.
   - « Ce vote, et après ? » : trois questions fixes, choisies par l'état du dossier (texte de la maquette ; « Pourquoi une deuxième lecture ? » seulement si la lecture est la deuxième ; dernière réponse « promulgué » si `dossiers.promulgated` est rempli).
 
-- [ ] **Étape 1 : tests qui échouent** (`vote-page.test.ts`, avec `startTestApp`) : `serves the vote page with its counts, threshold and hemicycle` (statut 200, `<h1`, `seuil : `, autant de `<use ` dans `.hemi` que de député·es, `Cloudflare-CDN-Cache-Control: max-age=86400`) ; `renders a vote that belongs to no dossier` (aucun `Voir la fiche du texte`, aucun `Ce vote, et après`) ; `answers 404 for an unknown or malformed number` (`/scrutin/0`, `/scrutin/9999999`, `/scrutin/abc`) ; `one highlight per page` (`(html.match(/class="hl"/g) || []).length === 1`) ; `the result names no winner in colour` (l'issue porte la classe neutre `.outcome`, pas `.hl`) ; `the vote positions are embedded for the lookup and escaped` (un nom de la fixture avec `<` ressort échappé dans le JSON : `<`).
+- [ ] **Étape 1 : tests qui échouent** (`vote-page.test.ts`, avec `startTestApp`) : `serves the vote page with its counts, threshold and hemicycle` (statut 200, `<h1`, `seuil : `, autant de `<use ` dans `.hemi` que de député·es, `Cloudflare-CDN-Cache-Control: max-age=86400`) ; `renders a vote that belongs to no dossier` (aucun `Voir la fiche du texte`, aucun `Ce vote, et après`) ; `answers 404 for an unknown or malformed number` (`/scrutin/0`, `/scrutin/9999999`, `/scrutin/abc`) ; `one highlight per page` (`(html.match(/class="hl"/g) || []).length === 1`) ; `the result names no winner in colour` (l'issue porte la classe neutre `.outcome`, pas `.hl`) ; `the vote positions are embedded for the lookup and escaped` (un nom de la fixture avec `<` ressort échappé dans le JSON : `\u003c`) ; `the vote page passes assertSemantic` ; `only final, motion and key votes are indexable` (vote d'amendement de la fixture : `noindex, follow`).
 - [ ] **Étape 2 : lancer le test.** Attendu : échec (404 sur la route).
 - [ ] **Étape 3 : implémenter** gabarit, `vote-page.ts`, route, cache, `fiches.js`. Le JSON embarqué s'échappe avec `JSON.stringify(...).replace(/</g, "\\u003c")`.
 - [ ] **Étape 4 : relancer.** Attendu : PASS.
@@ -239,6 +277,8 @@ export type DossierPage = {
                  questions: Array<{ question: string; positions: Array<{ group: string; quote: string; author: string; date: string; url: string }> }>;
                  groups: Array<{ group: string; these: Quote[]; arguments: Quote[]; mesures: Quote[] }>;
                  generatedOn: string } | null;
+  indexable: boolean;                                        // texte débattu (ligne `texts`) ou au moins un scrutin
+  filedOn: string;                                           // date du dépôt, pour `legislationDate`
   readings: Array<{ label: string; date: string; final: { number: number; adopted: boolean; pour: number; contre: number; abstention: number } | null; votes: Array<{ number: number; label: string; adopted: boolean; pour: number; contre: number; abstention: number }> }>;
 };
 dossier(uid: string, options: { showUnreviewed: boolean }): DossierPage | null
@@ -268,10 +308,10 @@ dossier(uid: string, options: { showUnreviewed: boolean }): DossierPage | null
 - Produit :
   - `renderTextPage(page: DossierPage, bundle): string`, sections dans l'ordre validé : en-tête Nuit (fil d'Ariane « Accueil › Textes de loi › <titre> », type et thème, `h1` par `highlightTail`, chapô = première phrase de `provides` si la description existe, sinon rien, encart « Où en est-il », trois chiffres) ; « Qui l'a déposé » juste après l'en-tête ; « Son parcours, de l'Assemblée au Sénat » (frise en navette : colonnes Assemblée et Sénat, zigzag SVG, étape en cours avec la marge intérieure du dernier état de la maquette, étape « À venir ») ; « Ce que prévoit le texte » (`aiNotice`, une carte par mesure avec sa source citée et son lien vers le compte rendu) ; « Les votes sur ce texte » (vote sur l'ensemble de la dernière lecture avec `resultBar` et lien vers `/scrutin/N`, puis une liste repliable `<details>` par lecture) ; « Ce que chaque groupe en a dit » (section Nuit : hémicycle par secteurs de groupes, rangée de sigles en boutons, panneau `data-theme="glace"` avec position = grande citation, arguments en cartes blanches, demandes en carte Lavande, vote du groupe dans l'en-tête du panneau) ; « La question qui a partagé l'hémicycle » ; « Sources ». Les sections dont la donnée manque ne sont pas rendues.
   - Sans JavaScript, « Ce que chaque groupe en a dit » montre tous les panneaux à la suite ; `fiches.js` `initGroupPicker(root: HTMLElement)` n'en garde qu'un visible, relie secteurs et sigles (`aria-pressed`), flèches gauche et droite du clavier, défilement horizontal des sigles sous 960 px.
-  - `withTextPage(html, page, bundle)` : `<title>` « <titre> · Hemiscope », `meta description` = chapô ou « Le parcours, les votes et les débats de ce texte à l'Assemblée nationale. », OG comme la tâche 4.
+  - `withTextPage(html, page, bundle)` : `pageHead` avec `<title>` « <titre> · Hemiscope », description = chapô ou « Le parcours, les votes et les débats de ce texte à l'Assemblée nationale. », `index = page.indexable`, JSON-LD = `breadcrumbLd` plus `Legislation` (`name`, `legislationIdentifier` = uid, `legislationDate` = `filedOn`, `legislationType` = `kind`, `legislationPassedBy` = Assemblée nationale quand le texte est adopté, `sameAs` = `url` du dossier officiel), OG comme la tâche 4.
   - Route `GET /texte/:uid{DL[A-Z0-9]{2,30}}` ; `edgeMaxAge` : `/^\/texte\/DL[A-Z0-9]{2,30}$/` → un jour.
 
-- [ ] **Étape 1 : tests qui échouent** : `serves the text page in the validated order` (positions croissantes des titres « Qui l'a déposé », « Son parcours », « Ce que prévoit le texte », « Les votes sur ce texte », « Ce que chaque groupe en a dit », « Sources ») ; `renders a dossier with no debate, no vote and no description` (`DLR5L17N2` : 200, ni « Ce que prévoit », ni « Les votes sur ce texte », aucun `<h2>` suivi d'une section vide) ; `each AI-written section carries its notice and none names a model` (`aiNotice` sur « Ce que prévoit », `aiQuotesNotice` sur les deux sections de citations) ; `the same template for every group` (chaque panneau a les trois rubriques dans le même ordre, rubrique vide omise) ; `answers 404 for an unknown or malformed uid` (`/texte/DLINCONNU`, `/texte/%3Cscript%3E`) ; `hides the description when TEXTS_SHOW_UNREVIEWED=0`.
+- [ ] **Étape 1 : tests qui échouent** : `serves the text page in the validated order` (positions croissantes des titres « Qui l'a déposé », « Son parcours », « Ce que prévoit le texte », « Les votes sur ce texte », « Ce que chaque groupe en a dit », « Sources ») ; `renders a dossier with no debate, no vote and no description` (`DLR5L17N2` : 200, ni « Ce que prévoit », ni « Les votes sur ce texte », aucun `<h2>` suivi d'une section vide) ; `each AI-written section carries its notice and none names a model` (`aiNotice` sur « Ce que prévoit », `aiQuotesNotice` sur les deux sections de citations) ; `the same template for every group` (chaque panneau a les trois rubriques dans le même ordre, rubrique vide omise) ; `answers 404 for an unknown or malformed uid` (`/texte/DLINCONNU`, `/texte/%3Cscript%3E`) ; `hides the description when TEXTS_SHOW_UNREVIEWED=0` ; `the text page passes assertSemantic` ; `a dossier with no debate and no vote is noindex` ; `the Legislation JSON-LD names the official dossier`.
 - [ ] **Étape 2 : lancer.** Attendu : échec.
 - [ ] **Étape 3 : implémenter.**
 - [ ] **Étape 4 : relancer.** Attendu : PASS.
@@ -328,9 +368,9 @@ deputyPage(id: string): DeputyPage | null
   - `renderDeputyPage(page: DeputyPage, bundle): string`, sections de la maquette : en-tête Nuit sans portrait (nom en `h1` sans surligneur, groupe en pastille, circonscription, bouton « Suivre son activité », lien « Sa fiche à l'Assemblée », phrase d'aide sur l'e-mail, hémicycle de tous les sièges avec le sien en Surligneur et la phrase « Sa place, avec son groupe, à <gauche | au centre | à droite> de l'hémicycle », déduite du tiers de l'hémicycle où tombe le siège) ; « Son activité en séance, depuis <mois année> » (trois repères) ; « Les sujets dont elle ou il <span class="hl">parle le plus</span> » (seul surligneur de la page) ; « Ses votes sur les textes importants » ; « Quand elle ou il a voté autrement que son groupe » ; carte « Texte déposé » ; « Ses dernières prises de parole » ; bande « Lire ces chiffres sans se tromper » (trois questions de la maquette, mot pour mot) ; « Sources ». Accords : « elle » / « il » uniquement si la civilité de `politicians.name` (« Mme » ou « M. ») le dit, sinon « elle ou il ».
   - Le bouton « Suivre » est un `<button data-follow="<id>">` dans le HTML caché ; `fiches.js` `initFollow(button)` lit `/api/follows` (non caché), bascule l'état, et pour un visiteur non connecté ouvre la connexion de `quota-gate.js` (ou renvoie vers `/hemicycle?connexion=1`).
   - Route `GET /depute/:id{[a-z0-9-]{3,80}}` ; `edgeMaxAge` : `/^\/depute\/[a-z0-9-]{3,80}$/` → un jour.
-  - `<title>` = celui de `pageTitle()` de `app.js` ; `og:image` = la carte existante `/og/depute/<id>.png`.
+  - `pageHead` : `<title>` = celui de `pageTitle()` de `app.js`, toujours indexée, JSON-LD = `breadcrumbLd` plus `Person` (`name`, `jobTitle` « Député·e », `memberOf` = Assemblée nationale et le groupe, `sameAs` = sa fiche officielle sur assemblee-nationale.fr), `og:image` = la carte existante `/og/depute/<id>.png`.
 
-- [ ] **Étape 1 : tests qui échouent** : `serves the deputy page with three markers and no ranking word` (aucun « meilleur », « pire », « classement » hors de la question « Pourquoi aucun classement ? ») ; `the deputy's seat is the only highlighted seat` ; `a deputy without a seat number is still drawn, last of the group` ; `a former deputy is shown as such, without a highlighted seat` ; `answers 404 for a government member, an unknown id or a malformed id` ; `the cached page holds no personal data` (la réponse ne contient ni e-mail ni état de suivi, et porte `max-age=86400`) ; `one highlight per page`.
+- [ ] **Étape 1 : tests qui échouent** : `serves the deputy page with three markers and no ranking word` (aucun « meilleur », « pire », « classement » hors de la question « Pourquoi aucun classement ? ») ; `the deputy's seat is the only highlighted seat` ; `a deputy without a seat number is still drawn, last of the group` ; `a former deputy is shown as such, without a highlighted seat` ; `answers 404 for a government member, an unknown id or a malformed id` ; `the cached page holds no personal data` (la réponse ne contient ni e-mail ni état de suivi, et porte `max-age=86400`) ; `one highlight per page` ; `the deputy page passes assertSemantic and carries a Person JSON-LD`.
 - [ ] **Étape 2 : lancer.** Attendu : échec.
 - [ ] **Étape 3 : implémenter.**
 - [ ] **Étape 4 : relancer.** Attendu : PASS.
@@ -353,10 +393,48 @@ deputyPage(id: string): DeputyPage | null
 - [ ] **Étape 4 : lancer les deux suites complètes**, Python et serveur. Attendu : PASS (hors « launch carousel », préexistant).
 - [ ] **Étape 5 : commit** `"Fiches : liens depuis l'outil, l'accueil et l'agenda"`. Description de PR : bloc d'accueil changé = `data-feature` du dernier vote (lien), aucun bloc ajouté ni retiré.
 
-### Tâche 10 : mémoire du projet (dépôt privé, PR séparée)
+### Tâche 10 : plan de site, robots.txt, llms.txt et adresses canoniques
+
+**Fichiers :**
+- Créer : `server/src/crawl.ts`
+- Modifier : `server/src/app.ts` (routes), `server/src/edge-cache.ts`, `server/src/share.ts` (le `canonical` des liens `/hemicycle?depute=<id>` et `?scrutin=<n>` désigne la fiche), `dashboard/index.html` (`<noscript>` qui renvoie vers les fiches et l'agenda), `README.md`
+- Test : `server/tests/crawl.test.ts`
+
+**Interfaces :**
+- Consomme : `Analytics` (requêtes de liste des fiches indexables, mêmes critères que `indexable` des tâches 3 et 5), `meta.lastDate` pour `lastmod`.
+- Produit :
+  - `robotsTxt(origin: string): string` : `User-agent: *`, `Allow: /`, `Disallow: /api/`, `Disallow: /admin`, `Disallow: /desabonnement`, puis `Sitemap: <origin>/sitemap.xml`. Aucune règle propre à un robot d'IA : la plateforme veut être lue et citée. La politique d'entraînement (`Content-Signal`) se règle plus tard, par décision du mainteneur.
+  - `sitemapIndex(origin: string, lastmod: string): string` et `sitemapPart(kind: "deputes" | "textes" | "scrutins" | "pages", origin: string, urls: Array<{ path: string; lastmod: string }>): string` ; seules les fiches indexables y figurent, plus `/`, `/agenda`, `/methode`, `/a-propos`.
+  - `llmsTxt(origin: string): string` : titre, une phrase sur Hemiscope, liens vers `/methode`, les gabarits d'URL des trois fiches et leur variante `.md` (tâche 11), la licence des contenus (CC BY-SA 4.0) et des données (Licence Ouverte 2.0).
+  - Routes `GET /robots.txt`, `/sitemap.xml`, `/sitemap-<kind>.xml`, `/llms.txt`, avec le bon `Content-Type`, cachées un jour.
+
+- [ ] **Étape 1 : tests qui échouent** : `robots.txt points to the sitemap and keeps the API out` ; `the sitemap lists only indexable fiches` (un vote d'amendement et `DLR5L17N2` absents, Alice 0 présente) ; `every sitemap URL answers 200` (chaque `<loc>` de la fixture, requêté par `app.request`) ; `a shared /hemicycle link names the fiche as canonical` ; `llms.txt names no model and links the method`.
+- [ ] **Étape 2 : lancer.** Attendu : échec.
+- [ ] **Étape 3 : implémenter.**
+- [ ] **Étape 4 : relancer la suite serveur.** Attendu : PASS.
+- [ ] **Étape 5 : commit** `"Référencement : robots.txt, plan de site, llms.txt, adresses canoniques"`. Après la mise en ligne, le mainteneur déclare `https://hemiscope.fr/sitemap.xml` dans Google Search Console et Bing Webmaster Tools (hors code).
+
+### Tâche 11 : variantes Markdown des fiches (en dernier, gain faible)
+
+**Fichiers :**
+- Créer : `server/src/fiche-markdown.ts`
+- Modifier : `server/src/app.ts`, `server/src/edge-cache.ts`, `server/src/vote-page.ts`, `server/src/text-page.ts`, `server/src/deputy-page.ts` (passer `markdown` à `pageHead`)
+- Test : `server/tests/fiche-markdown.test.ts`
+
+**Interfaces :**
+- Consomme : `VotePage`, `DossierPage`, `DeputyPage`.
+- Produit : `voteMarkdown(page: VotePage): string`, `textMarkdown(page: DossierPage): string`, `deputyMarkdown(page: DeputyPage): string`. Mêmes faits et mêmes sources que la page HTML, mêmes titres de section, liens absolus, mention IA mot pour mot sur les sections écrites par IA ; l'hémicycle est remplacé par le tableau des groupes. Routes `GET /scrutin/:number.md`, `/texte/:uid.md`, `/depute/:id.md`, `Content-Type: text/markdown; charset=utf-8`, `X-Robots-Tag: noindex` (la page HTML reste la page de référence), cachées un jour. Pas de négociation sur l'en-tête `Accept` (voir le volet SEO et IA).
+
+- [ ] **Étape 1 : tests qui échouent** : `the markdown fiche has the same sections and sources as the HTML` (mêmes titres `h2`, mêmes URL de sources) ; `the markdown fiche is noindex` ; `the HTML fiche links its markdown alternate`.
+- [ ] **Étape 2 : lancer.** Attendu : échec.
+- [ ] **Étape 3 : implémenter.**
+- [ ] **Étape 4 : relancer.** Attendu : PASS.
+- [ ] **Étape 5 : commit** `"Fiches : variantes Markdown pour les agents"`.
+
+### Tâche 12 : mémoire du projet (dépôt privé, PR séparée)
 
 **Fichiers (dépôt `Hemiscope/strategie`, branche à part) :**
-- Modifier : `docs/wiki/decisions.md` (décision : fiches v2 validées le 8 décembre 2026 ; fiche député·e hors quota, comme la fiche texte ; mention IA sans nom de modèle), `docs/wiki/design.md` (« Fiches v2 » passe de « en attente » à « validées, codées par ce plan »), `design/design-system/` (thème `glace` explicite ajouté aux tokens, comme `dashboard/tokens.css`), `docs/wiki/log.md`.
+- Modifier : `docs/wiki/decisions.md` (décisions : volet SEO et IA du 9 décembre 2026, Astro écarté, WebMCP reporté, règle d'indexation ; fiches v2 validées le 8 décembre 2026 ; fiche député·e hors quota, comme la fiche texte ; mention IA sans nom de modèle), `docs/wiki/design.md` (« Fiches v2 » passe de « en attente » à « validées, codées par ce plan »), `design/design-system/` (thème `glace` explicite ajouté aux tokens, comme `dashboard/tokens.css`), `docs/wiki/log.md`.
 
 - [ ] **Étape 1 : écrire les changements** ; aucune donnée personnelle, aucun secret.
 - [ ] **Étape 2 : vérifier** que `design/design-system/tokens` et `dashboard/tokens.css` ont les mêmes valeurs (comparaison des hex à la main ou par `grep -o '#[0-9A-F]\{6\}'` des deux fichiers).
