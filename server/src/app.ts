@@ -41,7 +41,7 @@ import {
   unblockUser,
 } from "./admin.ts";
 import { createGeoLocator } from "./geo.ts";
-import { buildCard, headTags, isCachedCard, renderCard, shareTarget, withHeadTags, type ShareKind } from "./share.ts";
+import { buildCard, ficheCanonical, headTags, isCachedCard, renderCard, shareTarget, withHeadTags, type ShareKind } from "./share.ts";
 import { addFollow, listFollows, MAX_FOLLOWS, removeAllFollows, removeFollow, verifyUnsubscribe } from "./follows.ts";
 import { sendFollowAlerts, type AlertRun } from "./alerts.ts";
 import { escapeHtml } from "./mailer.ts";
@@ -55,6 +55,7 @@ import { finalVoteNumber, TEXT_PAGE, withTextPage } from "./text-page.ts";
 import { DEPUTY_PAGE, withDeputyPage } from "./deputy-page.ts";
 import { VOTE_PAGE, withVotePage } from "./vote-page.ts";
 import { EDGE_CACHE_HEADER, edgeCacheValue } from "./edge-cache.ts";
+import { llmsTxt, robotsTxt, SITEMAP_KINDS, sitemapIndex, sitemapPart, sitemapPaths } from "./crawl.ts";
 import { SITE_MENU_SCRIPT, sitePageOf, siteFooter, siteHeader, withSiteChrome } from "./site-chrome.ts";
 
 type SessionUser = { id?: string; email?: string | null } | null;
@@ -1108,6 +1109,25 @@ export async function createApp(config: AppConfig) {
   app.get("/depute/*", () => deputyPageResponse(null));
   app.get("/depute", () => deputyPageResponse(null));
 
+  // What robots read first. The same for every visitor, so the edge keeps them a day;
+  // the purge after each data refresh brings the sitemap up to date.
+  const textResponse = (body: string, type: string) =>
+    new Response(body, { headers: { "Content-Type": type, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
+  app.get("/robots.txt", () => textResponse(robotsTxt(config.baseURL), "text/plain; charset=utf-8"));
+  app.get("/llms.txt", () => textResponse(llmsTxt(config.baseURL), "text/plain; charset=utf-8"));
+  app.get("/sitemap.xml", () => {
+    const lastmod = openAnalytics(config.analyticsPath)?.meta.lastDate || "";
+    return textResponse(sitemapIndex(config.baseURL, lastmod), "application/xml; charset=utf-8");
+  });
+  for (const kind of SITEMAP_KINDS) {
+    app.get(`/sitemap-${kind}.xml`, () => {
+      const analytics = openAnalytics(config.analyticsPath);
+      const lastmod = analytics?.meta.lastDate || "";
+      const paths = sitemapPaths(kind, kind === "pages" ? null : analytics?.indexableFiches() || null);
+      return textResponse(sitemapPart(kind, config.baseURL, paths.map((path) => ({ path, lastmod }))), "application/xml; charset=utf-8");
+    });
+  }
+
   for (const [urlPath, file] of Object.entries(STATIC_FILES)) {
     app.get(urlPath, (c) => {
       const query = new URL(c.req.url).searchParams;
@@ -1142,7 +1162,12 @@ export async function createApp(config: AppConfig) {
           recordCampaignVisit(db, campaign);
         }
         const target = shareTarget(query, bundle, analytics);
-        let html = withHeadTags(withSiteChrome(readFileSync(absolute, "utf8"), page), headTags(config.baseURL, target, bundle, analytics));
+        const canonical = ficheCanonical(config.baseURL, query, analytics, bundle?.partyOrder || []);
+        let html = withHeadTags(withSiteChrome(readFileSync(absolute, "utf8"), page), headTags(config.baseURL, target, bundle, analytics, canonical));
+        if (canonical) {
+          const fichePath = canonical.slice(config.baseURL.length);
+          html = html.replace("<!-- noscript-fiche -->", ` (<a href="${escapeHtml(fichePath)}">la fiche de ce lien</a>)`);
+        }
         if (relative === LANDING_PAGE) {
           html = withLandingFigures(html, bundle, analytics);
           html = withAgendaTeaser(html, openAgenda(config.agendaPath), analytics, bundle, parisToday());

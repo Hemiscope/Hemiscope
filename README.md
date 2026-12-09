@@ -203,7 +203,18 @@ Open http://127.0.0.1:8000.
   A fiche that only repeats the official source is `noindex, follow`. The
   dashboard's vote cards, text cards and deputy detail,
   the home page's latest vote and the agenda's texts link to them; the older
-  `/hemicycle?scrutin=N` and `/hemicycle?depute=<id>` addresses keep working.
+  `/hemicycle?scrutin=N` and `/hemicycle?depute=<id>` addresses keep working
+  and name the fiche as their canonical address when it exists.
+- Robots: `/robots.txt` (everything allowed but `/api/`, `/admin` and
+  `/desabonnement`, no rule of its own for AI crawlers), `/sitemap.xml` (an
+  index of `/sitemap-pages.xml`, `-deputes`, `-textes` and `-scrutins`, which
+  list only the indexed fiches, from `Analytics.indexableFiches()`, the same
+  rule as each fiche's `meta robots`) and `/llms.txt` (what the site is, the
+  fiche address templates, the method page and the licences: contents
+  CC BY-SA 4.0, data Licence Ouverte 2.0). All three are kept a day at the
+  edge; the purge after each data refresh updates the sitemap. Declare
+  `https://hemiscope.fr/sitemap.xml` in Google Search Console and Bing
+  Webmaster Tools.
 - `GET /api/communes?q=` (free, same origin, 120 per minute and per IP)
   searches communes by name or postal code; without `communes.json` it
   answers 503 and the dashboard hides the finder.
@@ -263,7 +274,7 @@ may be kept: it adds `Cloudflare-CDN-Cache-Control: max-age=N` (an instruction
 for the edge only, removed before the browser) to GET answers that are the same
 for everyone, and browsers still receive `Cache-Control: no-store`. The rules
 live in `server/src/edge-cache.ts`: home page and agenda 15 minutes; other
-pages, scripts, images, share cards, `/api/votes`, `/api/texts`,
+pages, fiches, `robots.txt`, `llms.txt`, the sitemap, scripts, images, share cards, `/api/votes`, `/api/texts`,
 `/api/vote/<n>` and `/api/communes` one day. Metered analyses
 (`/api/politician`, `/api/party`, `/api/theme`, `/api/assembly`), accounts,
 `/admin`, error answers, answers setting a cookie and campaign links

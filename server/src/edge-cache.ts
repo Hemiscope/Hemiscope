@@ -25,6 +25,9 @@ const LONG_LIVED = new Set([
   "/api/votes",
   "/api/texts",
   "/api/communes",
+  "/robots.txt",
+  "/sitemap.xml",
+  "/llms.txt",
 ]);
 
 // Seconds the edge may keep a response, 0 for never. Only answers that are
@@ -47,7 +50,8 @@ export function edgeMaxAge(pathname: string, query: URLSearchParams): number {
     /^\/api\/vote\/[0-9]{1,6}$/.test(pathname) ||
     /^\/scrutin\/[0-9]{1,6}$/.test(pathname) ||
     /^\/texte\/DL[A-Z0-9]{2,30}$/.test(pathname) ||
-    /^\/depute\/[a-z0-9-]{3,80}$/.test(pathname)
+    /^\/depute\/[a-z0-9-]{3,80}$/.test(pathname) ||
+    /^\/sitemap-(?:pages|deputes|textes|scrutins)\.xml$/.test(pathname)
   ) {
     return DAY;
   }

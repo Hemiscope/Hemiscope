@@ -211,6 +211,11 @@ const READINGS: Record<string, string> = {
 };
 const CMP_READING = "Conclusions de la CMP";
 const ENSEMBLE = /^l['’]ensemble\b/;
+// ENSEMBLE in SQL, for indexableFiches(): the title, trimmed like String.trim() does for the
+// whitespace of the data, starts with « l'ensemble » followed by no word character. GLOB is
+// case-sensitive, like the regular expression.
+const TRIMMED_TITLE = "ltrim(title, char(32, 9, 10, 11, 12, 13, 160))";
+const ENSEMBLE_SQL = `(${TRIMMED_TITLE} GLOB 'l[''’]ensemble*' AND NOT ${TRIMMED_TITLE} GLOB 'l[''’]ensemble[A-Za-z0-9_]*')`;
 const CIVILITY = /^(m\.|mme|mlle)\s+/i;
 // A deputy is still sitting when last seen (a public vote or a speech) this many days
 // before the newest data. The analytics database holds no end of mandate; the summer
@@ -1251,6 +1256,46 @@ export class Analytics {
       return null;
     }
     return this.cachedFiche(`deputy-page:${id}`, () => this.buildDeputyPage(id));
+  }
+
+  // The fiches whose page is indexed, for the sitemap: the same rules as the `indexable` flag of
+  // votePage(), dossier() and deputyPage(), in SQL so that the sitemap never builds 10,000 pages.
+  // A test compares both over the whole fixture.
+  indexableFiches(): { deputes: string[]; textes: string[]; scrutins: number[] } {
+    return this.cachedFiche("indexable-fiches", () => {
+      const period = this.period();
+      // deputyPage(): a real deputy (not GOUV or UNLABELED, a real acteur id) with a public
+      // vote or a speech over the legislature; such a page is always indexable.
+      const deputes = (
+        this.db
+          .prepare(
+            `SELECT DISTINCT p.id FROM politicians p
+             WHERE p.${AS_DEPUTY} AND p.acteur_id IS NOT NULL AND p.acteur_id NOT IN ('', 'PA0')
+               AND (p.pid IN (SELECT vp.pid FROM vote_positions vp JOIN votes v ON v.vid = vp.vid WHERE v.date BETWEEN ? AND ?)
+                    OR EXISTS (SELECT 1 FROM speeches s WHERE s.pid = p.pid AND s.date BETWEEN ? AND ?))
+             ORDER BY p.id`,
+          )
+          .all(period.firstDay, period.lastDay, period.firstDay, period.lastDay) as Array<{ id: string }>
+      )
+        .map((row) => row.id)
+        .filter((id) => this.isValidId(id));
+      // dossier(): a texts row (debated in the sitting) or a vote. A visible description is
+      // keyed by text, so it implies a texts row and adds no dossier.
+      // Uncorrelated IN: neither texts.uid nor votes.dossier_uid is indexed.
+      const debated = this.hasTexts ? "d.uid IN (SELECT uid FROM texts) OR " : "";
+      const textes = (
+        this.db
+          .prepare(`SELECT d.uid FROM dossiers d WHERE ${debated}d.uid IN (SELECT dossier_uid FROM votes) ORDER BY d.uid`)
+          .all() as Array<{ uid: string }>
+      ).map((row) => row.uid);
+      // votePage(): a vote on the whole text, a censure motion or a key vote.
+      const scrutins = (
+        this.db
+          .prepare(`SELECT number FROM votes WHERE vote_type = 'MOC' OR is_key = 1 OR ${ENSEMBLE_SQL} ORDER BY number`)
+          .all() as Array<{ number: number }>
+      ).map((row) => Number(row.number));
+      return { deputes, textes, scrutins };
+    });
   }
 
   private buildDeputyPage(id: string): DeputyPage | null {

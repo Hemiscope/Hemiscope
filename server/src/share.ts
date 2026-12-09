@@ -8,6 +8,7 @@ import type { DashboardBundle } from "./data.ts";
 import { fitText, FontMetrics } from "./font.ts";
 import { escapeHtml } from "./mailer.ts";
 import { SEATS } from "./landing.ts";
+import { DEPUTY_ID } from "./crawl.ts";
 
 // Share cards: the Open Graph tags of the dashboard page and the 1200×630 PNG
 // that WhatsApp, X, LinkedIn or Bluesky show next to a shared link. Crawlers
@@ -494,7 +495,30 @@ export function imagePath(target: ShareTarget, version: string): string {
   return version ? `${base}?v=${encodeURIComponent(version)}` : base;
 }
 
-export function headTags(baseURL: string, target: ShareTarget, bundle: DashboardBundle | null, analytics: Analytics | null): string {
+// A shared link of the tool that opens a deputy (?depute=<id>) or a vote (?scrutin=<n>)
+// names its fiche as the canonical address, when that fiche exists; null otherwise.
+export function ficheCanonical(baseURL: string, query: URLSearchParams, analytics: Analytics | null, partyOrder: string[] = []): string | null {
+  if (!analytics) {
+    return null;
+  }
+  const person = query.get("depute") || "";
+  if (person) {
+    return DEPUTY_ID.test(person) && analytics.deputyPage(person) ? `${baseURL}/depute/${person}` : null;
+  }
+  const scrutin = query.get("scrutin") || "";
+  if (/^[1-9][0-9]{0,5}$/.test(scrutin) && analytics.votePage(Number(scrutin), partyOrder)) {
+    return `${baseURL}/scrutin/${scrutin}`;
+  }
+  return null;
+}
+
+export function headTags(
+  baseURL: string,
+  target: ShareTarget,
+  bundle: DashboardBundle | null,
+  analytics: Analytics | null,
+  canonical: string | null = null,
+): string {
   const { title, description } = pageText(target, bundle, analytics);
   const url = `${baseURL}/${shareQuery(target)}`;
   const image = `${baseURL}${imagePath(target, analytics?.meta.builtOn || "")}`;
@@ -519,7 +543,7 @@ export function headTags(baseURL: string, target: ShareTarget, bundle: Dashboard
   ];
   return [
     `<title>${escapeHtml(fullTitle)}</title>`,
-    `<link rel="canonical" href="${escapeHtml(url)}" />`,
+    `<link rel="canonical" href="${escapeHtml(canonical || url)}" />`,
     ...tags.map(([attr, key, value]) => `<meta ${attr}="${key}" content="${escapeHtml(value)}" />`),
   ].join("\n    ");
 }
