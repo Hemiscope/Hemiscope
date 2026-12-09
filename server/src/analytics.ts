@@ -23,7 +23,7 @@ import {
   type WordingKey,
   type WordingSubject,
 } from "./flavor.ts";
-import { majorityThreshold, voteLabel, type VoteCounts, type VotePosition } from "./fiche-parts.ts";
+import { frenchDate, majorityThreshold, voteLabel, type VoteCounts, type VotePosition } from "./fiche-parts.ts";
 import { applauseGivers, leaders, CAMP_LEADERS, CAMP_ORDER, CAMPS, type ApplauseCell, type Leader, type Leaders } from "./palmares.ts";
 
 // Everything a visitor can filter by period is computed here from the monthly
@@ -126,6 +126,49 @@ export type VotePage = {
   indexable: boolean;
 };
 
+type Quote = { quote: string; author: string; date: string; url: string };
+export type DossierStep = {
+  chamber: "AN" | "SN" | "CMP" | "CC";
+  date: string;
+  end: string;
+  title: string;
+  detail: string;
+  voteNumber: number | null;
+  current: boolean;
+};
+type ReadingVote = { number: number; label: string; adopted: boolean; pour: number; contre: number; abstention: number };
+export type DossierPage = {
+  uid: string;
+  title: string;
+  kind: string;
+  procedure: string;
+  url: string;
+  domain: { id: string; label: string } | null;
+  status: { label: string; date: string; isLaw: boolean };
+  figures: { sinceFiled: string; publicVotes: number; speakers: number };
+  authors: {
+    main: Array<{ id: string | null; name: string; party: string; seat: string }>;
+    cosigners: number;
+    byGroup: Array<{ party: string; count: number }>;
+  };
+  steps: DossierStep[];
+  next: { title: string; detail: string } | null;
+  description: {
+    provides: Array<{ text: string; author: string; role: string; date: string; url: string }>;
+    questions: Array<{ question: string; positions: Array<{ group: string; quote: string; author: string; date: string; url: string }> }>;
+    groups: Array<{ group: string; these: Quote[]; arguments: Quote[]; mesures: Quote[] }>;
+    generatedOn: string;
+  } | null;
+  indexable: boolean;
+  filedOn: string;
+  readings: Array<{
+    label: string;
+    date: string;
+    final: { number: number; adopted: boolean; pour: number; contre: number; abstention: number } | null;
+    votes: ReadingVote[];
+  }>;
+};
+
 const CHAMBER_SEATS = 577;
 const READINGS: Record<string, string> = {
   AN1: "Première lecture",
@@ -134,7 +177,15 @@ const READINGS: Record<string, string> = {
   ANNLEC: "Nouvelle lecture",
   ANLDEF: "Lecture définitive",
   ANLUNI: "Lecture unique",
+  SN1: "Première lecture",
+  SN2: "Deuxième lecture",
+  SN3: "Troisième lecture",
+  SNNLEC: "Nouvelle lecture",
+  SNLDEF: "Lecture définitive",
+  SNLUNI: "Lecture unique",
 };
+const ENSEMBLE = /^l['’]ensemble\b/;
+const CIVILITY = /^(m\.|mme|mlle)\s+/i;
 
 export function reportUrl(sessionUid: string): string {
   return sessionUid ? `${REPORT_URL}${encodeURIComponent(sessionUid)}` : "";
@@ -142,6 +193,26 @@ export function reportUrl(sessionUid: string): string {
 
 export function voteUrl(number: number): string {
   return `${VOTE_URL}${number}`;
+}
+
+// "1 an", "8 mois", "12 jours": the time between two days, "" when either is unknown.
+function sinceLabel(from: string, to: string): string {
+  const start = new Date(`${from}T00:00:00Z`);
+  const end = new Date(`${to}T00:00:00Z`);
+  if (!from || Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) {
+    return "";
+  }
+  const months =
+    (end.getUTCFullYear() - start.getUTCFullYear()) * 12 + end.getUTCMonth() - start.getUTCMonth() - (end.getUTCDate() < start.getUTCDate() ? 1 : 0);
+  if (months >= 12) {
+    const years = Math.floor(months / 12);
+    return `${years} an${years > 1 ? "s" : ""}`;
+  }
+  if (months >= 1) {
+    return `${months} mois`;
+  }
+  const days = Math.floor((end.getTime() - start.getTime()) / 86_400_000);
+  return `${days} jour${days > 1 ? "s" : ""}`;
 }
 
 function parseJson<T>(value: string, fallback: T): T {
@@ -810,13 +881,10 @@ export class Analytics {
       const row = this.db.prepare("SELECT title, url, promulgated FROM dossiers WHERE uid = ?").get(vote.dossier_uid) as
         | { title: string; url: string; promulgated: string }
         | undefined;
-      const step = this.db
-        .prepare("SELECT code FROM dossier_steps WHERE dossier_uid = ? AND date = ? AND code LIKE '%-DEBATS-SEANCE' ORDER BY position LIMIT 1")
-        .get(vote.dossier_uid, vote.date) as { code: string } | undefined;
       dossier = {
         uid: vote.dossier_uid,
         title: row?.title || vote.dossier_title,
-        reading: step ? READINGS[step.code.split("-")[0]] || "" : "",
+        reading: this.readingOfDay(vote.dossier_uid, vote.date),
         promulgated: row?.promulgated || "",
       };
       dossierUrl = row?.url || null;
@@ -855,6 +923,284 @@ export class Analytics {
       dossierUrl,
       indexable: /^l['’]ensemble\b/.test(vote.title.trim()) || vote.vote_type === "MOC" || vote.is_key === 1,
     };
+  }
+
+  // The page of a legislative dossier: its journey between the chambers, who filed it,
+  // the votes of each reading and, once written, the description of its debates. A dossier
+  // nobody debated still has a page (filing and steps only); a text row only adds debates.
+  dossier(uid: string, options: { showUnreviewed: boolean; today?: string }): DossierPage | null {
+    const today = options.today || new Date().toISOString().slice(0, 10);
+    return this.cachedFiche(`dossier:${uid}:${options.showUnreviewed}:${today}`, () => this.buildDossier(uid, options.showUnreviewed, today));
+  }
+
+  private buildDossier(uid: string, showUnreviewed: boolean, today: string): DossierPage | null {
+    const row = this.db.prepare("SELECT * FROM dossiers WHERE uid = ?").get(uid) as
+      | {
+          uid: string;
+          title: string;
+          kind: string;
+          procedure: string;
+          url: string;
+          cc_referral: string;
+          cc_decision: string;
+          cc_decision_label: string;
+          promulgated: string;
+        }
+      | undefined;
+    if (!row) {
+      return null;
+    }
+    const text = this.hasTexts
+      ? (this.db.prepare("SELECT tid, domain, speakers FROM texts WHERE uid = ?").get(uid) as
+          | { tid: number; domain: string; speakers: number }
+          | undefined)
+      : undefined;
+    const voteRows = (
+      text
+        ? this.db
+            .prepare("SELECT * FROM votes WHERE dossier_uid = ? OR vid IN (SELECT vid FROM text_votes WHERE tid = ?) ORDER BY date, number")
+            .all(uid, text.tid)
+        : this.db.prepare("SELECT * FROM votes WHERE dossier_uid = ? ORDER BY date, number").all(uid)
+    ) as VoteRow[];
+    const tally = (vote: VoteRow) => {
+      const total = this.groupsOf(vote).counts._total;
+      return { pour: Number(total?.pour || 0), contre: Number(total?.contre || 0), abstention: Number(total?.abstention || 0) };
+    };
+
+    // Authors: the people who spoke are named, the others (senators, ministers) only counted.
+    const people = this.db
+      .prepare(
+        `SELECT da.role, p.id, p.name, p.party FROM dossier_authors da LEFT JOIN politicians p ON p.pid = da.pid
+         WHERE da.dossier_uid = ? ORDER BY da.acteur_id`,
+      )
+      .all(uid) as Array<{ role: string; id: string | null; name: string | null; party: string | null }>;
+    const main = people
+      .filter((person) => person.role === "author" && person.id && person.name)
+      .map((person) => ({ id: person.id, name: (person.name as string).replace(CIVILITY, "").trim(), party: person.party || "", seat: "" }));
+    const cosigners = people.filter((person) => person.role === "cosigner");
+    const byParty = new Map<string, number>();
+    for (const person of cosigners) {
+      if (person.party) byParty.set(person.party, (byParty.get(person.party) || 0) + 1);
+    }
+    const byGroup = [...byParty].map(([party, count]) => ({ party, count })).sort((a, b) => b.count - a.count || a.party.localeCompare(b.party, "fr"));
+
+    // Steps, one per dated phase. Headings of a reading (codes with no date) are ignored.
+    const stepRows = (
+      this.db.prepare("SELECT code, chamber, date FROM dossier_steps WHERE dossier_uid = ? AND date != '' ORDER BY position").all(uid) as Array<{
+        code: string;
+        chamber: string;
+        date: string;
+      }>
+    ).map((step) => {
+      const [prefix, ...rest] = step.code.split("-");
+      return { ...step, prefix, kind: rest.join("-") };
+    });
+    const range = (dates: string[]) => {
+      const sorted = [...dates].sort();
+      return { date: sorted[0], end: sorted[sorted.length - 1] !== sorted[0] ? sorted[sorted.length - 1] : "" };
+    };
+    const chamberOf = (value: string): "AN" | "SN" => (value === "SN" ? "SN" : "AN");
+    type Phase = "depot" | "commission" | "seance" | "cmp" | "cc" | "promulgation";
+    const PHASE_RANK: Record<Phase, number> = { depot: 0, commission: 1, seance: 2, cmp: 3, cc: 4, promulgation: 5 };
+    type Built = DossierStep & { phase: Phase; reading: string };
+    const built: Built[] = [];
+    const names = main.map((person) => person.name).join(", ");
+
+    const filing = stepRows.filter((step) => step.kind === "DEPOT").sort((a, b) => a.date.localeCompare(b.date))[0];
+    if (filing) {
+      const others = cosigners.length ? `${cosigners.length} cosignataire${cosigners.length > 1 ? "s" : ""}` : "";
+      built.push({
+        chamber: chamberOf(filing.chamber), date: filing.date, end: "", title: "Dépôt",
+        detail: names ? `Par ${names}${others ? ` et ${others}` : ""}` : "", voteNumber: null, current: false, phase: "depot", reading: "",
+      });
+    }
+    const meetingsOf = new Map<string, typeof stepRows>();
+    for (const step of stepRows.filter((item) => item.kind === "COM-FOND-REUNION")) {
+      meetingsOf.set(step.prefix, [...(meetingsOf.get(step.prefix) || []), step]);
+    }
+    for (const [prefix, meetings] of meetingsOf) {
+      const report = stepRows.filter((item) => item.prefix === prefix && item.kind === "COM-FOND-RAPPORT").map((item) => item.date).sort().pop();
+      const days = `${meetings.length} réunion${meetings.length > 1 ? "s" : ""}`;
+      built.push({
+        chamber: chamberOf(meetings[0].chamber), ...range(meetings.map((meeting) => meeting.date)), title: "Commission",
+        detail: report ? `${days}, rapport déposé le ${frenchDate(report)}` : days, voteNumber: null, current: false, phase: "commission", reading: "",
+      });
+    }
+    const sittings = new Map<string, { chamber: "AN" | "SN"; prefix: string; dates: string[] }>();
+    const cmpDays = new Set<string>();
+    const cmpDates: string[] = [];
+    for (const step of stepRows) {
+      const joint = step.code.match(/^CMP-DEBATS-(AN|SN)-SEANCE$/);
+      if (joint || step.kind === "DEBATS-SEANCE") {
+        const chamber = joint ? chamberOf(joint[1]) : chamberOf(step.chamber);
+        const key = `${step.prefix}|${chamber}`;
+        const sitting = sittings.get(key) || { chamber, prefix: step.prefix, dates: [] };
+        sitting.dates.push(step.date);
+        sittings.set(key, sitting);
+        if (joint) cmpDays.add(step.date);
+      } else if (step.prefix === "CMP") {
+        cmpDates.push(step.date);
+      }
+    }
+    for (const sitting of sittings.values()) {
+      const { date, end } = range(sitting.dates);
+      const reading = sitting.prefix === "CMP" ? "Conclusions de la CMP" : READINGS[sitting.prefix] || "";
+      const decisive = voteRows.filter((vote) => ENSEMBLE.test(vote.title.trim()) && vote.date >= date && vote.date <= (end || date)).pop();
+      const place = sitting.chamber === "AN" ? "en séance" : "au Sénat";
+      const result = decisive ? tally(decisive) : null;
+      built.push({
+        chamber: sitting.chamber, date, end, title: reading ? `${reading} ${place}` : sitting.chamber === "AN" ? "Séance" : "Séance au Sénat",
+        detail: decisive && result ? `${decisive.adopted ? "Adopté" : "Rejeté"}, ${result.pour} voix pour, ${result.contre} contre` : "",
+        voteNumber: decisive ? decisive.number : null, current: false, phase: "seance", reading,
+      });
+    }
+    if (cmpDates.length) {
+      built.push({
+        chamber: "CMP", ...range(cmpDates), title: "Commission mixte paritaire", detail: "", voteNumber: null, current: false, phase: "cmp", reading: "",
+      });
+    }
+    if (row.cc_referral || row.cc_decision) {
+      const start = row.cc_referral || row.cc_decision;
+      built.push({
+        chamber: "CC", date: start, end: row.cc_decision && row.cc_decision !== start ? row.cc_decision : "",
+        title: "Conseil constitutionnel", detail: row.cc_decision_label, voteNumber: null, current: false, phase: "cc", reading: "",
+      });
+    }
+    if (row.promulgated) {
+      built.push({
+        chamber: "CC", date: row.promulgated, end: "", title: "Promulgation", detail: "", voteNumber: null, current: false, phase: "promulgation", reading: "",
+      });
+    }
+    built.sort((a, b) => a.date.localeCompare(b.date) || PHASE_RANK[a.phase] - PHASE_RANK[b.phase]);
+    if (built.length) built[built.length - 1].current = true;
+    const last = built[built.length - 1];
+    const steps: DossierStep[] = built.map(({ phase: _phase, reading: _reading, ...step }) => step);
+
+    // Where it stands, and what comes next.
+    const house = (step: Built) => (step.chamber === "SN" ? "le Sénat" : "l'Assemblée");
+    const inReading = (step: Built) => (step.reading ? ` en ${step.reading.toLowerCase()}` : "");
+    let status: DossierPage["status"] = { label: "Dossier ouvert", date: "", isLaw: false };
+    let next: DossierPage["next"] = null;
+    if (row.promulgated) {
+      status = { label: "Promulgué", date: row.promulgated, isLaw: true };
+    } else if (last) {
+      const when = last.end || last.date;
+      if (last.phase === "cc") {
+        status = row.cc_decision
+          ? { label: "Examiné par le Conseil constitutionnel", date: row.cc_decision, isLaw: false }
+          : { label: "Soumis au Conseil constitutionnel", date: when, isLaw: false };
+        next = row.cc_decision
+          ? { title: "Promulgation", detail: "Le texte est promulgué après la décision du Conseil constitutionnel." }
+          : { title: "Décision du Conseil constitutionnel", detail: "Il examine la conformité du texte à la Constitution." };
+      } else if (last.phase === "cmp") {
+        status = { label: "Commission mixte paritaire réunie", date: when, isLaw: false };
+        next = { title: "Lecture des conclusions de la commission mixte paritaire", detail: "Les deux assemblées votent le texte commun." };
+      } else if (last.phase === "seance") {
+        const verb = last.voteNumber ? (last.detail.startsWith("Adopté") ? "Adopté par" : "Rejeté par") : "Examiné par";
+        status = { label: `${verb} ${house(last)}${inReading(last)}`, date: when, isLaw: false };
+        next =
+          last.reading === "Lecture définitive"
+            ? { title: "Promulgation", detail: "Le texte est définitivement adopté." }
+            : { title: last.chamber === "SN" ? "Retour à l'Assemblée ou promulgation" : "Retour au Sénat ou promulgation", detail: "Selon qu'il reste ou non des différences" };
+      } else if (last.phase === "commission") {
+        status = { label: `En commission ${last.chamber === "SN" ? "au Sénat" : "à l'Assemblée"}`, date: when, isLaw: false };
+        next = { title: "Examen en séance", detail: "Le texte n'a pas encore été discuté en séance." };
+      } else {
+        status = { label: `Déposé ${last.chamber === "SN" ? "au Sénat" : "à l'Assemblée"}`, date: when, isLaw: false };
+        next = { title: "Examen en commission", detail: "Une commission l'examine avant la séance." };
+      }
+    }
+
+    // Votes grouped by the reading of their sitting, newest reading first.
+    const readingOfDate = new Map<string, string>();
+    const groups = new Map<string, { label: string; date: string; votes: Array<{ vote: VoteRow; summary: ReadingVote }> }>();
+    for (const vote of voteRows) {
+      let label = readingOfDate.get(vote.date);
+      if (label === undefined) {
+        label = this.readingOfDay(uid, vote.date) || (cmpDays.has(vote.date) ? "Conclusions de la CMP" : "Autres scrutins");
+        readingOfDate.set(vote.date, label);
+      }
+      const group = groups.get(label) || { label, date: vote.date, votes: [] };
+      group.date = vote.date > group.date ? vote.date : group.date;
+      group.votes.push({ vote, summary: { number: vote.number, label: voteLabel(vote.title), adopted: Boolean(vote.adopted), ...tally(vote) } });
+      groups.set(label, group);
+    }
+    const readings: DossierPage["readings"] = [...groups.values()]
+      .sort((a, b) => b.date.localeCompare(a.date))
+      .map((group) => {
+        const decisive = group.votes.filter((item) => ENSEMBLE.test(item.vote.title.trim())).pop();
+        return {
+          label: group.label,
+          date: group.date,
+          final: decisive
+            ? { number: decisive.summary.number, adopted: decisive.summary.adopted, pour: decisive.summary.pour, contre: decisive.summary.contre, abstention: decisive.summary.abstention }
+            : null,
+          votes: group.votes.map((item) => item.summary).sort((a, b) => a.number - b.number),
+        };
+      });
+
+    // The description follows the visibility rule of the « Textes » tab.
+    let description: DossierPage["description"] = null;
+    if (text && this.hasDescriptions) {
+      const found = this.db
+        .prepare(
+          `SELECT provides, questions, ${this.hasGroupPositions ? "groups" : "'[]' AS groups"}, generated_on AS generatedOn, review
+           FROM text_descriptions WHERE tid = ?`,
+        )
+        .get(text.tid) as { provides: string; questions: string; groups: string; generatedOn: string; review: string } | undefined;
+      if (found && (found.review === "approved" || showUnreviewed)) {
+        const lookup = this.db.prepare("SELECT session_uid AS sessionUid FROM speeches WHERE speech_id = ?");
+        const urlOf = (speechId: unknown) => {
+          const speech = speechId ? (lookup.get(String(speechId)) as { sessionUid: string } | undefined) : undefined;
+          return speech ? reportUrl(speech.sessionUid) : "";
+        };
+        type Item = Record<string, unknown>;
+        const str = (value: unknown) => (typeof value === "string" ? value : "");
+        const quoted = (item: Item): Quote => ({ quote: str(item.quote), author: str(item.author), date: str(item.date), url: urlOf(item.speech_id) });
+        const list = (value: unknown): Item[] => (Array.isArray(value) ? (value as Item[]) : []);
+        description = {
+          provides: parseJson<Item[]>(found.provides, []).map((item) => ({
+            text: str(item.text), author: str(item.author), role: str(item.role), date: str(item.date), url: urlOf(item.speech_id),
+          })),
+          questions: parseJson<Item[]>(found.questions, []).map((item) => ({
+            question: str(item.question),
+            positions: list(item.positions).map((position) => ({ group: str(position.group), ...quoted(position) })),
+          })),
+          groups: parseJson<Item[]>(found.groups, []).map((item) => ({
+            group: str(item.group), these: list(item.these).map(quoted), arguments: list(item.arguments).map(quoted), mesures: list(item.mesures).map(quoted),
+          })),
+          generatedOn: found.generatedOn,
+        };
+      }
+    }
+
+    const filedOn = filing ? filing.date : "";
+    const domain = text?.domain ? this.themeIds.get(text.domain) : undefined;
+    return {
+      uid: row.uid,
+      title: row.title,
+      kind: row.kind,
+      procedure: row.procedure,
+      url: row.url,
+      domain: domain ? { id: domain.id, label: domain.label } : null,
+      status,
+      figures: { sinceFiled: sinceLabel(filedOn, today), publicVotes: voteRows.length, speakers: text?.speakers || 0 },
+      authors: { main, cosigners: cosigners.length, byGroup },
+      steps,
+      next,
+      description,
+      indexable: Boolean(text) || voteRows.length > 0 || description !== null,
+      filedOn,
+      readings,
+    };
+  }
+
+  // The reading (« Première lecture »...) a dossier's sitting on that day belongs to, "" when it had none.
+  private readingOfDay(dossierUid: string, date: string): string {
+    const step = this.db
+      .prepare("SELECT code FROM dossier_steps WHERE dossier_uid = ? AND date = ? AND code LIKE '%-DEBATS-SEANCE' ORDER BY position LIMIT 1")
+      .get(dossierUid, date) as { code: string } | undefined;
+    return step ? READINGS[step.code.split("-")[0]] || "" : "";
   }
 
   private voteThemes(vid: number): Array<{ id: string; label: string }> {

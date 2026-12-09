@@ -104,7 +104,7 @@ describe("agenda view", () => {
     const [known, fresh] = view.dossiers;
     assert.equal(known.author?.name, "Mme Anne Exemple");
     assert.equal(known.memory?.speeches, 3);
-    assert.equal(known.memory?.votes, 2);
+    assert.equal(known.memory?.votes, 3);
     assert.deepEqual(known.memory?.keyVotes.map((vote) => vote.number), [101]);
     assert.deepEqual(known.themes, [{ id: "fin-de-vie", label: "Fin de vie", speeches: 3, keyVotes: 1 }]);
     assert.deepEqual(fresh.memory, { speeches: 0, sittings: 0, lastDate: "", votes: 0, keyVotes: [] });

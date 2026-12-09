@@ -365,3 +365,115 @@ test("the vote page cache depends on the party order", () => {
   assert.equal(second?.groups[0].party, "LFI_NFP");
   assert.equal(analytics.votePage(101, ["RN", "LFI_NFP"]), first);
 });
+
+test("dossier builds the shuttle between the two chambers", () => {
+  const page = analytics.dossier("DLR5L17N1", { showUnreviewed: true, today: "2026-03-12" });
+  assert.ok(page);
+  assert.equal(page.title, "Fin de vie");
+  assert.deepEqual(page.steps.map((step) => step.chamber), ["AN", "AN", "AN", "SN", "AN"]);
+  assert.deepEqual(page.steps.map((step) => step.title), [
+    "Dépôt",
+    "Commission",
+    "Première lecture en séance",
+    "Première lecture au Sénat",
+    "Deuxième lecture en séance",
+  ]);
+  assert.deepEqual(page.steps.map((step) => step.current), [false, false, false, false, true]);
+  const filing = page.steps[0];
+  assert.equal(filing.date, "2025-02-03");
+  assert.equal(filing.detail, "Par Alice 0 et 2 cosignataires");
+  const committee = page.steps[1];
+  assert.deepEqual([committee.date, committee.end], ["2025-02-20", "2025-02-27"]);
+  assert.equal(committee.detail, "2 réunions, rapport déposé le 5 mars 2025");
+  const first = page.steps[2];
+  assert.equal(first.detail, "Adopté, 11 voix pour, 2 contre");
+  assert.equal(first.voteNumber, 101);
+  assert.equal(page.steps[3].detail, "");
+  assert.equal(page.steps[3].voteNumber, null);
+  assert.equal(page.steps[4].voteNumber, 105);
+  assert.equal(page.filedOn, "2025-02-03");
+  assert.deepEqual(page.status, { label: "Adopté par l'Assemblée en deuxième lecture", date: "2025-06-10", isLaw: false });
+  assert.deepEqual(page.next, { title: "Retour au Sénat ou promulgation", detail: "Selon qu'il reste ou non des différences" });
+  assert.equal(page.url, "https://www.assemblee-nationale.fr/dyn/17/dossiers/dlr5l17n1");
+  assert.deepEqual(page.domain && page.domain.id, "social");
+  assert.equal(page.figures.sinceFiled, "1 an");
+  assert.equal(page.figures.publicVotes, 3);
+  assert.equal(page.figures.speakers, 1);
+});
+
+test("dossier names its author and counts the cosigners by group", () => {
+  const page = analytics.dossier("DLR5L17N1", { showUnreviewed: true });
+  assert.ok(page);
+  assert.deepEqual(page.authors.main, [{ id: ALICES[0], name: "Alice 0", party: "LFI_NFP", seat: "" }]);
+  assert.equal(page.authors.cosigners, 2);
+  assert.deepEqual(page.authors.byGroup, [
+    { party: "LFI_NFP", count: 1 },
+    { party: "RN", count: 1 },
+  ]);
+});
+
+test("dossier hides an unreviewed description when asked", () => {
+  assert.equal(analytics.dossier("DLR5L17N2", { showUnreviewed: false })?.description, null);
+  const shown = analytics.dossier("DLR5L17N2", { showUnreviewed: true })?.description;
+  assert.ok(shown);
+  assert.equal(shown.generatedOn, "2025-04-01");
+  const approved = analytics.dossier("DLR5L17N1", { showUnreviewed: false })?.description;
+  assert.ok(approved);
+});
+
+test("dossier links every quote of its description to the official report", () => {
+  const description = analytics.dossier("DLR5L17N1", { showUnreviewed: false })?.description;
+  assert.ok(description);
+  assert.equal(description.provides.length, 1);
+  const [item] = description.provides;
+  assert.equal(item.text, "Le texte crée un droit à l'aide à mourir.");
+  assert.equal(item.author, "Mme Ministre");
+  assert.equal(item.role, "ministre");
+  assert.equal(item.date, "2025-03-10");
+  assert.match(item.url, /^https:\/\/www\.assemblee-nationale\.fr\//);
+  assert.equal(description.questions[0].positions[0].group, "LFI_NFP");
+  assert.ok(description.questions[0].positions.every((position) => position.url.startsWith("https://")));
+  assert.deepEqual(description.groups.map((group) => group.group), ["RN"]);
+  assert.equal(description.groups[0].these[0].quote, "une clause de conscience pour les soignants");
+  assert.ok(description.groups[0].these[0].url.startsWith("https://"));
+});
+
+test("dossier groups votes by reading, newest first", () => {
+  const page = analytics.dossier("DLR5L17N1", { showUnreviewed: true });
+  assert.ok(page);
+  assert.deepEqual(page.readings.map((reading) => [reading.label, reading.date]), [
+    ["Deuxième lecture", "2025-06-10"],
+    ["Première lecture", "2025-03-12"],
+  ]);
+  const [second, first] = page.readings;
+  assert.deepEqual(second.final, { number: 105, adopted: true, pour: 9, contre: 3, abstention: 1 });
+  assert.deepEqual(second.votes.map((vote) => vote.number), [105]);
+  assert.deepEqual(first.final, { number: 101, adopted: true, pour: 11, contre: 2, abstention: 0 });
+  assert.deepEqual(first.votes.map((vote) => vote.number), [101, 104]);
+  assert.equal(first.votes[1].label, "Amendement n° 7 de Mme Alice, article 2");
+  assert.equal(first.votes[1].adopted, false);
+});
+
+test("dossier exists without a debated text", () => {
+  const page = analytics.dossier("DLR5L17N3", { showUnreviewed: true });
+  assert.ok(page);
+  assert.deepEqual(page.readings, []);
+  assert.equal(page.description, null);
+  assert.equal(page.indexable, false);
+  assert.equal(page.figures.publicVotes, 0);
+  assert.equal(page.figures.speakers, 0);
+  assert.deepEqual(page.steps.map((step) => step.title), ["Dépôt"]);
+  assert.equal(page.steps[0].current, true);
+  assert.equal(page.status.label, "Déposé à l'Assemblée");
+  assert.equal(page.domain, null);
+});
+
+test("a debated dossier is indexable, and so is one whose description is visible", () => {
+  assert.equal(analytics.dossier("DLR5L17N1", { showUnreviewed: false })?.indexable, true);
+  assert.equal(analytics.dossier("DLR5L17N2", { showUnreviewed: false })?.indexable, true);
+});
+
+test("dossier returns null for an unknown uid", () => {
+  assert.equal(analytics.dossier("DLR5L17N999999", { showUnreviewed: true }), null);
+  assert.equal(analytics.dossier("<script>", { showUnreviewed: true }), null);
+});

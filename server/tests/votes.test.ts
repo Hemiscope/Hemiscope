@@ -6,8 +6,8 @@ import { startTestApp } from "./helpers.ts";
 test("the vote catalogue lists public votes, newest first, by theme, key votes or words", async () => {
   const app = await startTestApp();
   const all = await (await app.request("/api/votes")).json();
-  assert.equal(all.total, 4);
-  assert.deepEqual(all.votes.map((vote: { number: number }) => vote.number), [103, 104, 101, 102]);
+  assert.equal(all.total, 5);
+  assert.deepEqual(all.votes.map((vote: { number: number }) => vote.number), [105, 103, 104, 101, 102]);
 
   const key = await (await app.request("/api/votes?cles=1")).json();
   assert.deepEqual(key.votes.map((vote: { number: number }) => vote.number), [101, 102]);
