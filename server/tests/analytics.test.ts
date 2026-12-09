@@ -7,7 +7,7 @@ import test from "node:test";
 import { Analytics, PeriodError } from "../src/analytics.ts";
 import { median, rankAmong, wordingStandouts, WORDING_KEYS } from "../src/flavor.ts";
 import { ALICES, BOB, CARLA } from "./analytics-fixture.ts";
-import { analyticsFixturePath } from "./helpers.ts";
+import { analyticsFixturePath, phantomDeputiesFixture } from "./helpers.ts";
 
 const analytics = new Analytics(analyticsFixturePath());
 
@@ -589,21 +589,11 @@ test("deputyPage leaves the shared cache of the activity views untouched", () =>
 });
 
 test("deputyPage returns null for a speaker row with no public activity or no real acteur id", () => {
-  const copy = path.join(mkdtempSync(path.join(os.tmpdir(), "polititia-deputy-")), "analytics.sqlite");
-  copyFileSync(analyticsFixturePath(), copy);
-  const db = new DatabaseSync(copy);
-  const insert = db.prepare("INSERT INTO politicians VALUES (?, ?, ?, ?, ?)");
-  insert.run(20, "m-silent--lfi-nfp", "M. Silent", "LFI_NFP", "PA20");
-  insert.run(21, "plusieurs-deputes--lfi-nfp", "Plusieurs députés", "LFI_NFP", "PA0");
-  insert.run(22, "m-sans-acteur--rn", "M. Sans acteur", "RN", "");
-  // Both placeholders have a public vote, so only their acteur id keeps them out.
-  db.prepare("INSERT INTO vote_positions VALUES (1, 21, 'LFI_NFP', 'pour')").run();
-  db.prepare("INSERT INTO vote_positions VALUES (1, 22, 'RN', 'pour')").run();
-  db.close();
+  const { path: copy, ids } = phantomDeputiesFixture();
   const local = new Analytics(copy);
-  assert.equal(local.deputyPage("m-silent--lfi-nfp"), null, "no public vote and no speech");
-  assert.equal(local.deputyPage("plusieurs-deputes--lfi-nfp"), null, "placeholder acteur id PA0");
-  assert.equal(local.deputyPage("m-sans-acteur--rn"), null, "empty acteur id");
+  assert.equal(local.deputyPage(ids.silent), null, "no public vote and no speech");
+  assert.equal(local.deputyPage(ids.pa0), null, "placeholder acteur id PA0");
+  assert.equal(local.deputyPage(ids.noActeur), null, "empty acteur id");
   assert.ok(local.deputyPage(ALICES[0]));
 });
 

@@ -1,6 +1,7 @@
-import { mkdtempSync } from "node:fs";
+import { copyFileSync, mkdtempSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { loadConfig, type AppConfig } from "../src/config.ts";
 import { createApp } from "../src/app.ts";
@@ -150,4 +151,23 @@ export function assertSemantic(html: string): void {
   const main = (html.match(/<main[\s\S]*?<\/main>/) || [html])[0];
   const text = main.replace(/<script[\s\S]*?<\/script>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
   if (text.length <= 500) fail(`<main> text is only ${text.length} characters`);
+}
+
+/**
+ * A copy of the analytics fixture with three speaker rows that must never get a fiche:
+ * a silent deputy (valid acteur id, no vote, no speech), the "PA0" placeholder and a
+ * row without acteur id (both with a public vote, so only the acteur id keeps them out).
+ */
+export function phantomDeputiesFixture(): { path: string; ids: { silent: string; pa0: string; noActeur: string } } {
+  const copy = path.join(mkdtempSync(path.join(os.tmpdir(), "polititia-deputy-")), "analytics.sqlite");
+  copyFileSync(analyticsFixturePath(), copy);
+  const db = new DatabaseSync(copy);
+  const insert = db.prepare("INSERT INTO politicians VALUES (?, ?, ?, ?, ?)");
+  insert.run(20, "m-silent--lfi-nfp", "M. Silent", "LFI_NFP", "PA20");
+  insert.run(21, "plusieurs-deputes--lfi-nfp", "Plusieurs députés", "LFI_NFP", "PA0");
+  insert.run(22, "m-sans-acteur--rn", "M. Sans acteur", "RN", "");
+  db.prepare("INSERT INTO vote_positions VALUES (1, 21, 'LFI_NFP', 'pour')").run();
+  db.prepare("INSERT INTO vote_positions VALUES (1, 22, 'RN', 'pour')").run();
+  db.close();
+  return { path: copy, ids: { silent: "m-silent--lfi-nfp", pa0: "plusieurs-deputes--lfi-nfp", noActeur: "m-sans-acteur--rn" } };
 }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { Analytics } from "../src/analytics.ts";
-import { analyticsFixturePath, ORIGIN, startTestApp } from "./helpers.ts";
+import { analyticsFixturePath, ORIGIN, phantomDeputiesFixture, startTestApp } from "./helpers.ts";
 
 const ALICE = "m-alice-0--lfi-nfp";
 const DAY = "max-age=86400";
@@ -61,28 +61,40 @@ test("the sitemap lists only indexable fiches", async () => {
   assert.ok(!deputes.some((url) => url.endsWith("--gouv")), "no page for a member of the Government");
   assert.equal((await request("/sitemap-autres.xml")).status, 404);
 
-  // The sitemap reads the same rule as the pages' `indexable` flag, over the whole fixture.
-  const analytics = new Analytics(analyticsFixturePath());
-  const fiches = analytics.indexableFiches();
-  assert.strictEqual(analytics.indexableFiches(), fiches, "cached like the other fiche views");
-  const db = new DatabaseSync(analyticsFixturePath(), { readOnly: true });
-  const ids = (sql: string) => (db.prepare(sql).all() as Array<{ key: string | number }>).map((row) => row.key);
-  const deputies = ids("SELECT id AS key FROM politicians ORDER BY id") as string[];
-  const dossiers = ids("SELECT uid AS key FROM dossiers ORDER BY uid") as string[];
-  const votes = ids("SELECT number AS key FROM votes ORDER BY number") as number[];
-  db.close();
-  assert.deepEqual(
-    [...fiches.deputes].sort(),
-    deputies.filter((id) => analytics.deputyPage(id)?.indexable === true),
-  );
-  assert.deepEqual(
-    [...fiches.textes].sort(),
-    dossiers.filter((uid) => analytics.dossier(uid, { showUnreviewed: false })?.indexable === true),
-  );
-  assert.deepEqual(
-    [...fiches.scrutins].sort((a, b) => a - b),
-    votes.filter((number) => analytics.votePage(number)?.indexable === true),
-  );
+  // The sitemap reads the same rule as the pages' `indexable` flag, over the whole fixture,
+  // plus three rows that must never get a fiche (silent, acteur id PA0, empty acteur id).
+  const compare = (file: string) => {
+    const analytics = new Analytics(file);
+    const fiches = analytics.indexableFiches();
+    assert.strictEqual(analytics.indexableFiches(), fiches, "cached like the other fiche views");
+    const db = new DatabaseSync(file, { readOnly: true });
+    const ids = (sql: string) => (db.prepare(sql).all() as Array<{ key: string | number }>).map((row) => row.key);
+    const everyDeputy = ids("SELECT id AS key FROM politicians ORDER BY id") as string[];
+    const dossiers = ids("SELECT uid AS key FROM dossiers ORDER BY uid") as string[];
+    const votes = ids("SELECT number AS key FROM votes ORDER BY number") as number[];
+    db.close();
+    assert.deepEqual(
+      [...fiches.deputes].sort(),
+      everyDeputy.filter((id) => analytics.deputyPage(id)?.indexable === true),
+    );
+    assert.deepEqual(
+      [...fiches.textes].sort(),
+      dossiers.filter((uid) => analytics.dossier(uid, { showUnreviewed: false })?.indexable === true),
+    );
+    assert.deepEqual(
+      [...fiches.scrutins].sort((a, b) => a - b),
+      votes.filter((number) => analytics.votePage(number)?.indexable === true),
+    );
+    return { analytics, fiches };
+  };
+  const { fiches } = compare(analyticsFixturePath());
+  const phantoms = phantomDeputiesFixture();
+  const withPhantoms = compare(phantoms.path);
+  for (const id of Object.values(phantoms.ids)) {
+    assert.ok(!withPhantoms.fiches.deputes.includes(id), `${id} stays out of the sitemap`);
+    assert.equal(withPhantoms.analytics.deputyPage(id), null, `${id} has no fiche`);
+  }
+  assert.deepEqual(withPhantoms.fiches.deputes, fiches.deputes, "the phantom rows change nothing");
   assert.deepEqual(deputes, fiches.deputes.map((id) => `${ORIGIN}/depute/${id}`));
   assert.deepEqual(textes, fiches.textes.map((uid) => `${ORIGIN}/texte/${uid}`));
   assert.deepEqual(scrutins, fiches.scrutins.map((number) => `${ORIGIN}/scrutin/${number}`));
