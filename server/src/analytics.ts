@@ -1237,7 +1237,8 @@ export class Analytics {
   // The data of a deputy's page, over the whole legislature: the same three markers for
   // everyone (speeches, votes with the group, final votes), topics, final votes, final votes
   // against the group, the latest dossier they filed and their latest debates.
-  // Members of the Government and unlabeled speakers have no deputy page.
+  // Members of the Government, unlabeled speakers, rows with no real acteur id and anyone
+  // with no public vote and no speech have no deputy page.
   deputyPage(id: string): DeputyPage | null {
     if (!this.isValidId(id)) {
       return null;
@@ -1247,17 +1248,23 @@ export class Analytics {
 
   private buildDeputyPage(id: string): DeputyPage | null {
     const person = this.db
-      .prepare("SELECT p.pid, p.party, ps.seat FROM politicians p LEFT JOIN politician_seats ps ON ps.pid = p.pid WHERE p.id = ?")
-      .get(id) as { pid: number; party: string; seat: number | null } | undefined;
-    if (!person || NON_DEPUTY_PARTIES.has(person.party)) {
+      .prepare(
+        "SELECT p.pid, p.id, p.name, p.party, p.acteur_id, ps.seat FROM politicians p LEFT JOIN politician_seats ps ON ps.pid = p.pid WHERE p.id = ?",
+      )
+      .get(id) as { pid: number; id: string; name: string; party: string; acteur_id: string | null; seat: number | null } | undefined;
+    // A speaker row with no real acteur id (« plusieurs députés du groupe... ») is not a person.
+    if (!person || NON_DEPUTY_PARTIES.has(person.party) || !person.acteur_id || person.acteur_id === "PA0") {
       return null;
     }
     const period = this.period();
-    const profile = this.politician(id, period);
-    if (!profile) {
+    // Computed here rather than through politician(), so that a crawl of deputy pages never
+    // fills the shared LRU of the activity views.
+    const profile = this.speakingProfile(person, period);
+    const { positioned, entries, comparable, withGroup } = this.votesWithGroup(person.pid, period);
+    // No public vote and no speech: nothing to show, the same rule for everyone.
+    if (!positioned.length && !profile.activity.speeches) {
       return null;
     }
-    const { positioned, entries, comparable, withGroup } = this.votesWithGroup(person.pid, period);
     const asPosition = (value: string): VotePosition => (value === "pour" || value === "contre" || value === "abstention" ? value : "nv");
     // Final votes are the key votes of /hemicycle (votes on a whole text, solemn votes, votes on
     // a declaration of the Government) plus any vote on « l'ensemble »; a censure motion only
@@ -1360,16 +1367,16 @@ export class Analytics {
     }));
 
     return {
-      id: profile.id,
-      name: profile.name,
-      party: profile.party,
-      acteurId: profile.acteurId,
+      id: person.id,
+      name: person.name,
+      party: person.party,
+      acteurId: person.acteur_id,
       current,
       seat: person.seat ?? null,
       activity: {
-        speeches: profile.activity.speeches,
-        sittings: profile.activity.sittings,
-        moreActiveThan: profile.activity.moreActiveThan,
+        speeches: Number(profile.activity.speeches),
+        sittings: Number(profile.activity.sittings),
+        moreActiveThan: profile.moreActiveThan,
         votes: positioned.length,
         withGroup: comparable ? { comparable, share: withGroup / comparable } : null,
         finals: { took: finals.length, held, since },
@@ -1384,7 +1391,7 @@ export class Analytics {
       deposited,
       debates,
       dataDate: this.meta.builtOn,
-      indexable: positioned.length > 0 || profile.activity.speeches > 0,
+      indexable: positioned.length > 0 || Number(profile.activity.speeches) > 0,
     };
   }
 
@@ -1499,6 +1506,55 @@ export class Analytics {
 
   // -- views ----------------------------------------------------------------
 
+  // What a politician said over the period: speeches, words and sittings, their rank among
+  // deputies by speeches, their roles and their themes. Not cached: politician() caches it in
+  // the shared LRU, the deputy page in its fiche cache, so a crawl of deputy pages leaves the
+  // shared cache alone.
+  private speakingProfile(person: { pid: number; party: string }, period: Period) {
+    const range = [person.pid, period.firstDay, period.lastDay];
+    const activity = this.db
+      .prepare(
+        `SELECT COUNT(*) AS speeches, COALESCE(SUM(words), 0) AS words, COUNT(DISTINCT session_uid) AS sittings,
+                MIN(date) AS firstDate, MAX(date) AS lastDate
+         FROM speeches WHERE pid = ? AND date BETWEEN ? AND ?`,
+      )
+      .get(...range) as { speeches: number; words: number; sittings: number; firstDate: string | null; lastDate: string | null };
+    const roles = this.db
+      .prepare("SELECT party, COUNT(*) AS speeches FROM speeches WHERE pid = ? AND date BETWEEN ? AND ? GROUP BY party ORDER BY speeches DESC")
+      .all(...range) as Array<{ party: string; speeches: number }>;
+
+    const everyone = this.activityByPolitician(period);
+    const deputies = this.deputyPids();
+    let deputyCount = 0;
+    let quieter = 0;
+    for (const [pid, info] of deputies) {
+      if (NON_DEPUTY_PARTIES.has(info.party)) {
+        continue;
+      }
+      deputyCount += 1;
+      if ((everyone.get(pid)?.speeches || 0) < activity.speeches) {
+        quieter += 1;
+      }
+    }
+
+    const themes = (
+      this.db
+        .prepare(
+          `SELECT ta.theme AS id, COUNT(*) AS speechCount
+           FROM theme_attributions ta JOIN speeches s ON s.sid = ta.sid
+           WHERE s.pid = ? AND s.date BETWEEN ? AND ?
+           GROUP BY ta.theme ORDER BY speechCount DESC, ta.theme`,
+        )
+        .all(...range) as Array<{ id: string; speechCount: number }>
+    ).map((row) => ({
+      id: row.id,
+      speechCount: Number(row.speechCount),
+      share: activity.speeches ? Number(row.speechCount) / activity.speeches : 0,
+    }));
+    const moreActiveThan = deputyCount && !NON_DEPUTY_PARTIES.has(person.party) ? quieter / deputyCount : null;
+    return { activity, moreActiveThan, roles, themes };
+  }
+
   politician(id: string, period: Period, themeId = "") {
     if (!this.isValidId(id)) {
       return null;
@@ -1512,46 +1568,7 @@ export class Analytics {
         return null;
       }
       const range = [person.pid, period.firstDay, period.lastDay];
-      const activity = this.db
-        .prepare(
-          `SELECT COUNT(*) AS speeches, COALESCE(SUM(words), 0) AS words, COUNT(DISTINCT session_uid) AS sittings,
-                  MIN(date) AS firstDate, MAX(date) AS lastDate
-           FROM speeches WHERE pid = ? AND date BETWEEN ? AND ?`,
-        )
-        .get(...range) as { speeches: number; words: number; sittings: number; firstDate: string | null; lastDate: string | null };
-      const roles = this.db
-        .prepare("SELECT party, COUNT(*) AS speeches FROM speeches WHERE pid = ? AND date BETWEEN ? AND ? GROUP BY party ORDER BY speeches DESC")
-        .all(...range) as Array<{ party: string; speeches: number }>;
-
-      const everyone = this.activityByPolitician(period);
-      const deputies = this.deputyPids();
-      let deputyCount = 0;
-      let quieter = 0;
-      for (const [pid, info] of deputies) {
-        if (NON_DEPUTY_PARTIES.has(info.party)) {
-          continue;
-        }
-        deputyCount += 1;
-        if ((everyone.get(pid)?.speeches || 0) < activity.speeches) {
-          quieter += 1;
-        }
-      }
-
-      const themes = (
-        this.db
-          .prepare(
-            `SELECT ta.theme AS id, COUNT(*) AS speechCount
-             FROM theme_attributions ta JOIN speeches s ON s.sid = ta.sid
-             WHERE s.pid = ? AND s.date BETWEEN ? AND ?
-             GROUP BY ta.theme ORDER BY speechCount DESC, ta.theme`,
-          )
-          .all(...range) as Array<{ id: string; speechCount: number }>
-      ).map((row) => ({
-        id: row.id,
-        speechCount: Number(row.speechCount),
-        share: activity.speeches ? Number(row.speechCount) / activity.speeches : 0,
-      }));
-
+      const { activity, moreActiveThan, roles, themes } = this.speakingProfile(person, period);
       const words = activity.speeches ? this.phrases("person", person.pid, period) : { common: {}, distinctive: {} };
 
       return {
@@ -1567,7 +1584,7 @@ export class Analytics {
           sittings: Number(activity.sittings),
           firstDate: activity.firstDate,
           lastDate: activity.lastDate,
-          moreActiveThan: deputyCount && !NON_DEPUTY_PARTIES.has(person.party) ? quieter / deputyCount : null,
+          moreActiveThan,
         },
         roles,
         themes,

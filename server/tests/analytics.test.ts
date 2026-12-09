@@ -573,6 +573,40 @@ test("deputyPage returns null for a government member and an unknown id", () => 
   assert.equal(analytics.deputyPage("<script>"), null);
 });
 
+test("deputyPage leaves the shared cache of the activity views untouched", () => {
+  // A crawl of every deputy page must not evict the /hemicycle, chamber and party views.
+  const local = new Analytics(analyticsFixturePath());
+  const shared = () => (local as unknown as { cache: Map<string, unknown> }).cache.size;
+  local.deputyPage(ALICES[0]);
+  const warmed = shared();
+  for (const id of [...ALICES.slice(1), BOB]) {
+    assert.ok(local.deputyPage(id));
+  }
+  assert.equal(shared(), warmed);
+  // The /hemicycle profile still goes through the shared cache.
+  local.politician(BOB, local.period());
+  assert.ok(shared() > warmed);
+});
+
+test("deputyPage returns null for a speaker row with no public activity or no real acteur id", () => {
+  const copy = path.join(mkdtempSync(path.join(os.tmpdir(), "polititia-deputy-")), "analytics.sqlite");
+  copyFileSync(analyticsFixturePath(), copy);
+  const db = new DatabaseSync(copy);
+  const insert = db.prepare("INSERT INTO politicians VALUES (?, ?, ?, ?, ?)");
+  insert.run(20, "m-silent--lfi-nfp", "M. Silent", "LFI_NFP", "PA20");
+  insert.run(21, "plusieurs-deputes--lfi-nfp", "Plusieurs députés", "LFI_NFP", "PA0");
+  insert.run(22, "m-sans-acteur--rn", "M. Sans acteur", "RN", "");
+  // Both placeholders have a public vote, so only their acteur id keeps them out.
+  db.prepare("INSERT INTO vote_positions VALUES (1, 21, 'LFI_NFP', 'pour')").run();
+  db.prepare("INSERT INTO vote_positions VALUES (1, 22, 'RN', 'pour')").run();
+  db.close();
+  const local = new Analytics(copy);
+  assert.equal(local.deputyPage("m-silent--lfi-nfp"), null, "no public vote and no speech");
+  assert.equal(local.deputyPage("plusieurs-deputes--lfi-nfp"), null, "placeholder acteur id PA0");
+  assert.equal(local.deputyPage("m-sans-acteur--rn"), null, "empty acteur id");
+  assert.ok(local.deputyPage(ALICES[0]));
+});
+
 test("deputyPage counts the key votes of /hemicycle as final votes and names their text", () => {
   const copy = path.join(mkdtempSync(path.join(os.tmpdir(), "polititia-deputy-")), "analytics.sqlite");
   copyFileSync(analyticsFixturePath(), copy);
