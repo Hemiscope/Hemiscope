@@ -70,6 +70,7 @@ const STATIC_FILES: Record<string, string> = {
   "/site-menu.js": "site-menu.js",
   "/styles.css": "styles.css",
   "/tokens.css": "tokens.css",
+  "/fiches.css": "fiches.css",
   "/quota-gate.js": "quota-gate.js",
   "/admin": "admin.html",
   "/admin.js": "admin.js",
