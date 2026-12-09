@@ -34,9 +34,9 @@ const POSITION_LABEL: Record<VotePosition, string> = {
 };
 
 // Agreement follows the civility of the official name, and only it.
-type Voice = { subject: string; pronoun: string; deputy: string; former: string; object: string };
+export type Voice = { subject: string; pronoun: string; deputy: string; former: string; object: string };
 
-function voiceOf(name: string): Voice {
+export function voiceOf(name: string): Voice {
   const first = (name.trim().split(/\s+/)[0] || "").toLowerCase().replace(/\./g, "");
   if (first === "mme" || first === "mlle") {
     return { subject: "Elle", pronoun: "elle", deputy: "députée", former: "Ancienne députée", object: "la" };
@@ -68,11 +68,11 @@ function plural(count: number, one: string, many: string): string {
   return `${count} ${count > 1 ? many : one}`;
 }
 
-function percent(share: number): number {
+export function percent(share: number): number {
   return Math.max(0, Math.min(100, Math.round(share * 100)));
 }
 
-function monthYear(day: string): string {
+export function monthYear(day: string): string {
   const [year, month] = day.split("-").map(Number);
   return year && month ? `${MONTHS[month - 1]} ${year}` : "";
 }
@@ -81,15 +81,15 @@ function time(day: string, text: string): string {
   return /^\d{4}-\d{2}-\d{2}$/.test(day) ? `<time datetime="${day}">${escapeHtml(text)}</time>` : escapeHtml(text);
 }
 
-function officialUrl(page: DeputyPage): string {
+export function officialUrl(page: DeputyPage): string {
   return `https://www.assemblee-nationale.fr/dyn/deputes/${encodeURIComponent(page.acteurId)}`;
 }
 
-type Bundled = { current: boolean; place: number | null; constituency: string };
+export type Bundled = { current: boolean; place: number | null; constituency: string };
 
 // The bundle's official mandate decides whether the deputy still sits; the
 // analytics view's own guess is only used when the bundle says nothing.
-function bundled(page: DeputyPage, bundle: DashboardBundle | null): Bundled {
+export function bundled(page: DeputyPage, bundle: DashboardBundle | null): Bundled {
   type Person = { id: string; place?: number | null; seat?: { current?: boolean } | null };
   const person = ((bundle?.politicians || []) as Person[]).find((item) => item.id === page.id);
   const current = typeof person?.seat?.current === "boolean" ? person.seat.current : page.current;
@@ -105,7 +105,11 @@ function thirdOf(angle: number): string {
   return "au centre";
 }
 
-function seatFigure(page: DeputyPage, bundle: DashboardBundle | null, parties: Map<string, Party>, voice: Voice, mandate: Bundled): string {
+// The hemicycle of the deputy page: seats to draw, decoration over the own
+// seat, caption (trusted HTML) and the plain-text description of the seat.
+export function seatLayout(
+  page: DeputyPage, bundle: DashboardBundle | null, parties: Map<string, Party>, voice: Voice, mandate: Bundled,
+): { drawn: Seat[]; extra: string; caption: string; label: string } | null {
   const name = displayName(page.name);
   const own = partyOf(parties, page.party);
   const chamber = chamberMembers(bundle, mandate.current ? [page.id] : []);
@@ -122,7 +126,7 @@ function seatFigure(page: DeputyPage, bundle: DashboardBundle | null, parties: M
       }
     }
   }
-  if (!seats.length) return "";
+  if (!seats.length) return null;
   while (seats.length < CHAMBER_SEATS) seats.push({ position: "vac", party: "", title: "Siège vacant" });
   const drawn = seats.slice(0, CHAMBER_SEATS);
 
@@ -151,9 +155,15 @@ function seatFigure(page: DeputyPage, bundle: DashboardBundle | null, parties: M
       : `${capitalise(voice.pronoun)} ne siège plus à l'Assemblée`;
     label = `Hémicycle actuel. ${capitalise(voice.pronoun)} ne siège plus à l'Assemblée.`;
   }
+  return { drawn, extra, caption, label };
+}
+
+function seatFigure(page: DeputyPage, bundle: DashboardBundle | null, parties: Map<string, Party>, voice: Voice, mandate: Bundled): string {
+  const layout = seatLayout(page, bundle, parties, voice, mandate);
+  if (!layout) return "";
   return `<figure class="seat">
-        ${hemicycleSvg(drawn, { ...HEMI, label, extra })}
-        <figcaption class="seat__cap">${caption}</figcaption>
+        ${hemicycleSvg(layout.drawn, { ...HEMI, label: layout.label, extra: layout.extra })}
+        <figcaption class="seat__cap">${layout.caption}</figcaption>
       </figure>`;
 }
 
@@ -201,8 +211,9 @@ function meter(share: number): string {
   return `<div class="meter" aria-hidden="true"><svg><rect width="${percent(share)}%" height="100%" rx="4"/></svg></div>`;
 }
 
-function activitySection(page: DeputyPage, voice: Voice, firstDate: string): string {
-  const { speeches, sittings, moreActiveThan, votes, withGroup, finals } = page.activity;
+// The three markers in plain text: section title and one sentence each.
+export function activityTexts(page: DeputyPage, voice: Voice, firstDate: string): { title: string; spoke: string; group: string; held: string } {
+  const { speeches, sittings, moreActiveThan, withGroup, finals } = page.activity;
   const since = monthYear(firstDate);
   const spoke = speeches
     ? `en ${plural(sittings, "séance", "séances")}.${moreActiveThan !== null ? ` ${voice.subject} a pris la parole plus souvent que ${Math.floor(moreActiveThan * 100)} % des député·es.` : ""}`
@@ -217,11 +228,19 @@ function activitySection(page: DeputyPage, voice: Voice, firstDate: string): str
     : finals.held === 1
       ? `${voice.subject} ${finals.took ? "a pris part au" : "n'a pas pris part au"} seul vote final tenu ${from}.`
       : `Aucun vote final n'a été tenu ${from}.`;
+  return { title: `Son activité en séance${since ? `, depuis ${since}` : ""}`, spoke, group, held };
+}
+
+export const ACTIVITY_LEAD = "Trois repères, calculés de la même façon pour les 577 député·es. Ils ne disent rien du travail en commission ni en circonscription.";
+
+function activitySection(page: DeputyPage, voice: Voice, firstDate: string): string {
+  const { speeches, moreActiveThan, votes, withGroup, finals } = page.activity;
+  const { title, spoke, group, held } = activityTexts(page, voice, firstDate);
   return `<section class="fsec" aria-labelledby="h-nums">
     <div class="wrap">
       <div class="fsec__head">
-        <h2 class="h2" id="h-nums">Son activité en séance${since ? `, depuis ${since}` : ""}</h2>
-        <p class="lead">Trois repères, calculés de la même façon pour les 577 député·es. Ils ne disent rien du travail en commission ni en circonscription.</p>
+        <h2 class="h2" id="h-nums">${title}</h2>
+        <p class="lead">${ACTIVITY_LEAD}</p>
       </div>
       <div class="nums">
         <div class="num">
@@ -269,7 +288,7 @@ function topicsSection(page: DeputyPage, voice: Voice): string {
 
 // ---------- Votes ----------
 
-function groupPosition(position: string): string {
+export function groupPosition(position: string): string {
   return position && position in POSITION_LABEL ? POSITION_LABEL[position as VotePosition].toLowerCase() : "partagé";
 }
 
@@ -295,6 +314,13 @@ function lawCard(page: DeputyPage, first: boolean): string {
         </div>`;
 }
 
+export function deviationsLead(page: DeputyPage, voice: Voice): string {
+  const { count, comparable, latest } = page.deviations;
+  return count
+    ? `${count} fois sur ${comparable} votes comparables.${latest.length ? " Les plus récents sur l'ensemble d'un texte :" : ""}`
+    : `${voice.subject} a voté comme la majorité de son groupe à chacun des ${comparable} votes comparables.`;
+}
+
 function votesSection(page: DeputyPage, voice: Voice): string {
   const left = page.finalVotes.length
     ? `<div>
@@ -304,12 +330,10 @@ function votesSection(page: DeputyPage, voice: Voice): string {
         <p class="u-mt-4"><a class="more" href="/hemicycle?depute=${encodeURIComponent(page.id)}">Tous ses votes${icon("chev")}</a></p>
       </div>`
     : "";
-  const { count, comparable, latest } = page.deviations;
+  const { comparable, latest } = page.deviations;
   let deviations = "";
   if (comparable) {
-    const lead = count
-      ? `${count} fois sur ${comparable} votes comparables.${latest.length ? " Les plus récents sur l'ensemble d'un texte :" : ""}`
-      : `${voice.subject} a voté comme la majorité de son groupe à chacun des ${comparable} votes comparables.`;
+    const lead = deviationsLead(page, voice);
     deviations = `<h2 class="h2" id="h-dev">Quand ${voice.pronoun} a voté autrement que son groupe</h2>
         <p class="lead">${lead}</p>
         ${latest.length ? `<ol class="vlist panel u-mt-6">${latest.map(voteRow).join("")}</ol>` : ""}`;
@@ -331,16 +355,22 @@ function votesSection(page: DeputyPage, voice: Voice): string {
 
 // ---------- Latest speeches ----------
 
+// Day shown (without the year of the data) and detail of one debate.
+export function talkTexts(page: DeputyPage, debate: DeputyPage["debates"][number]): { shown: string; detail: string } {
+  const year = page.dataDate.slice(0, 4);
+  const day = frenchDate(debate.date, { short: true });
+  const shown = debate.date.startsWith(year) ? day.replace(/ \d{4}$/, "") : day;
+  const detail = debate.sittings > 1
+    ? `${capitalise(inWords(debate.sittings))} séances, ${plural(debate.speeches, "intervention", "interventions")}`
+    : `${plural(debate.speeches, "intervention", "interventions")}${debate.words ? `, ${debate.words.toLocaleString("fr-FR")} mots` : ""}`;
+  return { shown, detail };
+}
+
 function talksSection(page: DeputyPage): string {
   if (!page.debates.length) return "";
-  const year = page.dataDate.slice(0, 4);
   const rows = page.debates.map((debate) => {
-    const day = frenchDate(debate.date, { short: true });
-    const shown = debate.date.startsWith(year) ? day.replace(/ \d{4}$/, "") : day;
+    const { shown, detail } = talkTexts(page, debate);
     const title = debate.url ? `<a href="${escapeHtml(debate.url)}">${escapeHtml(debate.title)}</a>` : `<b>${escapeHtml(debate.title)}</b>`;
-    const detail = debate.sittings > 1
-      ? `${capitalise(inWords(debate.sittings))} séances, ${plural(debate.speeches, "intervention", "interventions")}`
-      : `${plural(debate.speeches, "intervention", "interventions")}${debate.words ? `, ${debate.words.toLocaleString("fr-FR")} mots` : ""}`;
     return `<li class="talk">${time(debate.date, shown)}${title}<small>${detail}</small></li>`;
   });
   return `<section class="fsec" aria-labelledby="h-talks">
@@ -356,12 +386,14 @@ function talksSection(page: DeputyPage): string {
 
 // ---------- How to read these figures (word for word from the mockup) ----------
 
+export const DEPUTY_QUESTIONS: Array<[string, string]> = [
+  ["Un vote manqué, est-ce une absence ?", "Pas forcément. Les député·es siègent aussi en commission, en délégation ou dans leur circonscription pendant les séances. Seuls les votes publics sont nominatifs."],
+  ["Que veut dire « comme son groupe » ?", "Son vote est comparé à celui de la majorité des membres de son groupe qui ont voté ce jour-là. Un vote à main levée n'est pas compté."],
+  ["Pourquoi aucun classement ?", "Parler souvent ne veut pas dire mieux travailler. Hemiscope donne des repères, jamais une note."],
+];
+
 function explainSection(): string {
-  const questions = [
-    ["Un vote manqué, est-ce une absence ?", "Pas forcément. Les député·es siègent aussi en commission, en délégation ou dans leur circonscription pendant les séances. Seuls les votes publics sont nominatifs."],
-    ["Que veut dire « comme son groupe » ?", "Son vote est comparé à celui de la majorité des membres de son groupe qui ont voté ce jour-là. Un vote à main levée n'est pas compté."],
-    ["Pourquoi aucun classement ?", "Parler souvent ne veut pas dire mieux travailler. Hemiscope donne des repères, jamais une note."],
-  ];
+  const questions = DEPUTY_QUESTIONS;
   return `<section class="fsec fsec--band explain" aria-labelledby="h-explain">
     <img class="explain__bubble" src="/assets/bulle.webp" alt="" aria-hidden="true" />
     <div class="wrap explain__in">
@@ -443,6 +475,7 @@ export function withDeputyPage(
     description: description(page, bundle, parties),
     canonical,
     index: page.indexable,
+    markdown: `${canonical}.md`,
     jsonLd: [
       breadcrumbLd([
         ["Accueil", `${baseURL}/`],

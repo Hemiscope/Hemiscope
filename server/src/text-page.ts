@@ -38,7 +38,7 @@ function time(day: string, options: { short?: boolean } = {}): string {
   return /^\d{4}-\d{2}-\d{2}$/.test(day) ? `<time datetime="${day}">${escapeHtml(frenchDate(day, options))}</time>` : "";
 }
 
-function personName(name: string): string {
+export function personName(name: string): string {
   return name.replace(CIVILITY, "").trim();
 }
 
@@ -76,23 +76,28 @@ function domId(value: string): string {
 
 // ---------- Hero ----------
 
-function statusNote(page: DossierPage): string {
+export function statusNote(page: DossierPage): string {
   if (page.status.isLaw) return "C'est une loi : elle a été publiée au Journal officiel.";
   if (page.next?.title === "Promulgation") return "Ce n'est pas encore une loi : il reste à la promulguer.";
   return "Ce n'est pas encore une loi : l'Assemblée et le Sénat doivent l'adopter dans les mêmes termes.";
+}
+
+// The hero's figures, as [number, label] in plain text.
+export function textFigures(page: DossierPage): Array<[string, string]> {
+  return [
+    page.figures.sinceFiled ? [page.figures.sinceFiled, "depuis le dépôt"] : null,
+    page.figures.publicVotes ? [String(page.figures.publicVotes), page.figures.publicVotes > 1 ? "votes publics" : "vote public"] : null,
+    page.figures.speakers ? [String(page.figures.speakers), page.figures.speakers > 1 ? "orateur·ices en séance" : "orateur·ice en séance"] : null,
+  ].filter((item): item is [string, string] => item !== null);
 }
 
 function hero(page: DossierPage): string {
   const theme = page.domain ? `<span class="tag tag--line">${escapeHtml(page.domain.label)}</span>` : "";
   const lede = textLede(page);
   const when = time(page.status.date);
-  const figures = [
-    page.figures.sinceFiled ? [escapeHtml(page.figures.sinceFiled), "depuis le dépôt"] : null,
-    page.figures.publicVotes ? [String(page.figures.publicVotes), page.figures.publicVotes > 1 ? "votes publics" : "vote public"] : null,
-    page.figures.speakers ? [String(page.figures.speakers), page.figures.speakers > 1 ? "orateur·ices en séance" : "orateur·ice en séance"] : null,
-  ].filter((item): item is string[] => item !== null);
+  const figures = textFigures(page);
   const figs = figures.length
-    ? `<div class="figs" role="group" aria-label="En chiffres">${figures.map(([n, label]) => `<div><b>${n}</b><span>${label}</span></div>`).join("")}</div>`
+    ? `<div class="figs" role="group" aria-label="En chiffres">${figures.map(([n, label]) => `<div><b>${escapeHtml(n)}</b><span>${label}</span></div>`).join("")}</div>`
     : "";
   return `<section class="fhero fhero--nuit thero" data-theme="nuit" aria-labelledby="h-texte">
     <div class="thero__moon" aria-hidden="true"></div>
@@ -115,8 +120,17 @@ function hero(page: DossierPage): string {
 // ---------- Who filed it ----------
 
 // « MR » for Mereana Reid Arbelot: the first letters of the first two words.
-function initials(name: string): string {
+export function initials(name: string): string {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word.charAt(0)).join("").toUpperCase();
+}
+
+export const GOVERNMENT_AUTHOR = "Un projet de loi est déposé par le Gouvernement.";
+
+// « 12 cosignataires, de trois groupes »
+export function cosignersLine(page: DossierPage): string {
+  const { cosigners, byGroup } = page.authors;
+  const groups = byGroup.length ? `, ${byGroup.length === 1 ? "d'un groupe" : `de ${inWords(byGroup.length)} groupes`}` : "";
+  return `${plural(cosigners, "cosignataire", "cosignataires")}${groups}`;
 }
 
 function authorsSection(page: DossierPage, bundle: DashboardBundle | null, parties: Map<string, Party>): string {
@@ -130,14 +144,13 @@ function authorsSection(page: DossierPage, bundle: DashboardBundle | null, parti
     return `<div class="author u-mt-4"><span class="author__av" aria-hidden="true">${escapeHtml(initials(author.name))}</span><div>${link}<br />${group}${place}</div></div>`;
   });
   if (!people.length && page.kind === "projet") {
-    people.push('<div class="author u-mt-4"><span class="author__av" aria-hidden="true">G</span><div><b>Le Gouvernement</b><br /><span class="author__seat">Un projet de loi est déposé par le Gouvernement.</span></div></div>');
+    people.push(`<div class="author u-mt-4"><span class="author__av" aria-hidden="true">G</span><div><b>Le Gouvernement</b><br /><span class="author__seat">${GOVERNMENT_AUTHOR}</span></div></div>`);
   }
   const { cosigners, byGroup } = page.authors;
   if (!people.length && !cosigners) return "";
-  const groups = byGroup.length ? `, ${byGroup.length === 1 ? "d'un groupe" : `de ${inWords(byGroup.length)} groupes`}` : "";
   const cos = cosigners
     ? `<div>
-          <p class="cos__n">${plural(cosigners, "cosignataire", "cosignataires")}${groups}</p>
+          <p class="cos__n">${cosignersLine(page)}</p>
           ${byGroup.length ? `<p class="cos u-mt-4">${byGroup.map((item) => `<span>${groupDot(partyOf(parties, item.party))} ${item.count}</span>`).join("")}</p>` : ""}
         </div>`
     : "";
@@ -163,7 +176,7 @@ function laneOf(chamber: DossierStep["chamber"]): "an" | "sn" {
   return chamber === "SN" || chamber === "CMP" ? "sn" : "an";
 }
 
-function laneLabel(step: { chamber: DossierStep["chamber"]; title: string }): string {
+export function laneLabel(step: { chamber: DossierStep["chamber"]; title: string }): string {
   if (step.chamber === "SN") return "Sénat";
   if (step.chamber === "CMP") return "Assemblée et Sénat";
   if (step.chamber === "CC") return step.title === "Promulgation" ? "Journal officiel" : "Conseil constitutionnel";
@@ -180,13 +193,16 @@ function stepHtml(step: DossierStep, column: number): string {
     + `<span class="stp__what">${escapeHtml(step.title)}</span>${result}</div>`;
 }
 
-function nextLane(page: DossierPage): "an" | "sn" {
+export function nextLane(page: DossierPage): "an" | "sn" {
   const title = page.next?.title || "";
   if (/^Retour au Sénat/.test(title)) return "sn";
   if (/^Retour à l'Assemblée/.test(title)) return "an";
   const last = page.steps[page.steps.length - 1];
   return last ? laneOf(last.chamber) : "an";
 }
+
+export const PATH_TITLE = "Son parcours, de l'Assemblée au Sénat";
+export const PATH_LEAD = "Un texte fait des allers-retours entre les deux chambres jusqu'à ce qu'elles l'adoptent dans les mêmes termes. On appelle ça la navette.";
 
 function pathSection(page: DossierPage): string {
   if (!page.steps.length) return "";
@@ -203,8 +219,8 @@ function pathSection(page: DossierPage): string {
   return `<section class="fsec" aria-labelledby="h-parcours">
     <div class="wrap">
       <div class="fsec__head">
-        <h2 class="h2" id="h-parcours">Son parcours, de l'Assemblée au Sénat</h2>
-        <p class="lead">Un texte fait des allers-retours entre les deux chambres jusqu'à ce qu'elles l'adoptent dans les mêmes termes. On appelle ça la navette.</p>
+        <h2 class="h2" id="h-parcours">${PATH_TITLE}</h2>
+        <p class="lead">${PATH_LEAD}</p>
       </div>
       <div class="track" data-track>
         <svg class="path" aria-hidden="true"></svg>
@@ -219,13 +235,16 @@ function pathSection(page: DossierPage): string {
 
 // ---------- What the text provides (AI-written, every sentence cited) ----------
 
+export function providesLead(count: number): string {
+  return count === 1
+    ? "Une mesure, tirée d'une phrase prononcée en séance. Cliquez sur la source pour lire le passage dans le compte rendu officiel."
+    : `${capitalise(inWords(count).replace(/^un$/, "une"))} mesures, chacune tirée d'une phrase prononcée en séance. Cliquez sur la source pour lire le passage dans le compte rendu officiel.`;
+}
+
 function providesSection(page: DossierPage): string {
   const description = page.description;
   if (!description?.provides.length) return "";
-  const count = description.provides.length;
-  const lead = count === 1
-    ? "Une mesure, tirée d'une phrase prononcée en séance. Cliquez sur la source pour lire le passage dans le compte rendu officiel."
-    : `${capitalise(inWords(count).replace(/^un$/, "une"))} mesures, chacune tirée d'une phrase prononcée en séance. Cliquez sur la source pour lire le passage dans le compte rendu officiel.`;
+  const lead = providesLead(description.provides.length);
   const items = description.provides.map((item) => {
     const role = item.role ? `, ${escapeHtml(item.role)}` : "";
     const name = escapeHtml(personName(item.author));
@@ -252,17 +271,21 @@ function voteRow(vote: DossierPage["readings"][number]["votes"][number]): string
     + `<p class="vrow__m"><span class="issue issue--sm">${vote.adopted ? "Adopté" : "Rejeté"}</span><span><b>${vote.pour}</b> pour, <b>${vote.contre}</b> contre, <b>${vote.abstention}</b> abst.</span></p></li>`;
 }
 
-function finalReading(page: DossierPage) {
+export function finalReading(page: DossierPage) {
   return page.readings.find((reading) => reading.final !== null) || null;
+}
+
+export function votesLead(page: DossierPage): string {
+  const total = page.readings.reduce((sum, reading) => sum + reading.votes.length, 0);
+  const lectures = page.readings.filter((reading) => reading.label !== OTHER_VOTES).length;
+  return lectures
+    ? `${plural(total, "vote public", "votes publics")} en ${lectures === 1 ? "une lecture" : `${inWords(lectures)} lectures`} : sur les articles, les amendements, puis sur l'ensemble du texte.`
+    : `${plural(total, "vote public", "votes publics")} sur ce texte.`;
 }
 
 function votesSection(page: DossierPage): string {
   if (!page.readings.length) return "";
-  const total = page.readings.reduce((sum, reading) => sum + reading.votes.length, 0);
-  const lectures = page.readings.filter((reading) => reading.label !== OTHER_VOTES).length;
-  const lead = lectures
-    ? `${plural(total, "vote public", "votes publics")} en ${lectures === 1 ? "une lecture" : `${inWords(lectures)} lectures`} : sur les articles, les amendements, puis sur l'ensemble du texte.`
-    : `${plural(total, "vote public", "votes publics")} sur ce texte.`;
+  const lead = votesLead(page);
   const reading = finalReading(page);
   const final = reading?.final;
   const card = reading && final
@@ -299,7 +322,7 @@ function votesSection(page: DossierPage): string {
 // ---------- What each group said (AI-chosen quotes) ----------
 
 // The chamber's groups in the order of the hemicycle, with their current seats.
-function chamberGroups(bundle: DashboardBundle | null): Array<{ party: string; seats: number }> {
+export function chamberGroups(bundle: DashboardBundle | null): Array<{ party: string; seats: number }> {
   return chamberMembers(bundle).map((group) => ({ party: group.party, seats: group.members.length }));
 }
 
@@ -379,18 +402,30 @@ function groupsSection(page: DossierPage, bundle: DashboardBundle | null, partie
 
 // ---------- The question that divided the chamber ----------
 
+export function debateQuestions(page: DossierPage) {
+  return (page.description?.questions || []).filter((item) => item.question && item.positions.length);
+}
+
+export function debateTitle(count: number): string {
+  return count > 1 ? "Les questions qui ont partagé l'hémicycle" : "La question qui a partagé l'hémicycle";
+}
+
+export function debateLead(item: { positions: Array<{ group: string }> }): string {
+  const groups = new Set(item.positions.map((position) => position.group)).size;
+  return groups === 1
+    ? "Un groupe y répond. Nous ne résumons pas : lisez-le."
+    : `${capitalise(inWords(groups))} groupes y répondent différemment. Nous ne résumons pas : lisez-les.`;
+}
+
 function debateSection(page: DossierPage, parties: Map<string, Party>): string {
-  const questions = (page.description?.questions || []).filter((item) => item.question && item.positions.length);
+  const questions = debateQuestions(page);
   if (!questions.length) return "";
   const blocks = questions.map((item, index) => {
-    const groups = new Set(item.positions.map((position) => position.group)).size;
-    const lead = groups === 1
-      ? "Un groupe y répond. Nous ne résumons pas : lisez-le."
-      : `${capitalise(inWords(groups))} groupes y répondent différemment. Nous ne résumons pas : lisez-les.`;
+    const lead = debateLead(item);
     const cites = item.positions.map((position) =>
       `<figure class="cite"><blockquote>${escapeHtml(position.quote)}</blockquote><figcaption>${groupDot(partyOf(parties, position.group))}${quoteSource(position)}</figcaption></figure>`);
     const title = index === 0
-      ? `<h2 class="h2" id="h-debate">${questions.length > 1 ? "Les questions qui ont partagé l'hémicycle" : "La question qui a partagé l'hémicycle"}</h2>`
+      ? `<h2 class="h2" id="h-debate">${debateTitle(questions.length)}</h2>`
       : "";
     return `<div class="debate${index ? " u-mt-8" : ""}">
         <div class="fsec__head stick">
@@ -411,16 +446,23 @@ function debateSection(page: DossierPage, parties: Map<string, Party>): string {
 
 // ---------- Sources ----------
 
+// Days of the sittings the AI-chosen passages come from, oldest first.
+export function quotedDays(page: DossierPage): string[] {
+  const description = page.description;
+  if (!description) return [];
+  const dates = new Set<string>();
+  for (const item of description.provides) dates.add(item.date);
+  for (const question of description.questions) for (const position of question.positions) dates.add(position.date);
+  for (const group of description.groups) for (const item of [...group.these, ...group.arguments, ...group.mesures]) dates.add(item.date);
+  return [...dates].filter((day) => /^\d{4}-\d{2}-\d{2}$/.test(day)).sort();
+}
+
 function sources(page: DossierPage): string {
   const dossier = page.url ? `<a href="${escapeHtml(page.url)}">dossier législatif</a> et scrutins publics de l'Assemblée nationale` : "scrutins publics de l'Assemblée nationale";
   const lines = [`Parcours, auteurs et votes : ${dossier}.`];
   const description = page.description;
   if (description) {
-    const dates = new Set<string>();
-    for (const item of description.provides) dates.add(item.date);
-    for (const question of description.questions) for (const position of question.positions) dates.add(position.date);
-    for (const group of description.groups) for (const item of [...group.these, ...group.arguments, ...group.mesures]) dates.add(item.date);
-    const days = [...dates].filter((day) => /^\d{4}-\d{2}-\d{2}$/.test(day)).sort().map((day) => time(day));
+    const days = quotedDays(page).map((day) => time(day));
     const list = days.length > 1 ? `${days.slice(0, -1).join(", ")} et du ${days[days.length - 1]}` : days[0];
     lines.push(days.length
       ? `Citations : comptes rendus ${days.length > 1 ? "des séances" : "de la séance"} du ${list}. Le compte rendu officiel fait foi.`
@@ -489,6 +531,7 @@ export function withTextPage(
     description,
     canonical,
     index: page.indexable,
+    markdown: `${canonical}.md`,
     jsonLd: [
       breadcrumbLd([
         ["Accueil", `${baseURL}/`],

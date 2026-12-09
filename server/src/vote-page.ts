@@ -13,7 +13,7 @@ import { escapeHtml } from "./mailer.ts";
 export const VOTE_PAGE = "scrutin.html";
 const HEAD_SLOT = "<!-- head -->";
 const FICHE_SLOT = "<!-- fiche -->";
-const SAME_DAY_SHOWN = 5;
+export const SAME_DAY_SHOWN = 5;
 const ICONS = ["arrow", "chev", "check", "x", "cal", "ext", "landmark", "info", "search"];
 
 export type Party = { label: string; name: string; color: string };
@@ -59,7 +59,7 @@ function capitalise(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-const POSITION_TEXT: Record<VotePosition, string> = {
+export const POSITION_TEXT: Record<VotePosition, string> = {
   pour: "pour",
   contre: "contre",
   abstention: "abstention",
@@ -67,11 +67,11 @@ const POSITION_TEXT: Record<VotePosition, string> = {
   vac: "siège vacant",
 };
 
-function isWholeText(page: VotePage): boolean {
+export function isWholeText(page: VotePage): boolean {
   return /^l['’]ensemble\b/.test(page.title.trim());
 }
 
-function voteKind(page: VotePage): string {
+export function voteKind(page: VotePage): string {
   const title = page.title.trim();
   if (page.type === "MOC") return "Motion de censure";
   if (isWholeText(page)) return page.type === "SPS" ? "Vote solennel sur l'ensemble du texte" : "Vote sur l'ensemble du texte";
@@ -81,7 +81,7 @@ function voteKind(page: VotePage): string {
   return "Scrutin public";
 }
 
-function heading(page: VotePage): string {
+export function voteHeading(page: VotePage): string {
   return page.dossier?.title || page.label;
 }
 
@@ -134,7 +134,7 @@ function hero(page: VotePage, parties: Map<string, Party>): string {
       <div>
         <nav class="crumb" aria-label="Fil d'Ariane"><a href="/">Accueil</a>${icon("chev")}<a href="/hemicycle?onglet=votes">Votes</a>${icon("chev")}<span aria-current="page">Scrutin n° ${page.number}</span></nav>
         <div class="fhero__tags"><span class="tag tag-lavande">${voteKind(page)}</span>${theme}</div>
-        <h1 id="h-vote" class="u-mt-4">${highlightedTitle(heading(page))}</h1>
+        <h1 id="h-vote" class="u-mt-4">${highlightedTitle(voteHeading(page))}</h1>
         <p class="fhero__lede">${escapeHtml(resultSentence(page))}</p>
         <div class="shero__when">
           <span class="issue outcome">${outcome}</span>
@@ -201,15 +201,19 @@ function groupRow(group: VotePage["groups"][number], parties: Map<string, Party>
     + `<p class="grow__n"><b>${group.pour}</b> pour, <b>${group.contre}</b> contre, <b>${group.abstention}</b> abst., ${group.nonVotants} sur ${total} n'ont pas voté</p></div>`;
 }
 
-function groupsSection(page: VotePage, parties: Map<string, Party>): string {
+export function groupsLead(page: VotePage): string {
   const named = page.groups.filter((group) => group.party !== "NI").length;
   const hasNI = page.groups.some((group) => group.party === "NI");
   const who = `${capitalise(named === 1 ? "le groupe" : `les ${inWords(named)} groupes`)}${hasNI ? " et les non-inscrit·es" : ""}`;
+  return `${who}, dans l'ordre de l'hémicycle. La position du groupe est celle de la majorité de ses votant·es ; elle est calculée de la même façon pour tous.`;
+}
+
+function groupsSection(page: VotePage, parties: Map<string, Party>): string {
   return `<section class="fsec" aria-labelledby="h-groups">
     <div class="wrap">
       <div class="fsec__head">
         <h2 class="h2" id="h-groups">Le vote de chaque groupe</h2>
-        <p class="lead">${who}, dans l'ordre de l'hémicycle. La position du groupe est celle de la majorité de ses votant·es ; elle est calculée de la même façon pour tous.</p>
+        <p class="lead">${groupsLead(page)}</p>
       </div>
       <div class="groups">${page.groups.map((group) => groupRow(group, parties)).join("")}</div>
       <p class="src u-mt-6">${icon("info")}Le groupe est celui de chaque député·e le jour du vote. <a href="/methode#votes">Comment nous comptons</a></p>
@@ -217,13 +221,18 @@ function groupsSection(page: VotePage, parties: Map<string, Party>): string {
   </section>`;
 }
 
+export function beforeLead(page: VotePage): string {
+  const count = page.sameDay.length + 1;
+  return page.sameDay.length
+    ? `Le même jour, l'Assemblée a voté ${inWords(count)} fois sur ce texte, ce scrutin compris. Voici les ${inWords(Math.min(SAME_DAY_SHOWN, page.sameDay.length))} premiers autres votes, dans l'ordre de la séance.`
+    : "Ce jour-là, c'est le seul scrutin public de l'Assemblée sur ce texte.";
+}
+
 function beforeSection(page: VotePage): string {
   if (!page.dossier) return "";
   const textUrl = `/texte/${encodeURIComponent(page.dossier.uid)}`;
   const count = page.sameDay.length + 1;
-  const lead = page.sameDay.length
-    ? `Le même jour, l'Assemblée a voté ${inWords(count)} fois sur ce texte, ce scrutin compris. Voici les ${inWords(Math.min(SAME_DAY_SHOWN, page.sameDay.length))} premiers autres votes, dans l'ordre de la séance.`
-    : "Ce jour-là, c'est le seul scrutin public de l'Assemblée sur ce texte.";
+  const lead = beforeLead(page);
   const rows = page.sameDay.slice(0, SAME_DAY_SHOWN).map((vote) =>
     `<li class="vrow">${mark(vote.adopted ? "pour" : "contre")}<p class="vrow__t"><a href="/scrutin/${vote.number}">${escapeHtml(vote.label)}</a></p>`
     + `<p class="vrow__m"><span class="issue issue--sm">${vote.adopted ? "Adopté" : "Rejeté"}</span><span><b>${vote.pour}</b> pour, <b>${vote.contre}</b> contre, <b>${vote.abstention}</b> abst.</span></p></li>`);
@@ -350,8 +359,10 @@ function whoSection(page: VotePage, bundle: DashboardBundle | null, parties: Map
   </section>`;
 }
 
-function explainSection(page: VotePage): string {
-  if (!page.dossier || !isWholeText(page)) return "";
+// Questions and answers of « Ce vote, et après ? »: plain text, none for a vote
+// that is not on a whole text of a known dossier.
+export function explainQuestions(page: VotePage): Array<[string, string]> {
+  if (!page.dossier || !isWholeText(page)) return [];
   const questions: Array<[string, string]> = [];
   if (/^deuxième lecture$/i.test(page.dossier.reading)) {
     questions.push([
@@ -368,7 +379,7 @@ function explainSection(page: VotePage): string {
     questions.push(["Est-ce déjà une loi ?", "Oui. Le texte a été voté dans les mêmes termes par l'Assemblée et le Sénat, puis publié au Journal officiel."]);
     questions.push([
       "Que se passe-t-il ensuite ?",
-      `La loi a été promulguée le ${escapeHtml(frenchDate(page.dossier.promulgated))}. Elle s'applique, parfois après la publication de décrets.`,
+      `La loi a été promulguée le ${frenchDate(page.dossier.promulgated)}. Elle s'applique, parfois après la publication de décrets.`,
     ]);
   } else {
     questions.push(["Est-ce déjà une loi ?", "Pas encore. Une loi doit être votée dans les mêmes termes par l'Assemblée et le Sénat, puis publiée au Journal officiel."]);
@@ -379,6 +390,12 @@ function explainSection(page: VotePage): string {
         : "Le texte n'est pas adopté à cette étape. La suite dépend de la procédure : cette fiche l'indiquera dès que l'Assemblée publie l'étape.",
     ]);
   }
+  return questions;
+}
+
+function explainSection(page: VotePage): string {
+  const questions = explainQuestions(page);
+  if (!questions.length) return "";
   const cards = questions.map(([question, answer], index) =>
     `<div class="qa"><span class="dot-eyebrow">${index + 1} / ${questions.length}</span><h3>${question}</h3><p>${answer}</p></div>`);
   return `<section class="fsec fsec--band explain" aria-labelledby="h-explain">
@@ -443,6 +460,7 @@ export function withVotePage(html: string, page: VotePage | null, bundle: Dashbo
     description,
     canonical,
     index: page.indexable,
+    markdown: `${canonical}.md`,
     jsonLd: [
       breadcrumbLd([
         ["Accueil", `${baseURL}/`],
