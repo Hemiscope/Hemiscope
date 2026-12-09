@@ -1,7 +1,7 @@
 import type { VotePage } from "./analytics.ts";
 import type { DashboardBundle } from "./data.ts";
 import {
-  barSegments, breadcrumbLd, frenchDate, hemicycleSvg, highlightTail, icon, iconSprite, notFoundPage, pageHead, resultBar,
+  agree, barSegments, breadcrumbLd, frenchDate, hemicycleSvg, highlightTail, icon, iconSprite, notFoundPage, pageHead, resultBar,
   sourcesSection, voteSprite, type VotePosition,
 } from "./fiche-parts.ts";
 import { escapeHtml } from "./mailer.ts";
@@ -119,7 +119,7 @@ function hero(page: VotePage, parties: Map<string, Party>): string {
   const outcome = page.adopted ? `${icon("check")}Adopté` : `${icon("x")}Rejeté`;
   const vacant = page.seats.filter((seat) => seat.position === "vac").length;
   const { pour, contre, abstention, nonVotants } = page.counts;
-  const label = `Hémicycle : ${pour} député·es pour, ${contre} contre, ${abstention} abstentions, ${nonVotants} n'ont pas pris part au vote${
+  const label = `Hémicycle : ${pour} ${agree(pour, "député·e", "député·es")} pour, ${contre} contre, ${abstention} ${agree(abstention, "abstention", "abstentions")}, ${nonVotants} ${agree(nonVotants, "n'a", "n'ont")} pas pris part au vote${
     vacant ? `, ${vacant} siège${vacant > 1 ? "s" : ""} vacant${vacant > 1 ? "s" : ""}` : ""
   }. Groupes rangés de gauche à droite.`;
   const seats = page.seats.map((seat) => {
@@ -170,7 +170,7 @@ function result(page: VotePage): string {
           <div class="counts">
             <div><b>${mark("pour", true)}${pour}</b><span>pour</span></div>
             <div><b>${mark("contre", true)}${contre}</b><span>contre</span></div>
-            <div><b>${mark("abstention", true)}${abstention}</b><span>abstentions</span></div>
+            <div><b>${mark("abstention", true)}${abstention}</b><span>${agree(abstention, "abstention", "abstentions")}</span></div>
           </div>
         </div>
         <div class="seuil">
@@ -192,13 +192,13 @@ function groupRow(group: VotePage["groups"][number], parties: Map<string, Party>
   const total = group.pour + group.contre + group.abstention + group.nonVotants;
   const position = group.position ? `${mark(group.position)}${capitalise(group.position)}` : "Partagé";
   return `<div class="grow"><p class="grow__id">${groupDot(party)}<span class="grow__pos">${position}</span><small>${escapeHtml(party.name)}</small></p>`
-    + `<div class="bar" role="img" aria-label="${group.pour} pour, ${group.contre} contre, ${group.abstention} abstentions, ${group.nonVotants} n'ont pas voté">`
+    + `<div class="bar" role="img" aria-label="${group.pour} pour, ${group.contre} contre, ${group.abstention} ${agree(group.abstention, "abstention", "abstentions")}, ${group.nonVotants} ${agree(group.nonVotants, "n'a", "n'ont")} pas voté">`
     + barSegments([
       { kind: "p", count: group.pour }, { kind: "c", count: group.contre },
       { kind: "a", count: group.abstention }, { kind: "n", count: group.nonVotants },
     ])
     + "</div>"
-    + `<p class="grow__n"><b>${group.pour}</b> pour, <b>${group.contre}</b> contre, <b>${group.abstention}</b> abst., ${group.nonVotants} sur ${total} n'ont pas voté</p></div>`;
+    + `<p class="grow__n"><b>${group.pour}</b> pour, <b>${group.contre}</b> contre, <b>${group.abstention}</b> abst., ${group.nonVotants} sur ${total} ${agree(group.nonVotants, "n'a", "n'ont")} pas voté</p></div>`;
 }
 
 export function groupsLead(page: VotePage): string {

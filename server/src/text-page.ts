@@ -1,7 +1,7 @@
 import type { DossierPage, DossierStep, VoteKind, VotePage } from "./analytics.ts";
 import type { DashboardBundle } from "./data.ts";
 import {
-  aiNotice, aiQuotesNotice, breadcrumbLd, frenchDate, hemicycleSvg, icon, iconSprite, notFoundPage, pageHead, resultBar,
+  agree, aiNotice, aiQuotesNotice, breadcrumbLd, frenchDate, hemicycleSvg, icon, iconSprite, notFoundPage, pageHead, resultBar,
   sourcesSection, voteSprite, type Seat,
 } from "./fiche-parts.ts";
 import { escapeHtml } from "./mailer.ts";
@@ -320,7 +320,7 @@ function votesSection(page: DossierPage): string {
           <div class="counts">
             <div><b>${mark("pour", true)}${final.pour}</b><span>pour</span></div>
             <div><b>${mark("contre", true)}${final.contre}</b><span>contre</span></div>
-            <div><b>${mark("abstention", true)}${final.abstention}</b><span>abstentions</span></div>
+            <div><b>${mark("abstention", true)}${final.abstention}</b><span>${agree(final.abstention, "abstention", "abstentions")}</span></div>
           </div>
           <p class="final__foot"><span class="issue outcome">${final.adopted ? `${icon("check")}Adopté` : `${icon("x")}Rejeté`}</span><a class="more" href="/scrutin/${final.number}">Le vote expliqué, groupe par groupe${icon("arrow")}</a></p>
         </article>`

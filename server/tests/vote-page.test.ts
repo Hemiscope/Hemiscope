@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { openAnalytics } from "../src/analytics.ts";
 import { loadDashboardData } from "../src/data.ts";
 import { beforeLead, renderVotePage, SAME_DAY_SHOWN } from "../src/vote-page.ts";
+import { resultBar } from "../src/fiche-parts.ts";
 import type { VotePage } from "../src/analytics.ts";
 import { analyticsFixturePath, assertSemantic, REJECTED, rejectedDossierFixture, startTestApp } from "./helpers.ts";
 
@@ -176,4 +177,25 @@ test("the lead before the vote agrees with the number of other votes shown", asy
   assert.match(withOthers(3), /Voici les trois autres votes, dans l'ordre de la séance\.$/);
   assert.match(withOthers(SAME_DAY_SHOWN + 2), /Voici les \S+ premiers autres votes, dans l'ordre de la séance\.$/);
   assert.doesNotMatch(withOthers(1) + withOthers(3), /premiers|les un /);
+});
+
+test("a count of one takes the singular, in every label built from a count", async () => {
+  const analytics = openAnalytics(analyticsFixturePath());
+  assert.ok(analytics);
+  const vote = structuredClone(analytics.votePage(101, BUNDLE.partyOrder));
+  assert.ok(vote);
+  vote.counts = { pour: 1, contre: 1, abstention: 1, nonVotants: 1, exprimes: 2 };
+  for (const group of vote.groups) Object.assign(group, { pour: 1, contre: 1, abstention: 1, nonVotants: 1 });
+  const html = renderVotePage(vote, BUNDLE).replaceAll("&#39;", "'");
+  const SINGULAR_ONLY = /\b1 (?:abstentions|votants|député·es|n'ont)|<b>(?:<svg[^]*?<\/svg>)?1<\/b><span>abstentions</;
+  assert.doesNotMatch(html, SINGULAR_ONLY);
+  assert.match(html, /Hémicycle : 1 député·e pour, 1 contre, 1 abstention, 1 n'a pas pris part au vote/);
+  assert.match(html, /aria-label="1 pour, 1 contre, 1 abstention, 1 n'a pas voté"/);
+  assert.match(html, /1 sur 4 n'a pas voté/);
+  assert.match(resultBar(vote.counts), /aria-label="3 votants : 1 pour, 1 contre, 1 abstention"/);
+  assert.match(resultBar({ pour: 1, contre: 0, abstention: 0, nonVotants: 0, exprimes: 1 }), /aria-label="1 votant : 1 pour, 0 contre, 0 abstention"/);
+  const { request } = await startTestApp();
+  const text = (await (await request("/texte/DLR5L17N1")).text()).replaceAll("&#39;", "'");
+  assert.doesNotMatch(text, SINGULAR_ONLY, "the final vote of the text page: 1 abstention");
+  assert.match(await (await request("/texte/DLR5L17N1.md")).text(), /3 contre et 1 abstention\./);
 });

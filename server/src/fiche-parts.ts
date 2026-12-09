@@ -66,9 +66,14 @@ export function barSegments(segments: BarSegment[]): string {
   return `<svg aria-hidden="true">${rects.join("")}${rules.join("")}</svg>`;
 }
 
+// The form of a word that follows a count: French takes the singular for 0 and 1.
+export function agree(count: number, singular: string, pluralForm: string): string {
+  return count > 1 ? pluralForm : singular;
+}
+
 export function resultBar(counts: VoteCounts): string {
   const total = counts.pour + counts.contre + counts.abstention;
-  const label = `${total} votants : ${counts.pour} pour, ${counts.contre} contre, ${counts.abstention} abstentions`;
+  const label = `${total} ${agree(total, "votant", "votants")} : ${counts.pour} pour, ${counts.contre} contre, ${counts.abstention} ${agree(counts.abstention, "abstention", "abstentions")}`;
   return `<div class="rbar" role="img" aria-label="${escapeHtml(label)}">`
     + barSegments([{ kind: "p", count: counts.pour }, { kind: "c", count: counts.contre }, { kind: "a", count: counts.abstention }])
     + "</div>";

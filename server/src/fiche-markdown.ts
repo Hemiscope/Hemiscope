@@ -10,7 +10,7 @@ import {
   ACTIVITY_LEAD, activityTexts, bundled, DEPUTY_QUESTIONS, deviationsLead, displayName, groupPosition, officialUrl, percent, seatLayout,
   talkTexts, voiceOf,
 } from "./deputy-page.ts";
-import { frenchDate, type VotePosition } from "./fiche-parts.ts";
+import { agree, frenchDate, type VotePosition } from "./fiche-parts.ts";
 import {
   chamberGroups, cosignersLine, debateLead, debateQuestions, debateTitle, finalReading, GOVERNMENT_AUTHOR, laneLabel, nextLane, PATH_LEAD,
   PATH_TITLE, personName, providesLead, quotedDays, statusNote, textFigures, textLede, textType, votesLead,
@@ -274,7 +274,7 @@ function votesMarkdown(page: DossierPage, baseURL: string): string {
   const card = reading && final
     ? [
       `### Vote sur l'ensemble du texte : ${markdownText(reading.label)}${isDay(reading.date) ? `, ${frenchDate(reading.date)}` : ""}`,
-      `${outcome(final.adopted)} par ${final.pour} voix pour, ${final.contre} contre et ${final.abstention} abstentions. ${link("Le vote expliqué, groupe par groupe", `${baseURL}/scrutin/${final.number}`)}`,
+      `${outcome(final.adopted)} par ${final.pour} voix pour, ${final.contre} contre et ${final.abstention} ${agree(final.abstention, "abstention", "abstentions")}. ${link("Le vote expliqué, groupe par groupe", `${baseURL}/scrutin/${final.number}`)}`,
     ].join("\n\n")
     : "";
   const lists = page.readings.map((item) => [
