@@ -53,6 +53,7 @@ const APPLAUSE = "kind = 'applaudissement'";
 const PROTEST = "kind = 'protestation'";
 const NON_INSCRITS = "NI";
 const CACHE_LIMIT = 400;
+const FICHE_CACHE_LIMIT = 2000;
 
 export type ThemeCatalogEntry = { id: string; label: string; type: string; parent: string | null; committee: string };
 
@@ -190,6 +191,7 @@ export class Analytics {
   // Databases built before text themes file a text only under its domain and its votes' themes.
   private readonly hasTextThemes: boolean;
   private cache = new Map<string, unknown>();
+  private ficheCache = new Map<string, unknown>();
   private voteGroups = new Map<number, { majority: Record<string, string>; counts: Record<string, GroupCounts> }>();
 
   constructor(path: string) {
@@ -275,6 +277,26 @@ export class Analytics {
       const oldest = this.cache.keys().next().value;
       if (oldest !== undefined) {
         this.cache.delete(oldest);
+      }
+    }
+    return value;
+  }
+
+  // Fiche views (vote, dossier, deputy pages) get their own bounded LRU so that
+  // crawling them never evicts the activity views of the shared cache.
+  private cachedFiche<T>(key: string, compute: () => T): T {
+    if (this.ficheCache.has(key)) {
+      const value = this.ficheCache.get(key) as T;
+      this.ficheCache.delete(key);
+      this.ficheCache.set(key, value);
+      return value;
+    }
+    const value = compute();
+    this.ficheCache.set(key, value);
+    if (this.ficheCache.size > FICHE_CACHE_LIMIT) {
+      const oldest = this.ficheCache.keys().next().value;
+      if (oldest !== undefined) {
+        this.ficheCache.delete(oldest);
       }
     }
     return value;
@@ -671,7 +693,7 @@ export class Analytics {
   // the other members of a group are named from its current members, then padded
   // with anonymous absentees, and the chamber is padded to 577 with vacant seats.
   votePage(number: number, partyOrder: string[] = []): VotePage | null {
-    return this.cached(`vote-page:${number}`, () => this.buildVotePage(number, partyOrder));
+    return this.cachedFiche(`vote-page:${number}:${partyOrder.join(",")}`, () => this.buildVotePage(number, partyOrder));
   }
 
   private buildVotePage(number: number, partyOrder: string[]): VotePage | null {
@@ -681,16 +703,7 @@ export class Analytics {
     }
     const { counts: tallies } = this.groupsOf(vote);
     const total = tallies._total || { pour: 0, contre: 0, abstention: 0 };
-    const rank = (party: string) => {
-      const index = partyOrder.indexOf(party);
-      return party === "NI" ? 2 : index >= 0 ? 0 : 1;
-    };
-    const parties = Object.keys(tallies)
-      .filter((party) => party !== "_total" && !NON_DEPUTY_PARTIES.has(party))
-      .sort((a, b) => rank(a) - rank(b) || (rank(a) === 0 ? partyOrder.indexOf(a) - partyOrder.indexOf(b) : a.localeCompare(b, "fr")));
-
     type Candidate = { id: string; name: string; party: string; seat: number | null; position: VotePosition };
-    const byParty = new Map<string, Candidate[]>(parties.map((party) => [party, []]));
     const voters = new Set<number>();
     const voted = this.db
       .prepare(
@@ -698,6 +711,28 @@ export class Analytics {
          JOIN politicians p ON p.pid = vp.pid LEFT JOIN politician_seats ps ON ps.pid = p.pid WHERE vp.vid = ?`,
       )
       .all(vote.vid) as Array<{ pid: number; id: string; name: string; party: string; position: string; seat: number | null }>;
+    // A voter whose party has no tally still gets a group entry, built from the named voters.
+    const groupTallies: Record<string, { pour?: number; contre?: number; abstention?: number; members?: number }> = {};
+    for (const party of Object.keys(tallies)) {
+      if (party !== "_total" && !NON_DEPUTY_PARTIES.has(party)) groupTallies[party] = tallies[party];
+    }
+    const extra: Record<string, { pour: number; contre: number; abstention: number; members: number }> = {};
+    for (const row of voted) {
+      if (!row.party || row.party in groupTallies || NON_DEPUTY_PARTIES.has(row.party)) continue;
+      const entry = (extra[row.party] ||= { pour: 0, contre: 0, abstention: 0, members: 0 });
+      entry.members++;
+      if (row.position === "pour" || row.position === "contre" || row.position === "abstention") entry[row.position]++;
+    }
+    Object.assign(groupTallies, extra);
+    const rank = (party: string) => {
+      const index = partyOrder.indexOf(party);
+      return party === "NI" ? 2 : index >= 0 ? 0 : 1;
+    };
+    const parties = Object.keys(groupTallies).sort(
+      (a, b) => rank(a) - rank(b) || (rank(a) === 0 ? partyOrder.indexOf(a) - partyOrder.indexOf(b) : a.localeCompare(b, "fr")),
+    );
+
+    const byParty = new Map<string, Candidate[]>(parties.map((party) => [party, []]));
     for (const row of voted) {
       voters.add(row.pid);
       const list = byParty.get(row.party);
@@ -717,9 +752,17 @@ export class Analytics {
     const seats: VotePage["seats"] = [];
     let seated = 0;
     for (const party of parties) {
-      const tally = tallies[party];
-      const slots = Math.max(Number(tally.members || 0), byParty.get(party)!.length);
+      const tally = groupTallies[party];
       const list = byParty.get(party)!;
+      // The official tallies are authoritative: top up each position with
+      // anonymous marks until the group's tally is reached.
+      for (const position of ["pour", "contre", "abstention"] as const) {
+        const named = list.filter((mark) => mark.position === position).length;
+        for (let index = named; index < Number(tally[position] || 0); index++) {
+          list.push({ id: "", name: "", party, seat: null, position });
+        }
+      }
+      const slots = Math.max(Number(tally.members || 0), list.length);
       for (const member of members) {
         if (list.length >= slots) break;
         if (member.party === party && !voters.has(member.pid)) {

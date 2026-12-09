@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { copyFileSync, mkdtempSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { Analytics, PeriodError } from "../src/analytics.ts";
 import { median, rankAmong, wordingStandouts, WORDING_KEYS } from "../src/flavor.ts";
@@ -312,4 +316,52 @@ test("only a vote on the whole text, a motion or a key vote is indexable", () =>
 
 test("votePage is cached by number", () => {
   assert.equal(analytics.votePage(101), analytics.votePage(101));
+});
+
+test("the hemicycle marks match the official tallies of every group", () => {
+  const page = analytics.votePage(101, ["RN", "LFI_NFP"]);
+  assert.ok(page);
+  for (const group of page.groups) {
+    const marks = page.seats.filter((seat) => seat.party === group.party);
+    for (const position of ["pour", "contre", "abstention"] as const) {
+      assert.equal(marks.filter((seat) => seat.position === position).length, group[position], `${group.party} ${position}`);
+    }
+  }
+  assert.equal(page.seats.filter((seat) => seat.position === "pour").length, page.counts.pour);
+});
+
+test("anonymous marks complete a group whose tally exceeds its named voters, and an unlisted party keeps its voters", () => {
+  const copy = path.join(mkdtempSync(path.join(os.tmpdir(), "polititia-vote-")), "analytics.sqlite");
+  copyFileSync(analyticsFixturePath(), copy);
+  const db = new DatabaseSync(copy);
+  db.prepare("UPDATE votes SET group_counts = ? WHERE number = 101").run(
+    JSON.stringify({
+      _total: { pour: 14, contre: 3, abstention: 2 },
+      LFI_NFP: { pour: 14, contre: 3, abstention: 2, members: 12 },
+    }),
+  );
+  db.close();
+  const local = new Analytics(copy);
+  const page = local.votePage(101, ["LFI_NFP"]);
+  assert.ok(page);
+  const lfi = page.seats.filter((seat) => seat.party === "LFI_NFP");
+  assert.equal(lfi.filter((seat) => seat.position === "pour").length, 14);
+  assert.equal(lfi.filter((seat) => seat.position === "contre").length, 3);
+  assert.equal(lfi.filter((seat) => seat.position === "abstention").length, 2);
+  assert.equal(lfi.length, 19);
+  // RN is no longer in group_counts but its voter (Bob) is not dropped.
+  const bob = page.seats.find((seat) => seat.id === BOB);
+  assert.ok(bob, "the voter of an unlisted party keeps a seat");
+  assert.equal(bob.party, "RN");
+  assert.ok(page.groups.some((group) => group.party === "RN"));
+  assert.equal(page.seats.length, 577);
+});
+
+test("the vote page cache depends on the party order", () => {
+  const first = analytics.votePage(101, ["RN", "LFI_NFP"]);
+  const second = analytics.votePage(101, ["LFI_NFP", "RN"]);
+  assert.notEqual(first, second);
+  assert.equal(first?.groups[0].party, "RN");
+  assert.equal(second?.groups[0].party, "LFI_NFP");
+  assert.equal(analytics.votePage(101, ["RN", "LFI_NFP"]), first);
 });
