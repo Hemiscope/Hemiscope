@@ -1,0 +1,130 @@
+[
+ {
+  "annee": "2024-01-01T00:00:00+00:00",
+  "mission": "903",
+  "libellemission": "Gestion de la dette et de la trésorerie de l'État",
+  "categorie": "Charges",
+  "sum(balance_sortie)": 55802050850.240005
+ },
+ {
+  "annee": "2024-01-01T00:00:00+00:00",
+  "mission": "MDA",
+  "libellemission": "Défense",
+  "categorie": "Charges",
+  "sum(balance_sortie)": 63057186190.82
+ },
+ {
+  "annee": "2024-01-01T00:00:00+00:00",
+  "mission": "MEC",
+  "libellemission": "Enseignement scolaire",
+  "categorie": "Charges",
+  "sum(balance_sortie)": 87501557941.88
+ },
+ {
+  "annee": "2024-01-01T00:00:00+00:00",
+  "mission": "MTA",
+  "libellemission": "Ecologie, développement et mobilité durables",
+  "categorie": "Charges",
+  "sum(balance_sortie)": 47909603716.86
+ },
+ {
+  "annee": "2024-01-01T00:00:00+00:00",
+  "mission": "MDA",
+  "categorie": "Produits",
+  "sum(balance_sortie)": -14807678602.460001
+ },
+ {
+  "annee": "2024-01-01T00:00:00+00:00",
+  "mission": "MEC",
+  "categorie": "Produits",
+  "sum(balance_sortie)": -1344008764.33
+ },
+ {
+  "annee": "2024-01-01T00:00:00+00:00",
+  "mission": "MTA",
+  "categorie": "Produits",
+  "sum(balance_sortie)": -36032895652.44
+ },
+ {
+  "annee": "2025-01-01T00:00:00+00:00",
+  "mission": "MDA",
+  "categorie": "Produits",
+  "sum(balance_sortie)": -15702662767.08
+ },
+ {
+  "annee": "2025-01-01T00:00:00+00:00",
+  "mission": "MEC",
+  "categorie": "Produits",
+  "sum(balance_sortie)": -1586337698.26
+ },
+ {
+  "annee": "2025-01-01T00:00:00+00:00",
+  "mission": "MTA",
+  "categorie": "Produits",
+  "sum(balance_sortie)": -15203349440.24
+ },
+ {
+  "annee": "2024-01-01T00:00:00+00:00",
+  "mission": "MDA",
+  "libellemission": "Défense",
+  "texte_1": "La mission « Défense » du budget général de l'État s'inscrit dans la perspective de l'atteinte dans la décennie à venir de l'« Ambition 2030 », qui consiste en un modèle d'armée complet, soutenable et durable."
+ },
+ {
+  "annee": "2024-01-01T00:00:00+00:00",
+  "mission": "MEC",
+  "libellemission": "Enseignement scolaire",
+  "texte_1": "La mission « Enseignement scolaire » du budget général de l'État concourt aux actions du ministère de l’Éducation nationale, de la Jeunesse et des Sports relatives à l’enseignement, à l’éducation et à l’accès de chacun aux savoirs."
+ },
+ {
+  "annee": "2024-01-01T00:00:00+00:00",
+  "mission": "MTA",
+  "libellemission": "Ecologie, développement et mobilité durables",
+  "texte_1": "La mission interministérielle « Écologie, développement et mobilité durables » du budget général de l'État porte les politiques publiques destinées à impulser et à accompagner la transition écologique et solidaire en mobilisant les entreprises, les collectivités et les citoyens."
+ },
+ {
+  "annee": "2025-01-01T00:00:00+00:00",
+  "mission": "MDA",
+  "libellemission": "Défense",
+  "texte_1": "La mission « Défense » du budget général de l'État s'inscrit dans la perspective de l'atteinte dans la décennie à venir de l'« Ambition 2030 », qui consiste en un modèle d'armée complet, soutenable et durable."
+ },
+ {
+  "annee": "2025-01-01T00:00:00+00:00",
+  "mission": "MEC",
+  "libellemission": "Enseignement scolaire",
+  "texte_1": "La mission « Enseignement scolaire » du budget général de l'État concourt aux actions du ministère de l’Éducation nationale, de la Jeunesse et des Sports relatives à l’enseignement, à l’éducation et à l’accès de chacun aux savoirs."
+ },
+ {
+  "annee": "2025-01-01T00:00:00+00:00",
+  "mission": "MTA",
+  "libellemission": "Ecologie, développement et mobilité durables",
+  "texte_1": "La mission interministérielle « Écologie, développement et mobilité durables » du budget général de l'État porte les politiques publiques destinées à impulser et à accompagner la transition écologique et solidaire en mobilisant les entreprises, les collectivités et les citoyens."
+ },
+ {
+  "annee": "2025-01-01T00:00:00+00:00",
+  "mission": "903",
+  "libellemission": "Gestion de la dette et de la trésorerie de l'État",
+  "categorie": "Charges",
+  "sum(balance_sortie)": 57933332515.12
+ },
+ {
+  "annee": "2025-01-01T00:00:00+00:00",
+  "mission": "MDA",
+  "libellemission": "Défense",
+  "categorie": "Charges",
+  "sum(balance_sortie)": 67489918591.43
+ },
+ {
+  "annee": "2025-01-01T00:00:00+00:00",
+  "mission": "MEC",
+  "libellemission": "Enseignement scolaire",
+  "categorie": "Charges",
+  "sum(balance_sortie)": 89373567942.31
+ },
+ {
+  "annee": "2025-01-01T00:00:00+00:00",
+  "mission": "MTA",
+  "libellemission": "Ecologie, développement et mobilité durables",
+  "categorie": "Charges",
+  "sum(balance_sortie)": 35819406055.24
+ }
+]

@@ -43,7 +43,8 @@ uv run python scripts/download_open_data.py  # AMO, votes, dossiers, agenda, ame
 uv run python extract_speeches.py "data/raw/xml/compteRendu/*.xml" "extracted_texts/project_full"
 uv run --extra topics python analyze_themes.py
 uv run python analyze_stances.py
-uv run python build_analytics_db.py
+uv run python scripts/collect_state_accounts.py  # State accounts, mission texts and indicators (optional)
+uv run python build_analytics_db.py  # add --budget-sources DIR for the credits (see below)
 uv run python dashboard/build_dashboard_data.py
 uv run python scripts/build_communes.py
 uv run python build_agenda_db.py
@@ -86,6 +87,35 @@ uv run python build_agenda_db.py
   `data/raw/opendata/` (`--amendments`, `--questions`; a missing zip is skipped),
   and writes in `meta.joinCoverage` how many votes, speeches, amendments and
   questions it could tie to a dossier, a deputy or a group.
+- `scripts/collect_state_accounts.py` asks data.economie.gouv.fr (Licence Ouverte 2.0, standard library
+  only, one `exports/json` request per dataset, retried when the portal drops the connection) for the
+  State's accounting charges per mission and year (`balances_des_comptes_etat`, summed by the API), the
+  official text presenting each mission, and the performance indicators of the annual performance
+  projects and reports (2022 to 2024, then the RAP 2025 dataset). It writes
+  `data/raw/state/state-accounts.jsonl.gz`, one JSON line per row with a `source` (`balances`, `purposes`,
+  `performance`), and leaves the old file alone when a source answers with too few rows. The weekly
+  collection publishes it as the asset `state-accounts.jsonl.gz` of the `data` release; the refresh
+  workflow downloads it when it exists.
+- `build_analytics_db.py --state-accounts PATH` (default `data/raw/state/state-accounts.jsonl.gz`, skipped
+  when missing) stores the missions (`missions`: accounts code `M` + the two letters of an amendment's
+  mission code, label, slug and presentation text of the latest year), their charges (`mission_charges`,
+  accounting charges, not voted credits) and their indicators (`mission_indicators`, status `reached`,
+  `improved`, `not_improved` or `missing`; a row with no published result is `missing`, never `reached`),
+  and fills `amendments.mission_slug`. A mission whose code changes between budgets goes in
+  `court/missions_alias.csv` (`code_ancien`, `code_nouveau`, two letters) so it keeps one page.
+  `court/missions_plain.csv` holds one plain phrase per general-budget mission (for the mission pages;
+  `meta.budgetCoverage.missionsWithoutPlainPhrase` lists the codes of the latest finance bill without one).
+- `build_analytics_db.py --budget-sources DIR` reads the budget.gouv.fr files, which block robots: twice a
+  year (October for the finance bill, April for the results bill) the maintainer downloads them and
+  uploads them to the `data` release as assets named `budget-*`. Recognised by name (table `CREDIT_FILES`
+  of `state_credits.py`, one row per file and year): the results bill ZIP `plrg-YYYY-donnees-ouvertes-v2.zip`
+  (`Annexe1-Etat_CP-YYYY.csv` and `Annexe1-Etat_AE-YYYY.csv`) and the finance bill
+  `plf-YYYY-depenses-destination-nature.xls` (or the same table saved as CSV). They fill `mission_credits`:
+  per mission, the credits proposed by the Government (`plf`), voted (`lfi`) and spent (`executed`), each
+  with the budget.gouv.fr page of its file. Executed rows reach their mission through the programme number
+  and the programme map of the finance bill; a closed programme stays out and is listed in
+  `meta.budgetCoverage.unmappedProgrammes`. Reading the `.xls` needs `uv sync --extra court` (xlrd); the
+  core pipeline and the tests stay on the standard library. A new drop needs one new row in `CREDIT_FILES`.
 - `dashboard/build_dashboard_data.py` writes the small first-load bundle
   `dashboard/data/dashboard-data.json` (people, groups, style markers, and
   each deputy's constituency from AMO).

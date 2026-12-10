@@ -184,9 +184,12 @@ CREATE TABLE amendments (
   article TEXT NOT NULL, status TEXT NOT NULL, filed_on TEXT NOT NULL, summary TEXT NOT NULL,
   state TEXT NOT NULL,
   -- Budget amendments: the mission aimed at (missionVisee) and the euros moved (sum of positive CP).
-  mission TEXT NOT NULL DEFAULT '', mission_code TEXT NOT NULL DEFAULT '', credits_moved INTEGER NOT NULL DEFAULT 0
+  mission TEXT NOT NULL DEFAULT '', mission_code TEXT NOT NULL DEFAULT '', credits_moved INTEGER NOT NULL DEFAULT 0,
+  -- missions.slug of that mission ("" when the amendment names none, or a code with no mission).
+  mission_slug TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX amendments_dossier ON amendments (dossier_uid);
+CREATE INDEX amendments_mission_slug ON amendments (mission_slug);
 CREATE INDEX amendments_pid ON amendments (pid);
 CREATE TABLE amendment_cosigners (aid INTEGER NOT NULL, pid INTEGER NOT NULL, party TEXT NOT NULL,
   PRIMARY KEY (aid, pid)) WITHOUT ROWID;
@@ -210,3 +213,33 @@ CREATE TABLE text_descriptions (
   model TEXT NOT NULL, prompt_version TEXT NOT NULL, source_hash TEXT NOT NULL,
   generated_on TEXT NOT NULL, review TEXT NOT NULL, groups TEXT NOT NULL DEFAULT '[]'
 );
+-- The State's missions (state_accounts.py). code is the accounts code: "M" + the two letters of an
+-- amendment's mission_code (TA gives MTA); three-digit codes (903...) are special accounts and annexed
+-- budgets. label, slug and purpose (the official presentation text) are the latest year's;
+-- purpose_year is the year the purpose comes from.
+CREATE TABLE missions (
+  code TEXT PRIMARY KEY, label TEXT NOT NULL, slug TEXT UNIQUE NOT NULL, purpose TEXT NOT NULL,
+  purpose_year INTEGER NOT NULL
+);
+-- Accounting charges booked by the State in the year (comptabilité générale), in euros: neither
+-- voted credits nor payment credits.
+CREATE TABLE mission_charges (
+  code TEXT NOT NULL, year INTEGER NOT NULL, charges INTEGER NOT NULL, PRIMARY KEY (code, year)
+);
+-- General budget credits (state_credits.py), in euros. stage: plf (proposed by the Government),
+-- lfi (voted), executed (spent). ae: commitment authorisations; cp: payment credits.
+-- source_url: the page of budget.gouv.fr that holds the file.
+CREATE TABLE mission_credits (
+  code TEXT NOT NULL, year INTEGER NOT NULL, stage TEXT NOT NULL, ae INTEGER NOT NULL, cp INTEGER NOT NULL,
+  source_url TEXT NOT NULL, PRIMARY KEY (code, year, stage)
+);
+-- Objectives the administration sets itself (state_performance.py). status: reached | improved |
+-- not_improved | missing (data not filled in, not retained, or no result published).
+-- programme is the programme number, "" for a mission-level indicator; target and actual are
+-- NULL when the source gives none (or a value that is not a number).
+CREATE TABLE mission_indicators (
+  mission_code TEXT NOT NULL, year INTEGER NOT NULL, programme TEXT NOT NULL, objective TEXT NOT NULL,
+  indicator TEXT NOT NULL, sub_indicator TEXT NOT NULL, unit TEXT NOT NULL, target REAL, actual REAL,
+  status TEXT NOT NULL
+);
+CREATE INDEX mission_indicators_mission ON mission_indicators (mission_code, year);

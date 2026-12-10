@@ -15,6 +15,8 @@ from build_analytics_db import SCHEMA, Builder, build, sessions
 from dossier_steps import parse_steps
 from extract_speeches import process_glob
 from questions import question_from_json
+from state_accounts import read_dump
+from state_credits import load_budget_sources
 from reference_data import Actor, Membership, ReferenceData
 from speakers import SpeakerResolver
 
@@ -159,6 +161,121 @@ class AmendmentTests(unittest.TestCase):
         coverage = self.builder.join_coverage()
         self.assertEqual(set(coverage), COVERAGE_KEYS)
         self.assertEqual(coverage["question_author"], {"matched": 0, "total": 0})
+
+
+COURT_FIXTURES = FIXTURE_DIR / "court"
+
+
+def state_dump() -> dict[str, list[dict]]:
+    """What scripts/collect_state_accounts.py writes, made of the fixtures of tests/fixtures/court."""
+    balances = json.loads((COURT_FIXTURES / "balances_sample.json").read_text(encoding="utf-8"))
+    return {
+        "balances": [row for row in balances if "texte_1" not in row],
+        "purposes": [row for row in balances if "texte_1" in row],
+        "performance": json.loads((COURT_FIXTURES / "performance_sample.json").read_text(encoding="utf-8")),
+    }
+
+
+class BudgetTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.db = sqlite3.connect(":memory:")
+        self.addCleanup(self.db.close)
+        self.db.executescript(SCHEMA)
+        self.builder = Builder(self.db, 1)
+        self.reference = ReferenceData(open_data_tree(Path(self.tmp.name)))
+        budget = amendment_from_json(
+            json.loads((Path(__file__).parent / "fixtures" / "amendments" / "etat_b.json").read_text(encoding="utf-8"))
+        )
+        self.amendments = [
+            replace(budget, uid="A1", mission_code="DA", mission="Défense"),
+            replace(budget, uid="A2", mission_code="EC", mission="Enseignement scolaire"),
+            replace(budget, uid="A3", mission_code="", mission=""),
+            replace(budget, uid="A4", mission_code="ZZ", mission="Mission d'un autre budget"),
+        ]
+        self.sources = tempfile.mkdtemp(dir=self.tmp.name)
+        for name, fixture in (
+            ("plf-2026-depenses-destination-nature.csv", "credits_plf_sample.csv"),
+            ("Annexe1-Etat_CP-2025.csv", "credits_exec_sample.csv"),
+            ("Annexe1-Etat_AE-2025.csv", "credits_exec_ae_sample.csv"),
+        ):
+            shutil.copy(COURT_FIXTURES / fixture, Path(self.sources) / name)
+
+    def add(self, with_sources: bool = True) -> dict:
+        self.builder.add_amendments(self.amendments, self.reference)
+        return self.builder.add_budget(state_dump(), load_budget_sources(Path(self.sources)) if with_sources else None)
+
+    def test_missions_charges_credits_and_indicators_are_stored(self) -> None:
+        self.add()
+        self.assertEqual(
+            self.db.execute("SELECT code, label, slug, purpose_year FROM missions ORDER BY code").fetchall(),
+            [
+                ("903", "Gestion de la dette et de la trésorerie de l'État", "gestion-de-la-dette-et-de-la-tresorerie-de-l-etat", 2025),
+                ("MDA", "Défense", "defense", 2025),
+                ("MEC", "Enseignement scolaire", "enseignement-scolaire", 2025),
+                ("MTA", "Ecologie, développement et mobilité durables", "ecologie-developpement-et-mobilite-durables", 2025),
+            ],
+        )
+        self.assertEqual(
+            self.db.execute("SELECT charges FROM mission_charges WHERE code = 'MDA' AND year = 2025").fetchone(),
+            (67489918591,),
+        )
+        self.assertEqual(
+            self.db.execute("SELECT stage, source_url FROM mission_credits WHERE code = 'MEC' ORDER BY year, stage").fetchall(),
+            [
+                ("executed", "https://www.budget.gouv.fr/documentation/documents-budgetaires/exercice-2025/projet-loi-relatif-aux-resultats"),
+                ("lfi", "https://www.budget.gouv.fr/documentation/documents-budgetaires/exercice-2025/projet-loi-relatif-aux-resultats"),
+                ("plf", "https://www.budget.gouv.fr/documentation/documents-budgetaires-lois/exercice-2026/projet-loi-finances-les/plf-2026-donnees-chiffrees"),
+            ],
+        )
+        statuses = dict(self.db.execute("SELECT status, COUNT(*) FROM mission_indicators GROUP BY status").fetchall())
+        # 18 sample rows, 7 of them about "Travail et emploi", a mission this sample of accounts does not hold.
+        self.assertEqual(sum(statuses.values()), 11)
+        self.assertGreater(statuses["missing"], 0)
+
+    def test_amendment_gets_the_slug_of_its_mission(self) -> None:
+        self.add()
+        slugs = dict(self.db.execute("SELECT uid, mission_slug FROM amendments").fetchall())
+        self.assertEqual(slugs, {"A1": "defense", "A2": "enseignement-scolaire", "A3": "", "A4": ""})
+
+    def test_amendment_with_an_unknown_code_is_reported_and_one_without_code_is_not(self) -> None:
+        report = self.add()
+        self.assertEqual(report["amendmentCodesWithoutMission"], ["ZZ"])
+        self.assertEqual(report["unmappedProgrammes"], [["363", "Compétitivité", "Plan de relance"]])
+        self.assertEqual(report["unmatchedIndicatorLabels"], ["Travail et emploi"])
+
+    def test_without_budget_files_there_are_no_credits_and_slugs_still_come_from_the_accounts(self) -> None:
+        self.add(with_sources=False)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM mission_credits").fetchone()[0], 0)
+        self.assertEqual(
+            self.db.execute("SELECT mission_slug FROM amendments WHERE uid = 'A1'").fetchone()[0], "defense"
+        )
+
+    def test_without_state_accounts_nothing_is_stored_and_the_build_still_works(self) -> None:
+        self.builder.add_amendments(self.amendments, self.reference)
+        report = self.builder.add_budget({}, None)
+        self.assertEqual(report["missions"], 0)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM missions").fetchone()[0], 0)
+        self.assertEqual(self.db.execute("SELECT COUNT(DISTINCT mission_slug) FROM amendments").fetchone()[0], 1)
+
+    def test_the_report_is_kept_in_meta(self) -> None:
+        self.add()
+        self.builder.add_meta({1: 0})
+        meta = json.loads(self.db.execute("SELECT value FROM meta WHERE key = 'budgetCoverage'").fetchone()[0])
+        self.assertEqual(meta["amendmentCodesWithoutMission"], ["ZZ"])
+        self.assertEqual(meta["missions"], 4)
+
+    def test_a_dump_file_is_read_back_the_same(self) -> None:
+        import gzip
+
+        path = Path(self.tmp.name) / "state-accounts.jsonl.gz"
+        dump = state_dump()
+        with gzip.open(path, "wt", encoding="utf-8") as handle:
+            for source, rows in dump.items():
+                for row in rows:
+                    handle.write(json.dumps({"source": source, **row}, ensure_ascii=False) + "\n")
+        self.assertEqual(read_dump(path), dump)
 
 
 class QuestionTests(unittest.TestCase):

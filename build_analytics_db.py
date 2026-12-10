@@ -38,6 +38,9 @@ from ngram_distribution import ngrams
 from questions import Question, iter_questions
 from reference_data import DEFAULT_OPEN_DATA_DIR, ReferenceData, fold
 from speakers import SpeakerResolver
+from state_accounts import aggregate, amendment_slugs, load_aliases, load_plain, read_dump
+from state_credits import BudgetSources, credits, load_budget_sources, source_url, unmapped_programmes
+from state_performance import indicators, unmatched_labels
 from texts import DOSSIER_URL, group_speeches, texts_of_speech
 
 
@@ -51,6 +54,8 @@ DEFAULT_DESCRIPTIONS = Path("analysis_outputs/texts/published.jsonl")
 DEFAULT_OUTPUT = Path("analysis_outputs/analytics.sqlite")
 # Written by scripts/download_open_data.py.
 DEFAULT_AMENDMENTS = DEFAULT_OPEN_DATA_DIR / "amendements.json.zip"
+# Written by scripts/collect_state_accounts.py (data.economie.gouv.fr); skipped when missing.
+DEFAULT_STATE_ACCOUNTS = Path("data/raw/state/state-accounts.jsonl.gz")
 DEFAULT_QUESTIONS = tuple(
     DEFAULT_OPEN_DATA_DIR / f"questions_{kind}.json.zip" for kind in ("ecrites", "gouvernement", "orales")
 )
@@ -75,6 +80,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--out", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--min-ngram-count", type=int, default=MIN_NGRAM_COUNT)
     parser.add_argument("--amendments", type=Path, default=DEFAULT_AMENDMENTS, help="skipped when missing")
+    parser.add_argument(
+        "--state-accounts", type=Path, default=DEFAULT_STATE_ACCOUNTS,
+        help="accounts, performance indicators and mission texts of the State (collect_state_accounts.py); skipped when missing",
+    )
+    parser.add_argument(
+        "--budget-sources", type=Path, default=None,
+        help="folder of the budget.gouv.fr files (results bill ZIP, PLF .xls) for the credits; none by default",
+    )
     parser.add_argument(
         "--questions", type=Path, nargs="*", default=list(DEFAULT_QUESTIONS), help="skipped when missing"
     )
@@ -123,6 +136,8 @@ class Builder:
     def __init__(self, db: sqlite3.Connection, min_ngram_count: int = MIN_NGRAM_COUNT) -> None:
         self.db = db
         self.min_ngram_count = min_ngram_count
+        # Set by add_budget: what the budget data could not be tied to (kept in meta.budgetCoverage).
+        self.budget_report: dict | None = None
         self.pids: dict[str, int] = {}
         self.sids: dict[str, int] = {}
         # Every spelling of "cour des comptes" met in the kept speeches (the coverage total).
@@ -497,6 +512,46 @@ class Builder:
             inserted += cursor.rowcount == 1
         return inserted
 
+    def add_budget(self, dump: dict[str, list[dict]], sources: BudgetSources | None = None) -> dict:
+        """Missions, accounting charges, credits and performance indicators of the State, and the missions of the amendments.
+
+        `dump` is what scripts/collect_state_accounts.py wrote (see state_accounts.read_dump), `sources` the
+        budget.gouv.fr files the maintainer downloaded. Either may be empty: the matching tables stay empty.
+        Whatever could not be tied to a mission is left out and listed in the returned report, which add_meta
+        keeps under `budgetCoverage`.
+        """
+        aliases = load_aliases()
+        missions, charges = aggregate(dump.get("balances", []) + dump.get("purposes", []), aliases)
+        self.db.executemany("INSERT INTO missions VALUES (?, ?, ?, ?, ?)", missions)
+        self.db.executemany("INSERT INTO mission_charges VALUES (?, ?, ?)", charges)
+        performance = dump.get("performance", [])
+        found = indicators(performance, missions, aliases)
+        self.db.executemany("INSERT INTO mission_indicators VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", found)
+        exec_rows = sources.exec_rows if sources else []
+        plf_rows = sources.plf_rows if sources else []
+        credit_rows = credits(exec_rows, plf_rows, aliases)
+        self.db.executemany(
+            "INSERT INTO mission_credits VALUES (?, ?, ?, ?, ?, ?)",
+            [(*row, source_url(row.year, row.stage)) for row in credit_rows],
+        )
+        slugs, unknown = amendment_slugs(
+            (code for (code,) in self.db.execute("SELECT DISTINCT mission_code FROM amendments")), missions, aliases
+        )
+        self.db.executemany(
+            "UPDATE amendments SET mission_slug = ? WHERE mission_code = ?", [(slug, code) for code, slug in slugs.items()]
+        )
+        plain = load_plain()
+        latest_plf = max((row["year"] for row in plf_rows), default=0)
+        codes = {str(row["Code Mission"]) for row in plf_rows if row["year"] == latest_plf}
+        self.budget_report = {
+            "missions": len(missions), "charges": len(charges), "credits": len(credit_rows), "indicators": len(found),
+            "unmappedProgrammes": [list(row) for row in unmapped_programmes(exec_rows, plf_rows)],
+            "unmatchedIndicatorLabels": unmatched_labels(performance, missions, aliases),
+            "amendmentCodesWithoutMission": unknown,
+            "missionsWithoutPlainPhrase": sorted(codes - set(plain)),
+        }
+        return self.budget_report
+
     def join_coverage(self) -> dict[str, dict[str, int]]:
         """For each join to a dossier, an author or a group: rows matched and rows that could be."""
         queries = {
@@ -648,6 +703,8 @@ class Builder:
             "stanceVoteAgreement": stance_check or {"compared": 0, "agreeing": 0},
             "joinCoverage": self.join_coverage(),
         }
+        if self.budget_report is not None:
+            meta["budgetCoverage"] = self.budget_report
         self.db.executemany("INSERT INTO meta VALUES (?, ?)", [(key, json.dumps(value)) for key, value in meta.items()])
 
 
@@ -680,6 +737,8 @@ def build(
     descriptions: list[dict] | None = None,
     amendments_archive: Path | None = None,
     question_archives: Sequence[Path] = (),
+    state_accounts: Path | None = None,
+    budget_sources: Path | None = None,
 ) -> dict[str, int]:
     from analyze_votes import title_theme_matcher, vote_theme_matcher
 
@@ -702,6 +761,10 @@ def build(
         if amendments_archive is not None and amendments_archive.is_file()
         else 0
     )
+    budget = builder.add_budget(
+        read_dump(state_accounts) if state_accounts is not None else {},
+        load_budget_sources(budget_sources) if budget_sources is not None else None,
+    )
     question_count = sum(
         builder.add_questions(iter_questions(archive), reference) for archive in question_archives if archive.is_file()
     )
@@ -715,7 +778,8 @@ def build(
     tmp.replace(out)
     return {
         "politicians": len(builder.pids), "speeches": len(builder.sids), "votes": vote_count, "texts": text_count,
-        "amendments": amendment_count, "questions": question_count,
+        "amendments": amendment_count, "questions": question_count, "missions": budget["missions"],
+        "credits": budget["credits"], "indicators": budget["indicators"],
     }
 
 
@@ -737,11 +801,14 @@ def main() -> None:
         load_jsonl(args.descriptions),
         args.amendments,
         args.questions,
+        args.state_accounts,
+        args.budget_sources,
     )
     print(
         f"Wrote {args.out}: {counts['politicians']} politicians, {counts['speeches']} speeches, "
         f"{counts['votes']} votes, {counts['texts']} texts, {counts['amendments']} amendments, "
-        f"{counts['questions']} questions"
+        f"{counts['questions']} questions, {counts['missions']} missions, {counts['credits']} credit rows, "
+        f"{counts['indicators']} indicators"
     )
 
 
