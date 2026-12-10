@@ -109,7 +109,7 @@ uv run python build_agenda_db.py
   `--limit N` stops after N PDFs. It writes `data/raw/court/court-notes.jsonl.gz`, one JSON line per note
   (`id`, `title`, `kind` = `note_execution`, `budget_etat`, `certification` or `finances_publiques`,
   `exercise`, `published_on`, `mission_label` as the Cour prints it, `page_url`, `pdf_url`, `recommendations`
-  with `number`, `text` and the PDF `page`), and `--summary FILE` appends the notes per exercise, the missions
+  with `number`, `text` (word for word as printed, only line breaks joined), `status`, `addressee` and the PDF `page`), and `--summary FILE` appends the notes per exercise, the missions
   without a note in the latest exercise and (on a first run, or with `--legal`) the reuse terms of the site's
   legal notice. `.github/workflows/collect-court-notes.yml` runs it every Monday at 05:00 UTC, on `main` only,
   next to `collect_state_accounts.py`, and publishes `court-notes.jsonl.gz` and `state-accounts.jsonl.gz` on the
@@ -117,10 +117,12 @@ uv run python build_agenda_db.py
 - `build_analytics_db.py --court-notes PATH` (default `data/raw/court/court-notes.jsonl.gz`, skipped when
   missing) stores `court_notes` and `court_recommendations`. A mission note is tied to its mission page by its
   label: the label as the Cour prints it and the labels of the `missions` table (the finance bill's, the
-  accounts') are compared without case, accents, punctuation or the word "Mission". A label that matches none
-  (a mission renamed since, "Recettes fiscales" and other notes that are not about a mission) leaves the note
-  without a slug and is listed in `meta.courtNotes.unmatchedMissionLabels`; `meta.joinCoverage.court_notes`
-  counts the notes tied to a mission.
+  accounts') are compared without case, accents, punctuation or the word "Mission"; then `court/court_labels.csv`
+  (`mission_label`, `code`: a mission the Cour called by an older name, tied to its accounts code, which
+  `court/missions_alias.csv` brings to the current one). A label that matches none leaves the note without a slug
+  and is listed in `meta.courtNotes.unmatchedMissionLabels`; "Recettes fiscales", "Dépenses fiscales" and the levies
+  are no mission and are listed apart in `meta.courtNotes.nonMissionLabels`; `meta.joinCoverage.court_notes`
+  counts the notes tied to a mission out of the mission notes (non-missions left out).
 - `build_analytics_db.py --state-accounts PATH` (default `data/raw/state/state-accounts.jsonl.gz`, skipped
   when missing) stores the missions (`missions`: accounts code `M` + the two letters of an amendment's
   mission code, label, slug and presentation text of the latest year; `general_budget` tells the general budget from special accounts and annexed budgets, and `plain` holds the phrase of `court/missions_plain.csv`), their charges (`mission_charges`,

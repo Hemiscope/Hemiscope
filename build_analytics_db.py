@@ -33,7 +33,7 @@ from amendments import Amendment, iter_amendments
 from analyze_project_ngrams import surface_content_tokens
 from asides import STYLE_FIELDS, find_mentions, mention_index, other_camps, split_name, style_counts
 from court_citations import BIGRAM_RE, find_citations
-from court_notes import KINDS as COURT_NOTE_KINDS, resolve_mission_slugs
+from court_notes import KINDS as COURT_NOTE_KINDS, load_label_codes, resolve_mission_slugs
 from dossier_steps import dossier_flags
 from lexical_stats import DEFAULT_ALPHA0
 from ngram_distribution import ngrams
@@ -585,9 +585,11 @@ class Builder:
                 continue
             if item.get("kind") in COURT_NOTE_KINDS and all(isinstance(field, str) for field in fields):
                 kept.setdefault(item["id"], item)
-        missions = self.db.execute("SELECT label, slug FROM missions").fetchall()
+        missions = self.db.execute("SELECT label, slug, code FROM missions").fetchall()
         labels = [item.get("mission_label", "") for item in kept.values() if item["kind"] == "note_execution"]
-        slugs, unmatched = resolve_mission_slugs((label for label in labels if label), missions)
+        slugs, non_missions, unmatched = resolve_mission_slugs(
+            (label for label in labels if label), missions, load_label_codes(), load_aliases()
+        )
         note_rows, recommendation_rows = [], []
         for item in kept.values():
             slug = slugs.get(item.get("mission_label", ""), "") if item["kind"] == "note_execution" else ""
@@ -595,14 +597,16 @@ class Builder:
                 (item["id"], item["title"], item["kind"], int(item["exercise"]), item["published_on"], slug, item["page_url"], item["pdf_url"])
             )
             recommendation_rows += [
-                (item["id"], int(found["number"]), found["text"], int(found["page"])) for found in item.get("recommendations", [])
+                (item["id"], int(found["number"]), found["text"], int(found["page"]), found.get("status"), found.get("addressee"))
+                for found in item.get("recommendations", [])
             ]
         self.db.executemany("INSERT INTO court_notes VALUES (?, ?, ?, ?, ?, ?, ?, ?)", note_rows)
-        self.db.executemany("INSERT OR IGNORE INTO court_recommendations VALUES (?, ?, ?, ?)", recommendation_rows)
+        self.db.executemany("INSERT OR IGNORE INTO court_recommendations VALUES (?, ?, ?, ?, ?, ?)", recommendation_rows)
         stored = self.db.execute("SELECT COUNT(*) FROM court_recommendations").fetchone()[0]
         self.court_report = {
             "notes": len(note_rows), "recommendations": stored, "skipped": len(notes) - len(kept),
-            "unmatchedMissionLabels": unmatched,
+            "unmatchedMissionLabels": unmatched, "nonMissionLabels": non_missions,
+            "nonMissionNotes": sum(item.get("mission_label", "") in non_missions for item in kept.values() if item["kind"] == "note_execution"),
         }
         return self.court_report
 
@@ -642,7 +646,9 @@ class Builder:
         matched, total = self.db.execute(
             "SELECT COUNT(*) FILTER (WHERE mission_slug != ''), COUNT(*) FROM court_notes WHERE kind = 'note_execution'"
         ).fetchone()
-        coverage["court_notes"] = {"matched": matched, "total": total}
+        # Revenue and levies (meta.courtNotes.nonMissionLabels) are no mission: they are not part of what could match.
+        non_missions = self.court_report["nonMissionNotes"] if self.court_report else 0
+        coverage["court_notes"] = {"matched": matched, "total": total - non_missions}
         return coverage
 
     def add_texts(

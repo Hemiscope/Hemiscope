@@ -7,6 +7,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from build_analytics_db import SCHEMA, Builder
@@ -14,6 +15,7 @@ from court_notes import (
     Recommendation,
     extract_recommendations,
     legal_terms,
+    load_label_codes,
     mission_key,
     parse_listing,
     read_pdf_pages,
@@ -154,15 +156,22 @@ class RecommendationTests(unittest.TestCase):
         pages = [
             "Recommandations \n1. (Reformulée) Finaliser le schéma de stratégie immobilière  (SG du \nministère de la justice, direction du budget). \n"
         ]
+        # The text is what is printed after the number: label, addressee and full stop included.
         self.assertEqual(
             extract_recommendations(pages),
-            [Recommendation(1, "Finaliser le schéma de stratégie immobilière (SG du ministère de la justice, direction du budget).", 1)],
+            [
+                Recommendation(
+                    1,
+                    "(Reformulée) Finaliser le schéma de stratégie immobilière (SG du ministère de la justice, direction du budget).",
+                    1, "reformulée", "SG du ministère de la justice, direction du budget",
+                )
+            ],
         )
         # The longer form of the older reports: the number, then the addressee, then the text.
         body = ["Texte.\nRecommandation n° 2 (ministère de la culture) : Mettre en place les outils\nde pilotage des emplois.\n\nSuite du texte.\n"]
         self.assertEqual(
             extract_recommendations(body),
-            [Recommendation(2, "Mettre en place les outils de pilotage des emplois (ministère de la culture).", 1)],
+            [Recommendation(2, "(ministère de la culture) : Mettre en place les outils de pilotage des emplois.", 1, None, "ministère de la culture")],
         )
 
     def test_summary_list_and_body_are_not_counted_twice(self) -> None:
@@ -172,15 +181,18 @@ class RecommendationTests(unittest.TestCase):
         self.assertEqual([item.page for item in found], [2, 3, 3])
         self.assertEqual(
             found[0].text,
-            "Finaliser l’adoption du schéma pluriannuel de stratégie immobilière (SPSI) ministériel et l’articuler avec une "
-            "trajectoire de financement arbitrée dans un cadre interministériel, en priorisant les projets d’ici la fin du "
-            "premier semestre 2026 (SG du ministère de la justice, direction du budget).",
+            "(Reformulée) (SG du ministère de la justice, direction du budget) : Finaliser l’adoption du schéma pluriannuel "
+            "de stratégie immobilière (SPSI) ministériel et l’articuler avec une trajectoire de financement arbitrée dans un "
+            "cadre interministériel, en priorisant les projets d’ici la fin du premier semestre 2026.",
         )
-        # The body writes the second one in lower case and ends it with a semicolon.
-        self.assertTrue(found[1].text.startswith("Dresser d’ici fin 2026 un bilan"))
-        self.assertTrue(found[1].text.endswith("(direction des services judiciaires)."))
+        self.assertEqual((found[0].status, found[0].addressee), ("reformulée", "SG du ministère de la justice, direction du budget"))
+        # The body writes the second one in lower case and ends it with a semicolon: both stay as printed.
+        self.assertTrue(found[1].text.startswith("dresser d’ici fin 2026 un bilan"))
+        self.assertTrue(found[1].text.endswith("(direction des services judiciaires) ;"))
+        self.assertEqual((found[1].status, found[1].addressee), (None, "direction des services judiciaires"))
+        self.assertEqual(found[2].addressee, "SGMJ, DACG, DGAP, DB")
 
-    def test_labels_of_the_notes_are_left_out_as_the_cour_writes_them(self) -> None:
+    def test_text_is_verbatim_and_labels_go_to_status(self) -> None:
         # Seen in the notes of 2025: with its parentheses, with one missing, and followed by a colon without any.
         pages = [
             "La Cour formule les recommandations suivantes :\n"
@@ -191,14 +203,25 @@ class RecommendationTests(unittest.TestCase):
             "5. établir un inventaire chiffré des économies, rappelant les totaux,\n"
             "(recommandation nouvelle) ;\n"
         ]
+        found = extract_recommendations(pages)
         self.assertEqual(
-            [item.text for item in extract_recommendations(pages)],
+            [item.text for item in found],
             [
-                "Ne pas recourir aux décrets de transfert (direction du budget).",
-                "Revoir les modalités de financement (RPROG 122, direction du budget).",
-                "En respectant la justification au premier euro (direction du budget).",
-                "Adopter un indicateur (DGAP).",
-                "Établir un inventaire chiffré des économies, rappelant les totaux.",
+                "Recommandation réitérée) : ne pas recourir aux décrets de transfert (direction du budget) ;",
+                "(Recommandation réitérée) : revoir les modalités de financement (RPROG 122, direction du budget)",
+                "Recommandation nouvelle : en respectant la justification au premier euro (direction du budget).",
+                "(Recommandation reformulée et maintenue) Adopter un indicateur (DGAP).",
+                "établir un inventaire chiffré des économies, rappelant les totaux, (recommandation nouvelle) ;",
+            ],
+        )
+        self.assertEqual(
+            [(item.status, item.addressee) for item in found],
+            [
+                ("réitérée", "direction du budget"),
+                ("réitérée", "RPROG 122, direction du budget"),
+                ("nouvelle", "direction du budget"),
+                ("reformulée et maintenue", "DGAP"),
+                ("nouvelle", None),
             ],
         )
 
@@ -218,9 +241,9 @@ class RecommendationTests(unittest.TestCase):
         self.assertEqual(
             extract_recommendations(pages),
             [
-                Recommendation(1, "Limiter strictement les reports de crédits.", 1),
-                Recommendation(4, "Présenter les éléments justifiant les estimations.", 2),
-                Recommendation(5, "Chiffrer de nouveau les dépenses fiscales.", 2),
+                Recommendation(1, "Limiter strictement les reports de crédits (recommandation réitérée).", 1, "réitérée", None),
+                Recommendation(4, "présenter les éléments justifiant les estimations (recommandation réitérée) ;", 2, "réitérée", None),
+                Recommendation(5, "chiffrer de nouveau les dépenses fiscales (recommandation nouvelle).", 2, "nouvelle", None),
             ],
         )
 
@@ -228,8 +251,17 @@ class RecommendationTests(unittest.TestCase):
         pages = ["Sommaire", "Récapitulatif  des recommandations \n1. Supprimer la provision. (recommandation nouvelle). \n2. Revoir le périmètre (recommandation réitérée). \n"]
         self.assertEqual(
             extract_recommendations(pages),
-            [Recommendation(1, "Supprimer la provision.", 2), Recommendation(2, "Revoir le périmètre.", 2)],
+            [
+                Recommendation(1, "Supprimer la provision. (recommandation nouvelle).", 2, "nouvelle", None),
+                Recommendation(2, "Revoir le périmètre (recommandation réitérée).", 2, "réitérée", None),
+            ],
         )
+
+    def test_line_breaks_and_hyphenated_line_ends_are_joined_and_nothing_else(self) -> None:
+        pages = ["Recommandations \n1. Renforcer la surveillance des frais de jus-\ntice et des dépenses de l’État\n",
+                 "COUR DES COMPTES \n12 \n(direction du budget) ; la suite. \n"]
+        found = extract_recommendations(pages)
+        self.assertEqual(found[0].text, "Renforcer la surveillance des frais de justice et des dépenses de l’État (direction du budget) ; la suite.")
 
     def test_recommendation_spanning_two_pages_keeps_the_first_page(self) -> None:
         pages = [
@@ -245,6 +277,7 @@ class RecommendationTests(unittest.TestCase):
             "Établir un plan pluriannuel exhaustif des projets d’investissement et mettre en place les mécanismes pour fixer "
             "les priorités (ministère de la culture).",
         )
+        self.assertEqual(found[0].addressee, "ministère de la culture")
 
     def test_note_without_recommendation_has_an_empty_list(self) -> None:
         pages = [
@@ -260,7 +293,7 @@ class RecommendationTests(unittest.TestCase):
             "Annexe n° 2 : suivi des recommandations formulées \nau titre de l’exécution budgétaire \n1 \n(Recommandation maintenue) : mettre en place en 2025 les outils \n",
             "La Cour formule la recommandation suivante :\n1. Texte qui ne doit pas compter.\n",
         ]
-        self.assertEqual(extract_recommendations(pages), [Recommendation(1, "Mettre en place en 2026 les outils de pilotage (ministère de la culture).", 1)])
+        self.assertEqual(extract_recommendations(pages), [Recommendation(1, "Mettre en place en 2026 les outils de pilotage (ministère de la culture).", 1, None, "ministère de la culture")])
 
     @unittest.skipUnless(importlib.util.find_spec("pypdf"), "needs the court extra (uv sync --extra court)")
     def test_pdf_pages_give_the_same_recommendations(self) -> None:
@@ -276,12 +309,48 @@ class MissionTests(unittest.TestCase):
         self.assertEqual(mission_key("Avances à l’audiovisuel public"), mission_key("Avances a l'audiovisuel public"))
 
     def test_resolve_mission_slugs_reports_what_it_could_not_match(self) -> None:
-        missions = [("Défense", "defense"), ("Avances a l'audiovisuel public", "avances-a-l-audiovisuel-public")]
-        slugs, unmatched = resolve_mission_slugs(
-            ["Défense", "Avances à l’audiovisuel public", "Travail et emploi", "Travail et emploi"], missions
+        missions = [("Défense", "defense", "MDA"), ("Avances a l'audiovisuel public", "avances-a-l-audiovisuel-public", "MZD")]
+        slugs, non_missions, unmatched = resolve_mission_slugs(
+            ["Défense", "Avances à l’audiovisuel public", "Travail et emploi", "Travail et emploi", "Recettes fiscales"], missions
         )
         self.assertEqual(slugs, {"Défense": "defense", "Avances à l’audiovisuel public": "avances-a-l-audiovisuel-public"})
         self.assertEqual(unmatched, ["Travail et emploi"])
+        self.assertEqual(non_missions, ["Recettes fiscales"])
+
+    def test_renamed_mission_resolves_through_the_label_file_then_the_code_aliases(self) -> None:
+        missions = [("Travail, emploi et administration des ministères sociaux", "travail-emploi", "MTB"), ("Défense", "defense", "MDA")]
+        label_codes = {mission_key("Travail et emploi"): "MTB", mission_key("Ancienne mission"): "MXX"}
+        slugs, non_missions, unmatched = resolve_mission_slugs(
+            ["Travail et emploi", "Ancienne mission", "Défense", "Inconnue"], missions, label_codes, {"MXX": "MDA"}
+        )
+        self.assertEqual(slugs, {"Travail et emploi": "travail-emploi", "Ancienne mission": "defense", "Défense": "defense"})
+        self.assertEqual((non_missions, unmatched), ([], ["Inconnue"]))
+        # The normalised label of the missions table wins over the file.
+        slugs, _, _ = resolve_mission_slugs(["Défense"], missions, {mission_key("Défense"): "MTB"})
+        self.assertEqual(slugs, {"Défense": "defense"})
+
+    def test_non_missions_are_not_missions_without_a_page(self) -> None:
+        labels = [
+            "Recettes fiscales", "Dépenses fiscales", "Recettes non fiscales, fonds de concours et attributions de produits",
+            "Prélèvements sur recettes au profit de l’Union européenne", "Recettes fiscales de l’État et remboursements et dégrèvements",
+        ]
+        _, non_missions, unmatched = resolve_mission_slugs(labels, [("Défense", "defense", "MDA")])
+        self.assertEqual(sorted(non_missions), sorted(labels))
+        self.assertEqual(unmatched, [])
+
+    def test_the_label_file_lists_the_renamed_missions_by_accounts_code(self) -> None:
+        labels = load_label_codes()
+        self.assertEqual(labels[mission_key("Travail et emploi")], "MTB")
+        self.assertEqual(labels[mission_key("Développement rural et agricole")], "MYF")
+        self.assertTrue(all(code.startswith("M") or code.isdigit() for code in labels.values()))
+        # Codes may be written with the two letters of the amendments, as court/missions_plain.csv does.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "labels.csv"
+            path.write_text("mission_label,code\nTravail et emploi,TB\nPrêts,MZB\nCompte,901\n,MXX\n", encoding="utf-8")
+            self.assertEqual(
+                load_label_codes(path), {mission_key("Travail et emploi"): "MTB", mission_key("Prêts"): "MZB", mission_key("Compte"): "901"}
+            )
+        self.assertEqual(load_label_codes(Path("/nonexistent/labels.csv")), {})
 
 
 def note(**fields) -> dict:
@@ -328,9 +397,38 @@ class BuildTests(unittest.TestCase):
             [(1, "Faire.", 9)],
         )
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM court_recommendations").fetchone(), (2,))
+        # The renamed mission is in the label file but its code has no mission here: still unmatched.
         self.assertEqual(report["unmatchedMissionLabels"], ["Travail et emploi"])
+        self.assertEqual(report["nonMissionLabels"], [])
         self.assertEqual((report["notes"], report["recommendations"]), (4, 2))
         self.assertEqual(self.builder.join_coverage()["court_notes"], {"matched": 2, "total": 3})
+
+    def test_renamed_missions_and_non_missions(self) -> None:
+        self.db.execute("INSERT INTO missions VALUES ('MTB', 'Travail, emploi et administration des ministères sociaux', 'travail-emploi', '', 2025, 1, '')")
+        notes = [
+            note(id="neb-2025-travail-et-emploi", mission_label="Travail et emploi", recommendations=[]),
+            note(id="neb-2025-recettes-fiscales", mission_label="Recettes fiscales", recommendations=[]),
+            note(id="neb-2025-inconnue", mission_label="Mission inconnue", recommendations=[]),
+        ]
+        report = self.builder.add_court_notes(notes)
+        slug = dict(self.db.execute("SELECT id, mission_slug FROM court_notes"))
+        self.assertEqual(slug["neb-2025-travail-et-emploi"], "travail-emploi")
+        self.assertEqual(slug["neb-2025-recettes-fiscales"], "")
+        self.assertEqual(report["nonMissionLabels"], ["Recettes fiscales"])
+        self.assertEqual(report["unmatchedMissionLabels"], ["Mission inconnue"])
+        # A tax line is not a mission: it does not count against the join.
+        self.assertEqual(self.builder.join_coverage()["court_notes"], {"matched": 1, "total": 2})
+
+    def test_status_and_addressee_are_stored_next_to_the_verbatim_text(self) -> None:
+        item = note(recommendations=[
+            {"number": 1, "text": "(Reformulée) (direction du budget) : Faire.", "page": 9, "status": "reformulée", "addressee": "direction du budget"},
+            {"number": 2, "text": "Autre.", "page": 9},
+        ])
+        self.builder.add_court_notes([item])
+        self.assertEqual(
+            self.db.execute("SELECT number, text, status, addressee FROM court_recommendations ORDER BY number").fetchall(),
+            [(1, "(Reformulée) (direction du budget) : Faire.", "reformulée", "direction du budget"), (2, "Autre.", None, None)],
+        )
 
     def test_unknown_kind_or_missing_field_is_left_out_and_counted(self) -> None:
         report = self.builder.add_court_notes([note(kind="rapport_public"), {"id": "x"}, note()])
@@ -437,6 +535,54 @@ class CollectorTests(unittest.TestCase):
         self.assertIn("| 2024 | 2 | 0 | 4 |", text)
         self.assertIn("Justice", text.split("without a note")[1])
         self.assertIn("Reproduction autorisée.", text)
+
+    def test_a_redirect_to_an_address_with_a_query_string_is_refused(self) -> None:
+        class Response:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def geturl(self) -> str:
+                return "https://www.ccomptes.fr/fr/recherche?search=x"
+
+            def read(self) -> bytes:
+                return b"page"
+
+        with mock.patch.object(collect_court_notes.urllib.request, "urlopen", return_value=Response()) as opened:
+            with self.assertRaises(ValueError):
+                collect_court_notes.polite_get("https://www.ccomptes.fr/fr/publications/x", pause=0)
+        self.assertEqual(opened.call_count, 1)
+
+    def test_a_document_page_with_several_pdf_links_prefers_the_site_files(self) -> None:
+        pdf = b"%PDF-1.7 fake"
+        pages = {
+            "https://www.ccomptes.fr/fr/documents/1": (
+                b'<a href="https://example.org/other.pdf">x</a><a href="/sites/default/files/2024-04/NEB-2023-Culture.pdf">pdf</a>'
+                b'<a href="/sites/default/files/2024-04/NEB-2023-Culture.pdf">again</a>'
+            ),
+            "https://www.ccomptes.fr/sites/default/files/2024-04/NEB-2023-Culture.pdf": pdf,
+        }
+        requested: list[str] = []
+
+        def get(url: str) -> bytes:
+            requested.append(url)
+            return pages[url]
+
+        with mock.patch.object(collect_court_notes, "read_pdf_pages", return_value=["page"]):
+            url, texts = collect_court_notes.fetch_pdf("https://www.ccomptes.fr/fr/documents/1", get)
+        self.assertEqual(url, "https://www.ccomptes.fr/sites/default/files/2024-04/NEB-2023-Culture.pdf")
+        self.assertEqual(texts, ["page"])
+
+    def test_a_document_page_with_ambiguous_pdf_links_fails(self) -> None:
+        html = b'<a href="/sites/default/files/a.pdf">a</a><a href="/sites/default/files/b.pdf">b</a>'
+        with self.assertRaises(ValueError):
+            collect_court_notes.fetch_pdf("https://www.ccomptes.fr/fr/documents/2", lambda url: html)
+        # Without a link under the site's files, a single other link is not trusted either way: no guess among several.
+        html = b'<a href="/fr/x/a.pdf">a</a><a href="/fr/x/b.pdf">b</a>'
+        with self.assertRaises(ValueError):
+            collect_court_notes.fetch_pdf("https://www.ccomptes.fr/fr/documents/3", lambda url: html)
 
     def test_requests_with_a_query_string_are_refused(self) -> None:
         # robots.txt of ccomptes.fr: "Disallow: /*?".

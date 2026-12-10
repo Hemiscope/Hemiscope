@@ -57,6 +57,8 @@ def polite_get(url: str, pause: float = PAUSE, attempts: int = ATTEMPTS, timeout
         try:
             request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
             with urllib.request.urlopen(request, timeout=timeout) as response:
+                if "?" in response.geturl():
+                    raise ValueError(f"redirected to an address with a query string, which robots.txt forbids: {response.geturl()}")
                 return response.read()
         except urllib.error.HTTPError as error:
             if error.code in (403, 404, 410) or attempt == attempts:
@@ -72,15 +74,23 @@ def polite_get(url: str, pause: float = PAUSE, attempts: int = ATTEMPTS, timeout
 PDF_LINK = re.compile(r'href="([^"]+\.pdf)"', re.I)
 
 
+def pdf_link(page: str, base: str) -> str:
+    """The note's PDF on a document page: the link under /sites/default/files/ (where the site keeps its files).
+    Several different candidates are ambiguous and fail, so the previous line of the note is kept."""
+    links = {urllib.parse.urljoin(base, href) for href in PDF_LINK.findall(page)}
+    stored = {link for link in links if urllib.parse.urlparse(link).path.startswith("/sites/default/files/")}
+    candidates = stored or links
+    if len(candidates) != 1:
+        raise ValueError(f"{len(candidates)} PDF links at {base}: " + ("none" if not candidates else "ambiguous"))
+    return candidates.pop()
+
+
 def fetch_pdf(url: str, get: Get) -> tuple[str, list[str]]:
     """The final address and the page texts of a note. The notes of 2023 are listed by the address of a
     document page (`/fr/documents/N`), which holds the link to the PDF: one more request."""
     data = get(url)
     if not data.startswith(b"%PDF"):
-        link = PDF_LINK.search(data.decode("utf-8", errors="replace"))
-        if not link:
-            raise ValueError(f"no PDF at {url}")
-        url = urllib.parse.urljoin(url, link.group(1))
+        url = pdf_link(data.decode("utf-8", errors="replace"), url)
         if not url.startswith(SITE + "/"):
             raise ValueError(f"PDF outside ccomptes.fr: {url}")
         data = get(url)

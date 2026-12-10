@@ -14,17 +14,21 @@ Four kinds of note, from the exercise 2023 on:
 
 `parse_listing` reads one publication page (standard library `html.parser`), `extract_recommendations` reads the
 text of the pages of one PDF (page texts come from `read_pdf_pages`, which needs the optional `court` extra).
-Nothing is judged and nothing is paraphrased: a recommendation is the Cour's sentence, with its addressee,
-without the label saying whether it is new or repeated.
+Nothing is judged and nothing is paraphrased: the text of a recommendation is the Cour's, word for word as
+printed after its number (the reuse terms forbid altering it); only line breaks and hyphenated line ends are
+joined and running heads and page numbers are dropped. Its status ("réitérée", "nouvelle"...) and its addressee
+are read from that text into two fields of their own, which never change the text.
 """
 
 from __future__ import annotations
 
+import csv
 import io
 import logging
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from html.parser import HTMLParser
+from pathlib import Path
 from typing import NamedTuple
 from urllib.parse import urljoin, urlparse
 
@@ -51,11 +55,14 @@ class NoteRef(NamedTuple):
 
 
 class Recommendation(NamedTuple):
-    """`page` is the PDF page (from 1) where the recommendation starts, the one `#page=N` opens."""
+    """`text` is verbatim; `status` ("réitérée", "nouvelle"...) and `addressee` are read from it, None when it has none.
+    `page` is the PDF page (from 1) where the recommendation starts, the one `#page=N` opens."""
 
     number: int
     text: str
     page: int
+    status: str | None = None
+    addressee: str | None = None
 
 
 # ---------------------------------------------------------------------------------------------
@@ -240,21 +247,60 @@ def mission_key(label: str) -> str:
     return re.sub(r"^mission (?:interministerielle )?", "", fold(label))
 
 
-def resolve_mission_slugs(labels: Iterable[str], missions: Iterable[tuple[str, str]]) -> tuple[dict[str, str], list[str]]:
-    """The slug of each label printed by the Cour, from the `(label, slug)` pairs of the missions
-    table, and the sorted labels that match none."""
+DEFAULT_LABELS = Path(__file__).resolve().parent / "court" / "court_labels.csv"
+# The Cour also writes a note for the State's revenue and levies: not missions, they have no page.
+NON_MISSION = re.compile(r"^(?:recettes|depenses fiscales|prelevements)\b")
+
+
+def is_non_mission(label: str) -> bool:
+    return bool(NON_MISSION.match(mission_key(label)))
+
+
+def load_label_codes(path: Path = DEFAULT_LABELS) -> dict[str, str]:
+    """`court/court_labels.csv`: mission as the Cour prints it (key from `mission_key`) mapped to the accounts code
+    of the mission it is today. A code is `MTB` or three digits; the two letters of an amendment (`TB`) are accepted."""
+    if not path.is_file():
+        return {}
+    labels: dict[str, str] = {}
+    with path.open(encoding="utf-8", newline="") as handle:
+        for row in csv.DictReader(handle):
+            label, code = (row.get("mission_label") or "").strip(), (row.get("code") or "").strip().upper()
+            if label and code:
+                labels[mission_key(label)] = f"M{code}" if re.fullmatch(r"[A-Z]{2}", code) else code
+    return labels
+
+
+def resolve_mission_slugs(
+    labels: Iterable[str],
+    missions: Iterable[tuple[str, str, str]],
+    label_codes: Mapping[str, str] | None = None,
+    aliases: Mapping[str, str] | None = None,
+) -> tuple[dict[str, str], list[str], list[str]]:
+    """The slug of each label printed by the Cour, from the `(label, slug, code)` triples of the missions table.
+
+    First the normalised label (`mission_key`); then `label_codes` (`load_label_codes`: renamed missions) gives
+    an accounts code, which `aliases` (`state_accounts.load_aliases`) brings to the current one. Returns the
+    slugs, the sorted labels that are not missions (revenue, tax expenditure, levies) and the sorted labels
+    that match no mission."""
     by_key: dict[str, str] = {}
-    for label, slug in missions:
+    by_code: dict[str, str] = {}
+    for label, slug, code in missions:
         by_key.setdefault(mission_key(label), slug)
+        by_code.setdefault(code, slug)
     slugs: dict[str, str] = {}
+    non_missions: set[str] = set()
     unmatched: set[str] = set()
     for label in labels:
         slug = by_key.get(mission_key(label))
+        if not slug and (code := (label_codes or {}).get(mission_key(label))):
+            slug = by_code.get((aliases or {}).get(code, code))
         if slug:
             slugs[label] = slug
+        elif is_non_mission(label):
+            non_missions.add(label)
         else:
             unmatched.add(label)
-    return slugs, sorted(unmatched)
+    return slugs, sorted(non_missions), sorted(unmatched)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -284,38 +330,63 @@ BODY_HEADING = re.compile(r"\bla Cour (?:formule|formulera|adresse|réitère|ref
 BOX_HEADING = re.compile(r"^_+\s*RECOMMANDATIONS?\s*_+$")
 ANNEX_FOLLOW_UP = re.compile(r"Annexe\s+n\s*°\s*\d+\s*:\s*suivi des recommandations", re.I)
 ITEM = re.compile(r"^(\d{1,2})\s*[.)]\s+(\S.*)$")
-LONG_FORM = re.compile(r"^Recommandation\s+n\s*°\s*(\d{1,2})\b\s*(?:\(([^)]*)\))?\s*[:.\-–]?\s*(.*)$")
+LONG_FORM = re.compile(r"^Recommandation\s+n\s*°\s*(\d{1,2})\b\s*[:.\-–]?\s*(.*)$")
 PAGE_FURNITURE = re.compile(r"^\d+(?:\s+\d+)*$")
 LABELS = r"(?:nouvelle|maintenue|reformulee|reiteree|reprise|reconduite|modifiee)"
 LABEL = re.compile(rf"^(?:recommandations? )?{LABELS}(?: et {LABELS})*$")
 # "(Recommandation réitérée) : ...", "Recommandation réitérée) : ..." (the Cour sometimes drops the opening
 # parenthesis) and "Recommandation nouvelle : ...".
 LEADING_LABEL = re.compile(r"^(?:\(?([^()]*)\)|([^():]{3,60}?)\s*:)\s*(.*)$")
+LEADING_ADDRESSEE = re.compile(r"^\(([^)]*)\)\s*:\s*(\S.*)$")
 TRAILING_PARENTHESIS = re.compile(r"^(.*?)[\s,]*\(([^)]*)\)\s*[.;]?\s*$")
-ADDRESSEE_FIRST = re.compile(r"^\(([^)]*)\)\s*:\s*(\S.*)$")
+HYPHEN_BREAK = re.compile(r"(?<=[a-zà-ÿ])-$")
 MAX_LINES = 12
 
 
-def clean_text(raw: str, addressee: str = "") -> str:
-    """One sentence: the label (new, repeated...) off, the addressee last, a capital and a full stop."""
-    text = " ".join(raw.split())
-    while match := LEADING_LABEL.match(text):
-        if not LABEL.match(fold(match.group(1) or match.group(2))):
+def join_lines(lines: list[str]) -> str:
+    """Printed lines as one line: a hyphenated line end is closed up (jus-/tice), the rest is joined by a space."""
+    text = ""
+    for line in lines:
+        line = " ".join(line.split())
+        if not text:
+            text = line
+        elif HYPHEN_BREAK.search(text) and line[:1].islower():
+            text = text[:-1] + line
+        else:
+            text = f"{text} {line}"
+    return text
+
+
+def parse_fields(text: str) -> tuple[str | None, str | None]:
+    """The status and the addressee a recommendation's text names, without touching the text: a label such as
+    "(Recommandation réitérée)", "Recommandation nouvelle :" or "(nouvelle)", at the start or the end, gives the
+    status (lower case, "recommandation" left out); a parenthesis at the start before a colon, or at the end,
+    that is not a label gives the addressee."""
+    status = addressee = None
+
+    def as_status(raw: str) -> str:
+        return re.sub(r"^recommandations?\s+", "", " ".join(raw.split()).lower())
+
+    rest = " ".join(text.split())
+    while match := LEADING_LABEL.match(rest):
+        label = match.group(1) or match.group(2)
+        if not LABEL.match(fold(label)):
             break
-        text = match.group(3).lstrip(": ")
-    if match := TRAILING_PARENTHESIS.match(text):
-        if LABEL.match(fold(match.group(2))):
-            text = match.group(1)
-    if not addressee and (match := ADDRESSEE_FIRST.match(text)):
-        addressee, text = match.group(1), match.group(2)
-    text = re.sub(r"\s+([;.])$", r"\1", text).strip()
-    if addressee:
-        text = f"{text.rstrip(' .;')} ({' '.join(addressee.split())})"
-    if text.endswith(";"):
-        text = text[:-1].rstrip()
-    if text and not text.endswith("."):
-        text += "."
-    return text[:1].upper() + text[1:]
+        status = status or as_status(label)
+        rest = match.group(3).lstrip(": ")
+    if match := LEADING_ADDRESSEE.match(rest):
+        if not LABEL.match(fold(match.group(1))):
+            addressee = " ".join(match.group(1).split())
+    while match := TRAILING_PARENTHESIS.match(rest):
+        inner = " ".join(match.group(2).split())
+        if LABEL.match(fold(inner)):
+            status = status or as_status(inner)
+        elif not addressee:
+            addressee = inner
+        else:
+            break
+        rest = match.group(1)
+    return status, addressee
 
 
 def _is_page_furniture(line: str) -> bool:
@@ -326,20 +397,22 @@ def _is_page_furniture(line: str) -> bool:
 
 
 class _Item:
-    def __init__(self, number: int, text: str, page: int, source: str, addressee: str = "") -> None:
-        self.number, self.parts, self.page, self.source, self.addressee = number, [text], page, source, addressee
+    def __init__(self, number: int, text: str, page: int, source: str) -> None:
+        self.number, self.parts, self.page, self.source = number, [text], page, source
         self.done = text.rstrip().endswith((".", ";"))
 
     def add(self, line: str) -> None:
         self.parts.append(line)
         self.done = line.rstrip().endswith((".", ";")) or len(self.parts) >= MAX_LINES
 
-    def recommendation(self) -> tuple[int, str, int, str]:
-        return self.number, clean_text(" ".join(self.parts), self.addressee), self.page, self.source
+    def recommendation(self) -> tuple[Recommendation, str]:
+        text = join_lines(self.parts)
+        status, addressee = parse_fields(text)
+        return Recommendation(self.number, text, self.page, status, addressee), self.source
 
 
-def _scan(pages: list[str]) -> list[tuple[int, str, int, str]]:
-    """Every numbered recommendation in the pages, as `(number, text, page, source)` in reading order;
+def _scan(pages: list[str]) -> list[tuple[Recommendation, str]]:
+    """Every numbered recommendation in the pages, as `(recommendation, source)` in reading order;
     `source` is "summary" (the list at the start of a note) or "body" (the passage that makes it)."""
     found: list[_Item] = []
     current: _Item | None = None
@@ -358,7 +431,7 @@ def _scan(pages: list[str]) -> list[tuple[int, str, int, str]]:
                     continue
                 carried = False
             if match := LONG_FORM.match(line):
-                current = _Item(int(match.group(1)), match.group(3), number, "body", match.group(2) or "")
+                current = _Item(int(match.group(1)), match.group(2), number, "body")
                 found.append(current)
                 mode, seen_in_mode, stray = "long", 1, 0
                 continue
@@ -401,12 +474,12 @@ def extract_recommendations(pages: list[str]) -> list[Recommendation]:
     A note lists its recommendations at the start ("Recommandations", "Récapitulatif des recommandations")
     and makes them again in the body ("La Cour formule la recommandation suivante :", or "Recommandation n° 1
     (addressee) : ..." in older reports). The body wording and the page where the body version starts win;
-    a note that only has the list keeps the list. The follow-up annex, which is about the previous year's
+    a note that only has the list keeps the list. The text is kept as printed (see the module docstring). The follow-up annex, which is about the previous year's
     recommendations, is not read. A recommendation that runs onto the next page keeps its first page."""
-    chosen: dict[int, tuple[str, int, str]] = {}
-    for number, text, page, source in _scan(pages):
-        if not text:
+    chosen: dict[int, tuple[Recommendation, str]] = {}
+    for found, source in _scan(pages):
+        if not found.text:
             continue
-        if number not in chosen or (chosen[number][2] == "summary" and source == "body"):
-            chosen[number] = (text, page, source)
-    return [Recommendation(number, text, page) for number, (text, page, _) in sorted(chosen.items())]
+        if found.number not in chosen or (chosen[found.number][1] == "summary" and source == "body"):
+            chosen[found.number] = (found, source)
+    return [found for _, (found, _) in sorted(chosen.items())]

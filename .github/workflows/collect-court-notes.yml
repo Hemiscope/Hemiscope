@@ -60,6 +60,8 @@ jobs:
       # A failure above does not stop this step, nor the other way round.
       - name: Cour des comptes notes
         if: ${{ !cancelled() }}
+        env:
+          LIMIT: ${{ inputs.limit }}
         run: |
           set -euo pipefail
           mkdir -p data/raw/court
@@ -68,8 +70,12 @@ jobs:
             gh release download data --pattern 'court-notes.jsonl.gz' --dir data/raw/court --clobber
           fi
           limit_args=()
-          if [ -n "${{ inputs.limit }}" ]; then
-            limit_args=(--limit "${{ inputs.limit }}")
+          if [ -n "$LIMIT" ]; then
+            if ! [[ "$LIMIT" =~ ^[0-9]+$ ]]; then
+              echo "limit must be a whole number, got: $LIMIT" >&2
+              exit 1
+            fi
+            limit_args=(--limit "$LIMIT")
           fi
           uv run python scripts/collect_court_notes.py --summary "$GITHUB_STEP_SUMMARY" "${limit_args[@]}"
           gzip -t data/raw/court/court-notes.jsonl.gz

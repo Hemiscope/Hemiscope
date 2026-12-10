@@ -250,15 +250,18 @@ CREATE INDEX mission_indicators_mission ON mission_indicators (mission_code, yea
 -- report on the State budget (budget_etat), the certification of the State's accounts (certification) and the
 -- report on public finances (finances_publiques), from the exercise 2023. mission_slug is the missions.slug
 -- of the mission the Cour's label names ('' for a report, or when no mission carries that label:
--- meta.courtNotes lists those labels). published_on is the date printed on the Cour's page.
+-- meta.courtNotes lists those labels; its nonMissionLabels are revenue and levies, which have no mission page). published_on is the date printed on the Cour's page.
 CREATE TABLE court_notes (
   id TEXT PRIMARY KEY, title TEXT, kind TEXT, exercise INTEGER, published_on TEXT,
   mission_slug TEXT NOT NULL DEFAULT '', page_url TEXT, pdf_url TEXT
 );
 CREATE INDEX court_notes_mission ON court_notes (mission_slug, published_on);
--- The numbered recommendations of a note, the Cour's own sentence. page is the page of the PDF where the
--- recommendation starts (pdf_url + "#page=" + page opens it).
+-- The numbered recommendations of a note. text is the Cour's own wording, word for word as printed after the
+-- number (only line breaks joined, running heads removed): it is never rewritten. status ("réitérée",
+-- "nouvelle"...) and addressee are read from it into columns of their own (NULL when the text names none).
+-- page is the page of the PDF where the recommendation starts (pdf_url + "#page=" + page opens it).
 CREATE TABLE court_recommendations (
   note_id TEXT NOT NULL, number INTEGER NOT NULL, text TEXT NOT NULL, page INTEGER NOT NULL,
+  status TEXT, addressee TEXT,
   PRIMARY KEY (note_id, number)
 ) WITHOUT ROWID;
