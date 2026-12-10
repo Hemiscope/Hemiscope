@@ -24,6 +24,13 @@ import {
   type WordingSubject,
 } from "./flavor.ts";
 import { frenchDate, majorityThreshold, voteLabel, type VoteCounts, type VotePosition } from "./fiche-parts.ts";
+import {
+  BudgetData,
+  courtRecommendationsPublished,
+  type BudgetShares,
+  type CourtMention,
+  type MissionPage,
+} from "./budget-data.ts";
 import { applauseGivers, leaders, CAMP_LEADERS, CAMP_ORDER, CAMPS, type ApplauseCell, type Leader, type Leaders } from "./palmares.ts";
 
 // Everything a visitor can filter by period is computed here from the monthly
@@ -336,12 +343,13 @@ export class Analytics {
   private readonly hasGroupPositions: boolean;
   // Databases built before text themes file a text only under its domain and its votes' themes.
   private readonly hasTextThemes: boolean;
+  private readonly budget: BudgetData;
   private cache = new Map<string, unknown>();
   private ficheCache = new Map<string, unknown>();
   private votePageCache = new Map<string, unknown>();
   private voteGroups = new Map<number, { majority: Record<string, string>; counts: Record<string, GroupCounts> }>();
 
-  constructor(path: string) {
+  constructor(path: string, options: { courtRecommendationsPublished?: boolean } = {}) {
     this.path = path;
     this.db = new DatabaseSync(path, { readOnly: true });
     this.db.exec("PRAGMA query_only = ON");
@@ -377,11 +385,34 @@ export class Analytics {
     this.hasGroupPositions =
       this.hasDescriptions &&
       (this.db.prepare("PRAGMA table_info(text_descriptions)").all() as Array<{ name: string }>).some((column) => column.name === "groups");
+    this.budget = new BudgetData(this.db, reportUrl, options.courtRecommendationsPublished ?? courtRecommendationsPublished());
     this.hasProtests = this.hasApplause && Boolean(this.db.prepare(`SELECT 1 FROM reactions WHERE ${PROTEST} LIMIT 1`).get());
   }
 
   close(): void {
     this.db.close();
+  }
+
+  // -- budget (see budget-data.ts) -------------------------------------------
+
+  budgetShares(): BudgetShares | null {
+    return this.cached("budget-shares", () => this.budget.budgetShares());
+  }
+
+  missions(): Array<{ slug: string; label: string; amendments: number; notes: number }> {
+    return this.cached("budget-missions", () => this.budget.missions());
+  }
+
+  missionPage(slug: string): MissionPage | null {
+    return this.cached(`budget-mission:${slug}`, () => this.budget.missionPage(slug));
+  }
+
+  courtMentionsOfDossier(uid: string, limit = 20): { total: number; items: CourtMention[]; amendments: number } {
+    return this.cached(`court-dossier:${uid}:${limit}`, () => this.budget.courtMentionsOfDossier(uid, limit));
+  }
+
+  courtMentionsOfDeputy(id: string, limit = 20): { total: number; items: CourtMention[] } {
+    return this.cached(`court-deputy:${id}:${limit}`, () => this.budget.courtMentionsOfDeputy(id, limit));
   }
 
   // -- periods ------------------------------------------------------------
