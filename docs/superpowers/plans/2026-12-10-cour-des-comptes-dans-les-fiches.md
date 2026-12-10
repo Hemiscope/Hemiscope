@@ -1,0 +1,178 @@
+# La Cour des comptes dans les fiches Hemiscope : plan d'implémentation
+
+> **Pour les agents :** sous-skill requis : superpowers:subagent-driven-development (recommandé) ou superpowers:executing-plans pour exécuter ce plan tâche par tâche. Les étapes utilisent des cases à cocher (`- [ ]`).
+
+**But :** relier ce que la Cour des comptes constate sur l'argent public à ce que les député·es font des budgets. Trois blocs, sans IA : (1) une page par mission budgétaire, avec les recommandations de la Cour et les amendements déposés sur cette mission ; (2) sur les fiches texte et député·e, les passages des débats et les amendements qui s'appuient sur la Cour ; (3) en dernier, et seulement si la mesure le permet, les rapports thématiques de la Cour reliés aux textes du même sujet.
+
+**Architecture :** rien de nouveau dans la pile. Le pipeline Python lit un champ des amendements qu'il ignorait (`missionVisee`), repère les citations de la Cour dans `speeches.jsonl` et charge un petit fichier de notes de la Cour (`court-notes.jsonl`), collecté chaque semaine depuis ccomptes.fr comme les descriptions de textes. Tout entre dans `analytics.sqlite`. Le serveur rend les pages comme les fiches existantes (`text-page.ts`, `deputy-page.ts`), avec le cache Cloudflare d'un jour et la règle d'indexation de D-037.
+
+**Tech :** Python 3, bibliothèque standard, plus l'extra optionnel `court = ["pypdf"]` (BSD, pur Python) pour lire les PDF, après accord du mainteneur ; Node 22, Hono, `node:sqlite`, TypeScript sans build, `node:test` et `pytest`.
+
+**Spec :** décision du mainteneur du 10 décembre 2026 (bloc Cour dans les fiches plutôt qu'un chat sur un sous-domaine, D-040 du wiki privé) ; spec d'origine et sa critique : `docs/plans/finance/2026-12-10-spec-handoff.md` ; `roadmap.md` § 2.1, § 7, § 8 ; plan des fiches `docs/superpowers/plans/2026-12-08-fiches-scrutin-texte-depute.md` (conventions de rendu, cache, indexation) ; `../strategie/design/DESIGN.md`.
+
+## Ce qui a été mesuré le 10 décembre 2026
+
+Sur `analytics.sqlite` de la release `data` du 8 décembre 2026 :
+
+- **23 633 amendements sur l'état B** (répartition des crédits par mission) des trois budgets de la législature : 7 404 pour 2025, 9 404 pour 2026, 6 825 pour 2027 ; plus 389 sur les lois de fin de gestion. Notre colonne `article` dit seulement « ETAT B » ; la mission ne se lit dans l'exposé que pour 2 % d'entre eux. Mais chaque amendement brut de l'Assemblée porte `pointeurFragmentTexte.missionVisee` (`libelleMission`, `codeMissionMinefi`, `missionRef`) et, dans son dispositif, `listeProgrammes` avec les montants en AE et CP par programme (vérifié sur `AMANR5L17PO59048B2247P0D1N001304` : mission « Écologie, développement et mobilité durables », code `TA`, 13 000 000 € déplacés d'un programme à l'autre). `amendments.py` ne lit pas encore ces champs.
+- **1 357 occurrences du bigramme « cour comptes »** dans les interventions en séance, par 358 député·es de tous les groupes : 126 en 2024 (depuis juin), 648 en 2025, 583 en 2026. Ce sont des comptes de n-grammes, pas encore des passages.
+- **538 amendements** dont l'exposé sommaire cite « Cour des comptes », de 115 député·es et 13 groupes ou catégories ; 68 sur le budget 2025, 57 sur 2026, 32 sur 2027, 31 sur les lois d'approbation des comptes. 186 viennent d'une seule proposition de loi, sans doute des amendements identiques : on les compte une fois.
+- **Côté Cour**, rien n'a pu être mesuré : `ccomptes.fr` et `data.gouv.fr` sont refusés par le réseau des sessions cloud. La tâche 4 mesure dans GitHub Actions.
+
+## Contraintes globales
+
+- Test qui échoue d'abord, puis le code. `cd server && npm test` et `uv run --extra topics --with pytest pytest -q` passent avant chaque PR. Les tests lisent seulement `tests/fixtures`, `server/fixtures` et la base de `server/tests/analytics-fixture.ts`.
+- **Aucune IA** dans ce plan : tout est extraction déterministe, comptage et citation. Pas de modèle, pas de plafond, pas de gel électoral concerné.
+- Précision (`AGENTS.md`) : toute méthode automatique ne sort que si sa précision atteint **85 % sur au moins 100 résultats**, évaluée par un juge IA sur l'échantillon et relue par une personne sur les désaccords, publiée sur la page Méthode. S'applique à trois méthodes : rattachement d'un amendement à sa mission (tâche 1), repérage des citations de la Cour (tâche 2), extraction des recommandations (tâche 4).
+- Mêmes règles pour chaque groupe, député·e et mission ; **pas de classement** (pas de « député·e qui cite le plus la Cour », pas de « mission la plus critiquée ») ; tri mécanique (date, puis ordre officiel des missions).
+- Chaque chiffre renvoie à sa source : amendement (page de l'Assemblée), intervention (compte rendu), recommandation (PDF de la Cour avec `#page=N`).
+- La Cour constate, Hemiscope relie. Aucun texte d'Hemiscope ne qualifie un constat (« sévère », « accablant »). Les recommandations sont citées mot pour mot.
+- Code, commentaires et identifiants en anglais ; ce que lit un visiteur en français, vouvoiement, écriture inclusive au point médian, titres en casse phrase, pas d'emoji, « Hemiscope » sans accent.
+- DA : thème Glace, un seul surligneur par écran, couleurs seulement par `dashboard/tokens.css` (le test de `brand.test.ts` s'étend aux nouveaux CSS). Mobile d'abord (390 px), WCAG 2.1 AA.
+- Cache et indexation : nouvelles routes ajoutées à `edgeMaxAge` (un jour) ; une page mission est indexée si elle a au moins un amendement ou une recommandation (elle porte des agrégats d'Hemiscope, D-037), sinon `noindex, follow`.
+- L'accueil ne montre un bloc « Budget » (`data-feature="budget"`) qu'une fois les pages mission en ligne.
+- `refresh-data.yml`, `refresh-agenda.yml` et le nouveau `collect-court-notes.yml` tournent sur `main` seulement : ne jamais les lancer pour tester une PR.
+
+## Points de vigilance
+
+1. **Mission renommée ou redécoupée d'un budget à l'autre** (« Travail et emploi » devient « Travail, emploi et administration des ministères sociaux ») : une même page par code `codeMissionMinefi` quand il est stable, sinon par la table d'alias `court/missions_alias.csv` ; jamais deux pages pour une mission, jamais une note de la Cour rattachée à la mauvaise (tâche 3, `renamed mission keeps one page`).
+2. **Amendement sans `missionVisee`** (état B mal renseigné, amendement de crédits hors état B, état D) : il reste sans mission, il n'est pas compté dans une page mission, et le nombre d'amendements non rattachés apparaît sur la page Méthode (tâche 1, `amendment without missionVisee keeps an empty mission`).
+3. **« Cour des comptes » qui n'est pas la Cour française** (« Cour des comptes européenne », « la cour des comptes de la Polynésie », citation d'un rapport de CRTC) : la Cour européenne n'est pas comptée ; une chambre régionale l'est, marquée comme telle (tâche 2, `european court of auditors is not counted`).
+4. **Amendements identiques** déposés par plusieurs député·es : un seul exposé affiché, avec la liste des député·es et groupes qui l'ont déposé ; les comptes par groupe comptent chaque dépôt (tâche 5, `identical amendments are shown once with all their authors`).
+5. **Mission sans note de la Cour, ou note sans amendement** : la page s'affiche avec ce qu'elle a, sans section vide ni titre orphelin ; la note de la Cour la plus récente est datée, pour qu'on ne la croie pas écrite sur ce budget (tâche 6).
+
+---
+
+### Tâche 1 : lire la mission et les crédits des amendements
+
+**Fichiers :**
+- Modifier : `amendments.py`, `analytics_schema.sql` (colonnes `mission TEXT NOT NULL DEFAULT ''`, `mission_code TEXT NOT NULL DEFAULT ''`, `credits_moved INTEGER NOT NULL DEFAULT 0`), `build_analytics_db.py` (`add_amendments`, rapport de couverture)
+- Test : `tests/test_amendments.py`, fixture `tests/fixtures/amendments/etat_b.json` (structure de l'amendement `AMANR5L17PO59048B2247P0D1N001304`, valeurs réduites)
+
+**Interfaces :**
+- Produit : `Amendment.mission: str`, `Amendment.mission_code: str`, `Amendment.credits_moved: int` (somme des montants positifs en CP, en euros) ; `programme_moves(body: dict) -> list[tuple[str, int, int]]` (libellé, AE, CP).
+
+- [ ] **Étape 1 : tests.** `reads missionVisee label and code` ; `credits_moved sums positive CP only` (une ligne +13 000 000, une −13 000 000 : `credits_moved == 13_000_000`) ; `amendment without missionVisee keeps an empty mission` ; `programme list absent gives zero`.
+- [ ] **Étape 2 : échec constaté** (`uv run --with pytest pytest tests/test_amendments.py -q`).
+- [ ] **Étape 3 : coder** avec `child()` et `text_of()` existants. Les montants arrivent en chaîne : entier, signe compris.
+- [ ] **Étape 4 : tests verts.** Le rapport de couverture de `build_analytics_db.py` ajoute `amendment_mission` : amendements d'état B avec mission, sur le total d'état B.
+- [ ] **Étape 5 : commit** `Amendements : mission et crédits déplacés`.
+
+La précision se vérifie après le premier `refresh-data` : 100 amendements d'état B tirés au hasard (graine 20261210), mission comparée par le juge à l'exposé et au dispositif ; résultat sur la page Méthode (tâche 7).
+
+### Tâche 2 : citations de la Cour dans les débats et les amendements
+
+**Fichiers :**
+- Créer : `court_citations.py`
+- Modifier : `analytics_schema.sql` (table `court_citations`), `build_analytics_db.py`
+- Test : `tests/test_court_citations.py`
+
+**Interfaces :**
+- Produit : `find_citations(text: str) -> list[Citation]` avec `Citation = (quote: str, body: Literal["cour", "crtc"])` ; table `court_citations(sid INTEGER NOT NULL, ord INTEGER NOT NULL, body TEXT NOT NULL, quote TEXT NOT NULL, PRIMARY KEY (sid, ord))` ; vue SQL des amendements qui citent la Cour : `amendments.summary` correspond à la même expression (pas de table de plus).
+
+- [ ] **Étape 1 : tests.** `quote is the full sentence around the mention` ; `european court of auditors is not counted` ; `regional chamber is marked crtc` (« la chambre régionale des comptes d'Occitanie ») ; `two mentions in one sentence give one citation` ; `quote is capped at 400 characters at a word boundary`.
+- [ ] **Étape 2 : échec constaté.**
+- [ ] **Étape 3 : coder** avec une expression régulière insensible à la casse et aux accents ; la phrase est découpée sur la ponctuation forte.
+- [ ] **Étape 4 : tests verts.** `build_analytics_db.py` remplit la table depuis `speeches.jsonl` (le texte complet y est déjà) ; couverture : citations trouvées, à comparer aux 1 357 occurrences du bigramme.
+- [ ] **Étape 5 : commit** `Débats : citations de la Cour des comptes`.
+
+### Tâche 3 : référentiel des missions
+
+**Fichiers :**
+- Créer : `court/missions_alias.csv` (`code`, `label`, `slug`, `aliases` séparés par `|`), `court_missions.py`
+- Test : `tests/test_court_missions.py`
+
+**Interfaces :**
+- Produit : `mission_slug(label: str, code: str, aliases: AliasTable) -> str` ; `load_aliases(path: Path) -> AliasTable`. Le slug sert à l'URL `/budget/<slug>` et à rattacher les notes de la Cour.
+
+- [ ] **Étape 1 : tests.** `same code gives same slug across years` ; `renamed mission keeps one page` (deux libellés, un alias) ; `slug is ascii, lowercase, hyphenated` ; `unknown label gets a slug from the label and is reported`.
+- [ ] **Étape 2 : échec constaté.**
+- [ ] **Étape 3 : coder ; remplir le CSV** à partir des libellés distincts des trois budgets (environ 35 missions du budget général), relu à la main.
+- [ ] **Étape 4 : tests verts.**
+- [ ] **Étape 5 : commit** `Budget : référentiel des missions`.
+
+### Tâche 4 : notes de la Cour, collecte hebdomadaire
+
+**Fichiers :**
+- Créer : `court_notes.py`, `scripts/collect_court_notes.py`, `.github/workflows/collect-court-notes.yml`
+- Modifier : `pyproject.toml` (extra `court = ["pypdf"]`), `uv.lock`, `build_analytics_db.py` (`--court-notes`, tables `court_notes` et `court_recommendations`), `analytics_schema.sql`, `README.md`
+- Test : `tests/test_court_notes.py`, fixtures `tests/fixtures/court/listing.html`, `tests/fixtures/court/neb-court.pdf` (3 pages d'une note publique, source dans `tests/fixtures/court/SOURCES.md`)
+
+**Interfaces :**
+- Consomme : `mission_slug` (tâche 3).
+- Produit : une ligne JSON par note, `{"id", "title", "kind", "exercise", "published_on", "mission_slug", "page_url", "pdf_url", "recommendations": [{"number", "text", "page"}]}` ; `kind` ∈ `note_execution`, `budget_etat`, `certification`, `finances_publiques`. Tables :
+  - `court_notes(id TEXT PRIMARY KEY, title TEXT, kind TEXT, exercise INTEGER, published_on TEXT, mission_slug TEXT NOT NULL DEFAULT '', page_url TEXT, pdf_url TEXT)`
+  - `court_recommendations(note_id TEXT NOT NULL, number INTEGER NOT NULL, text TEXT NOT NULL, page INTEGER NOT NULL, PRIMARY KEY (note_id, number))`
+- `parse_listing(html: str, base_url: str) -> list[NoteRef]` ; `extract_recommendations(pages: list[str]) -> list[Recommendation]`.
+
+- [ ] **Étape 1 : tests.** `listing gives notes with exercise and mission` ; `recommendation numbered with addressee` ; `summary list and body are not counted twice` ; `recommendation spanning two pages keeps the first page` ; `note without recommendation has an empty list`.
+- [ ] **Étape 2 : échec constaté.**
+- [ ] **Étape 3 : coder** : `html.parser` pour la liste, `pypdf` pour le texte, expressions régulières pour les recommandations.
+- [ ] **Étape 4 : tests verts.**
+- [ ] **Étape 5 : workflow** `collect-court-notes.yml` : chaque lundi à 05:00 UTC et à la main, sur `main` seulement ; périmètre : notes d'exécution budgétaire par mission, budget de l'État, certification des comptes, situation et perspectives des finances publiques, exercices 2023 et suivants ; publie `court-notes.jsonl.gz` sur la release `data` ; `refresh-data.yml` le télécharge comme `text-descriptions.jsonl.gz`. Le premier passage écrit dans le résumé du job le nombre de notes par exercice, les missions sans note, et les conditions de réutilisation lues dans les mentions légales de ccomptes.fr.
+- [ ] **Étape 6 : évaluation** des recommandations extraites, 100 tirées au hasard, juge contre la page source ; sous 85 %, `court_recommendations` reste vide en production et la page mission n'affiche que le lien vers la note.
+- [ ] **Étape 7 : commit** `Cour des comptes : notes budgétaires et recommandations`.
+
+### Tâche 5 : vues de données
+
+**Fichiers :**
+- Modifier : `server/src/analytics.ts`, `server/tests/analytics-fixture.ts`
+- Test : `server/tests/budget.test.ts`
+
+**Interfaces :**
+- Consomme : tables des tâches 1, 2 et 4.
+- Produit :
+  ```ts
+  type MissionPage = {
+    slug: string; label: string; indexable: boolean;
+    notes: Array<{ title: string; kind: string; exercise: number; publishedOn: string; pdfUrl: string;
+                   recommendations: Array<{ number: number; text: string; page: number }> }>;
+    budgets: Array<{ dossierUid: string; title: string; year: number;
+                     byGroup: Array<{ party: string; filed: number; adopted: number; creditsMoved: number }>;
+                     amendments: Array<{ uid: string; number: string; authors: Array<{ name: string; party: string }>;
+                                         summary: string; status: string; creditsMoved: number; url: string }> }>;
+  };
+  type CourtMention = { date: string; author: string; party: string; quote: string; body: "cour" | "crtc"; url: string };
+  ```
+  `Analytics.missionPage(slug: string): MissionPage | null` ; `Analytics.missions(): Array<{ slug: string; label: string; amendments: number; notes: number }>` ; `Analytics.courtMentionsOfDossier(uid: string, limit = 20): { total: number; items: CourtMention[]; amendments: number }` ; `Analytics.courtMentionsOfDeputy(id: string, limit = 20): { total: number; items: CourtMention[] }`. Toutes passent par `this.cached()`.
+
+- [ ] **Étape 1 : tests.** `mission page groups amendments by budget then group` ; `identical amendments are shown once with all their authors` (même dossier et même exposé) ; `byGroup counts every filing` ; `unknown slug returns null` ; `mission with notes only is indexable, with nothing is not` ; `court mentions of a dossier come from its speeches and its amendments` ; `missions list is in official order, not by count`.
+- [ ] **Étape 2 : échec constaté** (`cd server && node --experimental-strip-types --test tests/budget.test.ts`).
+- [ ] **Étape 3 : coder.** Une base sans les nouvelles tables ou colonnes (release plus ancienne) renvoie des listes vides, comme `hasDescriptions`.
+- [ ] **Étape 4 : tests verts.**
+- [ ] **Étape 5 : commit** `Budget : vues mission et citations de la Cour`.
+
+### Tâche 6 : pages et blocs
+
+**Fichiers :**
+- Créer : `server/src/budget-page.ts`, `dashboard/budget.html` (gabarit avec `<!-- fiche -->`), `dashboard/budget.css`
+- Modifier : `server/src/text-page.ts` (bloc « La Cour des comptes dans ce débat » ; sur un projet de loi de finances, bloc « Les missions de ce budget »), `server/src/deputy-page.ts` (bloc « Ses références à la Cour des comptes »), `server/src/app.ts` (`/budget`, `/budget/:slug`), `server/src/edge-cache.ts`, sitemap (`sitemap-budget.xml`)
+- Test : `server/tests/budget-page.test.ts`, `server/tests/text-page.test.ts`, `server/tests/deputy-page.test.ts`, `server/tests/edge-cache.test.ts`, `server/tests/brand.test.ts`
+
+**Interfaces :**
+- Consomme : vues de la tâche 5.
+- Produit : `renderMissionPage(page: MissionPage): string` ; `renderMissionsIndex(list): string` ; routes `GET /budget` et `GET /budget/:slug{[a-z0-9-]{2,80}}`.
+
+Page mission, dans l'ordre : `h1` = libellé de la mission ; « Ce que la Cour des comptes a constaté » (note la plus récente d'abord, exercice et date en clair, recommandations citées mot pour mot avec lien vers la page du PDF, lien vers la note complète) ; « Ce que les député·es ont proposé » (par budget, le plus récent d'abord : tableau par groupe, déposés, adoptés, euros déplacés ; puis les amendements, exposé court, auteur·rices, sort, lien) ; sources. Sur mobile, le tableau par groupe devient une liste.
+
+- [ ] **Étape 1 : tests.** `mission page renders notes then amendments` ; `note is dated by exercise so it is not read as about this budget` ; `mission without notes has no empty section` ; `unknown slug is a 404 with the site page` ; `slug with markup is a 404, never echoed` ; `text page shows court mentions only when there are some` ; `finance bill page lists its missions with links` ; `deputy page shows mentions without any rank` ; `budget routes are cached one day` ; `budget.css uses only token variables` ; `one h1, no heading jump`.
+- [ ] **Étape 2 : échec constaté.**
+- [ ] **Étape 3 : coder** sur le modèle de `text-page.ts` et `fiche-parts.ts` ; JSON-LD `Dataset` sur la page mission ; `canonical`, `meta description`, `meta robots` selon `indexable`.
+- [ ] **Étape 4 : tests verts, suite complète ; captures 390 et 1440 px dans la PR.**
+- [ ] **Étape 5 : commit** `Budget : pages mission et blocs Cour des comptes`.
+
+### Tâche 7 : méthode, feuille de route, mise en ligne
+
+**Fichiers :**
+- Modifier : `dashboard/methode.html` (section « Budget et Cour des comptes » : sources, trois méthodes, échantillons, juge, taux, amendements sans mission), `roadmap.md` (cas R26, § 8 sources, § 11 historique), `README.md`
+- Test : `server/tests/site-chrome.test.ts` (lien « Budget » dans le menu seulement quand `missions()` n'est pas vide)
+
+- [ ] **Étape 1 : test du menu**, puis le code.
+- [ ] **Étape 2 : R26 dans `roadmap.md`** : « R26. Budget : ce que la Cour constate, ce que les député·es proposent », phase 2, renvoi vers ce plan.
+- [ ] **Étape 3 : après fusion et premier `collect-court-notes` puis `refresh-data` (mainteneur)**, lancer les trois évaluations, publier les taux sur la page Méthode ; sous 85 %, la partie concernée reste cachée.
+- [ ] **Étape 4 : bloc d'accueil** `data-feature="budget"` dans une PR à part, une fois les pages en ligne.
+- [ ] **Étape 5 : commit** `Budget : méthode et cas R26`.
+
+### Tâche 8, à décider après la tâche 4 : rapports thématiques
+
+Seulement si la collecte de la tâche 4 montre qu'on peut rattacher sans IA un rapport thématique de la Cour aux textes du même sujet (par thème d'Hemiscope et par date) avec 85 % de précision sur 100 rattachements. Un plan séparé le détaillera. Ni le chat ni le sous-domaine `finance.hemiscope.fr` ne figurent dans ce plan. Les publications de la Cour pourront devenir un corpus de R19 quand son moteur existera pour le Parlement.

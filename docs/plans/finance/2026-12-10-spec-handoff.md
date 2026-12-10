@@ -1,8 +1,12 @@
 # Spec d'origine : agent conversationnel Open Data Cour des comptes
 
-Copie de la spec de cadrage remise par le mainteneur le 10 décembre 2026. Elle est conservée telle quelle pour que le plan qui la critique et la remplace (`docs/superpowers/plans/2026-12-10-finance-cour-des-comptes.md`) voyage avec elle. **Elle ne fait plus foi** : le plan la remplace.
+Copie de la spec de cadrage remise par le mainteneur le 10 décembre 2026. Elle est conservée telle quelle pour mémoire. **Elle ne fait plus foi.**
 
 Demande ajoutée par le mainteneur : le produit vit sous `finance.hemiscope.fr`, avec une page d'accueil explicative, et l'application est soumise aux mêmes restrictions qu'Hemiscope (comptes, quota de questions).
+
+## Ce qu'il en est advenu
+
+Vérification du 10 décembre 2026 : le catalogue data.gouv.fr de la Cour compte 237 jeux de données et aucune API, surtout des annexes de rapports datées de 2016 à 2022 ; les recommandations ouvertes s'arrêtent en mai 2018 ; aucun statut de suivi par recommandation n'est publié (seulement des agrégats annuels : en 2024, 507 recommandations de la Cour suivies, 64 % mises en œuvre totalement ou partiellement). nao Labs (Apache 2.0) rédige ses réponses, ce que la charte interdit (`roadmap.md` § 7 règle 10), et a ses propres comptes. Le même jour, le mainteneur a choisi de relier la Cour aux fiches existantes, sans IA, plutôt qu'un chat sur un sous-domaine : voir `docs/superpowers/plans/2026-12-10-cour-des-comptes-dans-les-fiches.md`.
 
 ---
 
