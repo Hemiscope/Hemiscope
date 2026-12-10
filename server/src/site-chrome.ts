@@ -4,16 +4,18 @@
 // on the visitor, since the edge caches the pages (sign-in state is resolved
 // in the browser by quota-gate.js).
 
-export type SitePage = "accueil" | "deputes" | "votes" | "agenda" | "methode" | "a-propos" | "conditions" | "none";
+export type SitePage = "accueil" | "deputes" | "votes" | "agenda" | "budget" | "methode" | "a-propos" | "conditions" | "none";
 
 const HEADER_SLOT = "<!-- site-header -->";
 const FOOTER_SLOT = "<!-- site-footer -->";
 
-// Only features already live: no link to a page that does not exist yet.
+// Only features already live: no link to a page that does not exist yet. The
+// Budget entry shows only when the data holds missions (the caller says so).
 const NAV: Array<[SitePage, string, string]> = [
   ["deputes", "/hemicycle?onglet=depute", "Député·es"],
   ["votes", "/hemicycle?onglet=votes", "Votes"],
   ["agenda", "/agenda", "Agenda"],
+  ["budget", "/budget", "Budget"],
   ["methode", "/methode", "Méthode"],
   ["a-propos", "/a-propos", "À propos"],
 ];
@@ -45,8 +47,8 @@ function tools(page: SitePage, signInLink: boolean): string {
 // The tool fills the screen, so its header and footer do too (logo at the left edge,
 // menu and account at the right, on the tool's own margins); editorial pages
 // keep the centred column.
-export function siteHeader(page: SitePage, signInLink = false): string {
-  const links = NAV.map(([id, href, label]) => `<a href="${href}"${current(page, id)} data-nav="${id}">${label}</a>`).join("");
+export function siteHeader(page: SitePage, signInLink = false, budget = false): string {
+  const links = NAV.filter(([id]) => id !== "budget" || budget).map(([id, href, label]) => `<a href="${href}"${current(page, id)} data-nav="${id}">${label}</a>`).join("");
   return `<a class="skip-link" href="#contenu">Aller au contenu</a>
     <header class="${isTool(page, signInLink) ? "site-top site-top--app" : "site-top"}" data-theme="nuit">
       <div class="site-top-in">
@@ -105,8 +107,8 @@ export function siteFooter(page: SitePage, signInLink = false): string {
 // links into a menu on small screens (without it, they simply wrap).
 export const SITE_MENU_SCRIPT = '<script src="/site-menu.js?v=entete-1"></script>';
 
-export function withSiteChrome(html: string, page: SitePage, signInLink = false): string {
-  return html.replace(HEADER_SLOT, siteHeader(page, signInLink)).replace(FOOTER_SLOT, siteFooter(page, signInLink));
+export function withSiteChrome(html: string, page: SitePage, signInLink = false, budget = false): string {
+  return html.replace(HEADER_SLOT, siteHeader(page, signInLink, budget)).replace(FOOTER_SLOT, siteFooter(page, signInLink));
 }
 
 // Which link a served page marks as current. The dashboard opens on the
@@ -127,6 +129,8 @@ export function sitePageOf(relative: string, query: URLSearchParams): SitePage {
     // No « Textes » entry in the menu yet.
     case "texte.html":
       return "none";
+    case "budget.html":
+      return "budget";
     case "methode.html":
       return "methode";
     case "a-propos.html":

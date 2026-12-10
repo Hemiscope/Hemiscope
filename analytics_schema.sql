@@ -125,6 +125,16 @@ CREATE TABLE mentions (
   quote TEXT NOT NULL
 );
 CREATE INDEX mentions_pid_date ON mentions (pid, date);
+-- Sentences of a speech that name the Cour des comptes (body "cour") or a
+-- regional or territorial chamber of accounts (body "crtc"): court_citations.py.
+-- ord numbers the citations of one speech from 0.
+CREATE TABLE court_citations (
+  sid INTEGER NOT NULL,
+  ord INTEGER NOT NULL,
+  body TEXT NOT NULL,
+  quote TEXT NOT NULL,
+  PRIMARY KEY (sid, ord)
+) WITHOUT ROWID;
 -- A text is a legislative dossier debated in the chamber (texts.py): a bill, a
 -- resolution, a budget. uid is the dossier uid, or "N<bill number>" when the
 -- open data cannot place the number. A joint discussion counts for each of its
@@ -172,9 +182,14 @@ CREATE TABLE amendments (
   aid INTEGER PRIMARY KEY, uid TEXT UNIQUE NOT NULL, number TEXT NOT NULL, dossier_uid TEXT NOT NULL,
   text_ref TEXT NOT NULL, author_kind TEXT NOT NULL, pid INTEGER, party TEXT NOT NULL,
   article TEXT NOT NULL, status TEXT NOT NULL, filed_on TEXT NOT NULL, summary TEXT NOT NULL,
-  state TEXT NOT NULL
+  state TEXT NOT NULL,
+  -- Budget amendments: the mission aimed at (missionVisee) and the euros moved (sum of positive CP).
+  mission TEXT NOT NULL DEFAULT '', mission_code TEXT NOT NULL DEFAULT '', credits_moved INTEGER NOT NULL DEFAULT 0,
+  -- missions.slug of that mission ("" when the amendment names none, or a code with no mission).
+  mission_slug TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX amendments_dossier ON amendments (dossier_uid);
+CREATE INDEX amendments_mission_slug ON amendments (mission_slug);
 CREATE INDEX amendments_pid ON amendments (pid);
 CREATE TABLE amendment_cosigners (aid INTEGER NOT NULL, pid INTEGER NOT NULL, party TEXT NOT NULL,
   PRIMARY KEY (aid, pid)) WITHOUT ROWID;
@@ -198,3 +213,55 @@ CREATE TABLE text_descriptions (
   model TEXT NOT NULL, prompt_version TEXT NOT NULL, source_hash TEXT NOT NULL,
   generated_on TEXT NOT NULL, review TEXT NOT NULL, groups TEXT NOT NULL DEFAULT '[]'
 );
+-- The State's missions (state_accounts.py). code is the accounts code: "M" + the two letters of an
+-- amendment's mission_code (TA gives MTA); three-digit codes (903...) are special accounts and annexed
+-- budgets. label, slug and purpose (the official presentation text) are the latest year's;
+-- purpose_year is the year the purpose comes from. general_budget is 1 for a mission of the general
+-- budget (état B; its label is the finance bill's), 0 for a special account or an annexed budget.
+-- plain is the short phrase of court/missions_plain.csv ('' when there is none).
+CREATE TABLE missions (
+  code TEXT PRIMARY KEY, label TEXT NOT NULL, slug TEXT UNIQUE NOT NULL, purpose TEXT NOT NULL,
+  purpose_year INTEGER NOT NULL, general_budget INTEGER NOT NULL, plain TEXT NOT NULL DEFAULT ''
+);
+-- Accounting charges booked by the State in the year (comptabilité générale), in euros: neither
+-- voted credits nor payment credits.
+CREATE TABLE mission_charges (
+  code TEXT NOT NULL, year INTEGER NOT NULL, charges INTEGER NOT NULL, PRIMARY KEY (code, year)
+);
+-- General budget credits (state_credits.py), in euros. stage: plf (proposed by the Government),
+-- lfi (voted), executed (spent). ae: commitment authorisations; cp: payment credits.
+-- source_url: the page of budget.gouv.fr that holds the file.
+CREATE TABLE mission_credits (
+  code TEXT NOT NULL, year INTEGER NOT NULL, stage TEXT NOT NULL, ae INTEGER NOT NULL, cp INTEGER NOT NULL,
+  source_url TEXT NOT NULL, PRIMARY KEY (code, year, stage)
+);
+-- Objectives the administration sets itself (state_performance.py). status: reached | improved |
+-- not_improved | missing (the official label says the data is not filled in or not retained, or is empty).
+-- A row keeps its official status even with no published result: actual is then NULL.
+-- programme is the programme number, "" for a mission-level indicator; target and actual are
+-- NULL when the source gives none (or a value that is not a number).
+CREATE TABLE mission_indicators (
+  mission_code TEXT NOT NULL, year INTEGER NOT NULL, programme TEXT NOT NULL, objective TEXT NOT NULL,
+  indicator TEXT NOT NULL, sub_indicator TEXT NOT NULL, unit TEXT NOT NULL, target REAL, actual REAL,
+  status TEXT NOT NULL
+);
+CREATE INDEX mission_indicators_mission ON mission_indicators (mission_code, year);
+-- The Cour des comptes' budget notes (court_notes.py): the note of each mission (note_execution), the
+-- report on the State budget (budget_etat), the certification of the State's accounts (certification) and the
+-- report on public finances (finances_publiques), from the exercise 2023. mission_slug is the missions.slug
+-- of the mission the Cour's label names ('' for a report, or when no mission carries that label:
+-- meta.courtNotes lists those labels; its nonMissionLabels are revenue and levies, which have no mission page). published_on is the date printed on the Cour's page.
+CREATE TABLE court_notes (
+  id TEXT PRIMARY KEY, title TEXT, kind TEXT, exercise INTEGER, published_on TEXT,
+  mission_slug TEXT NOT NULL DEFAULT '', page_url TEXT, pdf_url TEXT
+);
+CREATE INDEX court_notes_mission ON court_notes (mission_slug, published_on);
+-- The numbered recommendations of a note. text is the Cour's own wording, word for word as printed after the
+-- number (only line breaks joined, running heads removed): it is never rewritten. status ("réitérée",
+-- "nouvelle"...) and addressee are read from it into columns of their own (NULL when the text names none).
+-- page is the page of the PDF where the recommendation starts (pdf_url + "#page=" + page opens it).
+CREATE TABLE court_recommendations (
+  note_id TEXT NOT NULL, number INTEGER NOT NULL, text TEXT NOT NULL, page INTEGER NOT NULL,
+  status TEXT, addressee TEXT,
+  PRIMARY KEY (note_id, number)
+) WITHOUT ROWID;

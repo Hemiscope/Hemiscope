@@ -6,13 +6,18 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from amendments import amendment_from_json, iter_amendments, summary_paragraph
+from amendments import amendment_from_json, iter_amendments, programme_moves, summary_paragraph
 
 FIXTURES = Path(__file__).parent / "fixtures" / "opendata"
+BUDGET = Path(__file__).parent / "fixtures" / "amendments"
 
 
 def load(name: str) -> dict:
     return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
+
+
+def load_budget(name: str) -> dict:
+    return json.loads((BUDGET / name).read_text(encoding="utf-8"))
 
 
 class AmendmentsTest(unittest.TestCase):
@@ -76,6 +81,64 @@ class AmendmentsTest(unittest.TestCase):
                 zf.writestr("json/DLR2/readme.txt", "ignored")
             self.assertEqual([a.uid for a in iter_amendments(archive)], [uid_1, uid_2, uid_1])
             self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()), ["amendements.json.zip"])
+
+
+class BudgetAmendmentTest(unittest.TestCase):
+    def test_reads_mission_label_and_code(self) -> None:
+        a = amendment_from_json(load_budget("etat_b.json"))
+        self.assertEqual(a.article, "ÉTAT B")
+        self.assertEqual(a.mission, "Recherche et enseignement supérieur")
+        self.assertEqual(a.mission_code, "RA")
+        b = amendment_from_json(load_budget("etat_b_plfr.json"))
+        self.assertEqual((b.mission, b.mission_code), ("Outre-mer", "OA"))
+
+    def test_credits_moved_sums_positive_cp_only(self) -> None:
+        # +19 691 707 on one programme, -19 691 707 on another: the money moved once.
+        a = amendment_from_json(load_budget("etat_b.json"))
+        self.assertEqual(a.credits_moved, 19_691_707)
+        raw = load_budget("etat_b.json")
+        rows = raw["amendement"]["corps"]["contenuAuteur"]["dispositifAmdtCreditPLF"]["listeProgrammes"]["programme"]
+        for row in rows:
+            row.update(creditPaiement="0", autorisationEngagement="0")
+        rows[0].update(creditPaiement="13000000", autorisationEngagement="13000000")
+        rows[1].update(creditPaiement="-13000000", autorisationEngagement="-13000000")
+        self.assertEqual(amendment_from_json(raw).credits_moved, 13_000_000)
+
+    def test_plfr_uses_supplementary_cp(self) -> None:
+        a = amendment_from_json(load_budget("etat_b_plfr.json"))
+        self.assertEqual(a.credits_moved, 61_000_000)
+
+    def test_single_programme_object_is_read_like_a_list(self) -> None:
+        raw = load_budget("etat_b.json")
+        programmes = raw["amendement"]["corps"]["contenuAuteur"]["dispositifAmdtCreditPLF"]["listeProgrammes"]
+        programmes["programme"] = programmes["programme"][1]
+        self.assertEqual(amendment_from_json(raw).credits_moved, 19_691_707)
+
+    def test_programme_moves_per_programme(self) -> None:
+        moves = programme_moves(load_budget("etat_b.json")["amendement"])
+        self.assertEqual(len(moves), 8)
+        self.assertIn(("Vie étudiante", 19_691_707, 19_691_707), moves)
+        self.assertIn(("Recherches scientifiques et technologiques pluridisciplinaires", -19_691_707, -19_691_707), moves)
+        plfr = programme_moves(load_budget("etat_b_plfr.json")["amendement"])
+        self.assertEqual(plfr, [("Emploi outre-mer", -300_000, 61_000_000), ("Conditions de vie outre-mer", -300_000, 0)])
+
+    def test_amendment_without_mission_visee_keeps_an_empty_mission(self) -> None:
+        a = amendment_from_json(load("amendement.json"))
+        self.assertEqual((a.mission, a.mission_code, a.credits_moved), ("", "", 0))
+        raw = load_budget("etat_b.json")
+        raw["amendement"]["pointeurFragmentTexte"]["missionVisee"] = {"@xsi:nil": "true"}
+        a = amendment_from_json(raw)
+        self.assertEqual((a.mission, a.mission_code), ("", ""))
+
+    def test_missing_programme_list_gives_zero(self) -> None:
+        a = amendment_from_json(load_budget("etat_g_dispositif.json"))
+        self.assertEqual(a.mission_code, "AB")
+        self.assertNotEqual(a.mission, "")
+        self.assertEqual(a.credits_moved, 0)
+        self.assertEqual(programme_moves(load_budget("etat_g_dispositif.json")["amendement"]), [])
+        raw = load_budget("etat_b.json")
+        raw["amendement"]["corps"]["contenuAuteur"]["dispositifAmdtCreditPLF"]["listeProgrammes"] = {"@xsi:nil": "true"}
+        self.assertEqual(amendment_from_json(raw).credits_moved, 0)
 
 
 if __name__ == "__main__":

@@ -4,7 +4,9 @@ import {
   breadcrumbLd, frenchDate, hemicycleSpots, hemicycleSvg, icon, iconSprite, notFoundPage, pageHead, sourcesSection, voteSprite,
   type Seat, type VotePosition,
 } from "./fiche-parts.ts";
+import type { CourtMention } from "./budget-data.ts";
 import { escapeHtml } from "./mailer.ts";
+import { COURT_METHOD, courtQuote } from "./text-page.ts";
 import { chamberMembers, constituencies, constituencyLabel, groupDot, inWords, mark, partiesOf, partyOf, type Party } from "./vote-page.ts";
 
 // Server-rendered deputy page (/depute/<id>), faithful to the « fiches v2 »
@@ -384,6 +386,35 @@ function talksSection(page: DeputyPage): string {
   </section>`;
 }
 
+// ---------- The Cour des comptes in their own words ----------
+
+export type DeputyCourt = { total: number; items: CourtMention[] } | null;
+
+export const DEPUTY_COURT_TITLE = "Ses références à la Cour des comptes";
+
+export function deputyCourtLead(court: NonNullable<DeputyCourt>): string {
+  const shown = court.items.length < court.total ? ` Les ${court.items.length} plus récentes :` : "";
+  return `${plural(court.total, "phrase de ses interventions en séance cite", "phrases de ses interventions en séance citent")} la Cour des comptes ou une chambre régionale des comptes.${shown}`;
+}
+
+export function hasDeputyCourt(court: DeputyCourt): court is NonNullable<DeputyCourt> {
+  return Boolean(court && court.total && court.items.length);
+}
+
+function courtSection(court: DeputyCourt): string {
+  if (!hasDeputyCourt(court)) return "";
+  return `<section class="fsec" aria-labelledby="h-cour">
+    <div class="wrap two">
+      <div class="fsec__head stick">
+        <h2 class="h2" id="h-cour">${DEPUTY_COURT_TITLE}</h2>
+        <p class="lead">${escapeHtml(deputyCourtLead(court))}</p>
+        <p class="src">${COURT_METHOD} <a href="/methode">Notre méthode</a></p>
+      </div>
+      <div class="debate__list">${court.items.map((item) => courtQuote({ ...item, author: "" }, null)).join("")}</div>
+    </div>
+  </section>`;
+}
+
 // ---------- How to read these figures (word for word from the mockup) ----------
 
 export const DEPUTY_QUESTIONS: Array<[string, string]> = [
@@ -419,7 +450,7 @@ function gradientSprite(): string {
 }
 
 // firstDate: the first day of the data (analytics meta), for « depuis <mois année> ».
-export function renderDeputyPage(page: DeputyPage, bundle: DashboardBundle | null, firstDate = ""): string {
+export function renderDeputyPage(page: DeputyPage, bundle: DashboardBundle | null, firstDate = "", court: DeputyCourt = null): string {
   const parties = partiesOf(bundle);
   const voice = voiceOf(page.name);
   const mandate = bundled(page, bundle);
@@ -432,6 +463,7 @@ export function renderDeputyPage(page: DeputyPage, bundle: DashboardBundle | nul
     topicsSection(page, voice),
     votesSection(page, voice),
     talksSection(page),
+    courtSection(court),
     explainSection(),
     sources(page),
   ].filter(Boolean).join("\n");
@@ -448,7 +480,7 @@ function description(page: DeputyPage, bundle: DashboardBundle | null, parties: 
 }
 
 export function withDeputyPage(
-  html: string, page: DeputyPage | null, bundle: DashboardBundle | null, baseURL: string, firstDate = "",
+  html: string, page: DeputyPage | null, bundle: DashboardBundle | null, baseURL: string, firstDate = "", court: DeputyCourt = null,
 ): string {
   if (!page) {
     const head = '<title>Fiche introuvable · Hemiscope</title>\n    <meta name="robots" content="noindex" />';
@@ -487,5 +519,5 @@ export function withDeputyPage(
     ],
   });
   const image = `<meta property="og:image" content="${escapeHtml(`${baseURL}/og/depute/${encodeURIComponent(page.id)}.png`)}" />`;
-  return html.replace(HEAD_SLOT, `${head}\n    ${image}`).replace(FICHE_SLOT, renderDeputyPage(page, bundle, firstDate));
+  return html.replace(HEAD_SLOT, `${head}\n    ${image}`).replace(FICHE_SLOT, renderDeputyPage(page, bundle, firstDate, court));
 }

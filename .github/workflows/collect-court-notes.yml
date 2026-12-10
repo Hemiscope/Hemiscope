@@ -1,0 +1,82 @@
+# Collects, every Monday, the Cour des comptes' budget notes and their numbered recommendations
+# (scripts/collect_court_notes.py, court_notes.py) and the State's accounts and performance data
+# (scripts/collect_state_accounts.py), and keeps both on the "data" release. Refresh data then builds
+# them into the database the site reads (mission pages).
+#
+# Scope of the notes: the notes d'analyse de l'exécution budgétaire of each mission, the report on the State
+# budget, the certification of the State's accounts and the report on public finances, exercises 2023 and
+# later. The collector is polite (one request at a time, a pause between requests, no address that
+# robots.txt forbids) and incremental: a note already on the release is not downloaded again.
+# The first run writes in its job summary the notes per exercise, the missions without a note and the
+# reuse terms read on the legal notice of ccomptes.fr.
+# Main only: never run it from a branch to test a change (tests/test_court_notes.py covers the code).
+
+name: Collect court notes
+
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Download at most this many PDFs (empty: all that are new)"
+        required: false
+        default: ""
+  schedule:
+    - cron: "0 5 * * 1"   # Monday 05:00 UTC, before Refresh data
+
+concurrency:
+  # Same group as Refresh data and Describe texts: they write the same release.
+  group: refresh-data
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  collect:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --frozen --extra court
+
+      - name: State accounts and performance data
+        run: |
+          set -euo pipefail
+          uv run python scripts/collect_state_accounts.py
+          gzip -t data/raw/state/state-accounts.jsonl.gz
+          gh release upload data data/raw/state/state-accounts.jsonl.gz --clobber
+
+      # The notes already collected are read back from the release: only the new ones are downloaded.
+      # A failure above does not stop this step, nor the other way round.
+      - name: Cour des comptes notes
+        if: ${{ !cancelled() }}
+        env:
+          LIMIT: ${{ inputs.limit }}
+        run: |
+          set -euo pipefail
+          mkdir -p data/raw/court
+          assets="$(gh release view data --json assets --jq '.assets[].name')"
+          if grep -qx 'court-notes.jsonl.gz' <<< "$assets"; then
+            gh release download data --pattern 'court-notes.jsonl.gz' --dir data/raw/court --clobber
+          fi
+          limit_args=()
+          if [ -n "$LIMIT" ]; then
+            if ! [[ "$LIMIT" =~ ^[0-9]+$ ]]; then
+              echo "limit must be a whole number, got: $LIMIT" >&2
+              exit 1
+            fi
+            limit_args=(--limit "$LIMIT")
+          fi
+          uv run python scripts/collect_court_notes.py --summary "$GITHUB_STEP_SUMMARY" "${limit_args[@]}"
+          gzip -t data/raw/court/court-notes.jsonl.gz
+          gh release upload data data/raw/court/court-notes.jsonl.gz --clobber

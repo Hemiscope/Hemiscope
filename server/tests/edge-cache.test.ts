@@ -29,6 +29,24 @@ test("public pages, assets and open-data API reads may be cached at the edge", (
   assert.equal(edgeMaxAge("/og/accueil.png", query()), DAY);
 });
 
+test("budget routes are cached one day", async () => {
+  for (const pathname of ["/budget", "/budget/justice", "/budget/ecologie-developpement-et-mobilite-durables", "/budget.css", "/sitemap-budget.xml"]) {
+    assert.equal(edgeMaxAge(pathname, query()), DAY, pathname);
+  }
+  for (const pathname of ["/budget/Justice", "/budget/a", "/budget/justice/plus", "/budget/"]) {
+    assert.equal(edgeMaxAge(pathname, query()), 0, pathname);
+  }
+  const app = await startTestApp();
+  for (const url of ["/budget", "/budget/justice"]) {
+    const response = await app.request(url);
+    assert.equal(response.status, 200, url);
+    assert.equal(response.headers.get(EDGE_CACHE_HEADER), `max-age=${DAY}`, url);
+    assert.equal(response.headers.get("cache-control"), "no-store", url);
+  }
+  // A 404 is never kept.
+  assert.equal((await app.request("/budget/inconnue")).headers.get(EDGE_CACHE_HEADER), null);
+});
+
 test("metered, personal and campaign requests never reach the edge cache", () => {
   for (const pathname of [
     "/api/politician/PA1",

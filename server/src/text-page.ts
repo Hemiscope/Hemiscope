@@ -4,6 +4,7 @@ import {
   agree, aiNotice, aiQuotesNotice, breadcrumbLd, frenchDate, hemicycleSvg, icon, iconSprite, notFoundPage, pageHead, resultBar,
   sourcesSection, voteSprite, type Seat,
 } from "./fiche-parts.ts";
+import type { CourtMention } from "./budget-data.ts";
 import { escapeHtml } from "./mailer.ts";
 import {
   chamberMembers, constituencies, constituencyLabel, groupDot, highlightedTitle, inWords, mark, partiesOf, partyOf, type Party,
@@ -468,6 +469,89 @@ function debateSection(page: DossierPage, parties: Map<string, Party>): string {
   </section>`;
 }
 
+// ---------- Budget: the missions of a finance bill, the Cour des comptes in the debate ----------
+
+export type TextExtras = {
+  court?: { total: number; items: CourtMention[]; amendments: number } | null;
+  missions?: Array<{ slug: string; label: string }> | null;
+};
+
+// An initial finance bill (not an amending, end-of-management, approval or social security bill) votes the credits of the budget's missions.
+export function isFinanceBill(page: Pick<DossierPage, "procedure" | "title">): boolean {
+  return /^projet de loi de finances pour\b/i.test((page.title || "").trim());
+}
+
+export const MISSIONS_TITLE = "Les missions de ce budget";
+export const MISSIONS_LEAD = "Le budget général de l'État se découpe en missions. Pour chacune : ce que le Parlement a voté, ce que les comptes de l'État enregistrent, ce que la Cour des comptes a constaté et les amendements déposés.";
+export const MISSIONS_INDEX = "Où vont 1 000 € de dépenses de l'État";
+
+export function hasMissionsSection(page: Pick<DossierPage, "procedure" | "title">, missions: TextExtras["missions"]): missions is Array<{ slug: string; label: string }> {
+  return isFinanceBill(page) && Boolean(missions?.length);
+}
+
+function missionsSection(page: DossierPage, missions: TextExtras["missions"]): string {
+  if (!hasMissionsSection(page, missions)) return "";
+  const items = missions.map((mission) => `<li><a href="/budget/${encodeURIComponent(mission.slug)}">${escapeHtml(mission.label)}</a></li>`);
+  return `<section class="fsec" aria-labelledby="h-missions">
+    <div class="wrap">
+      <div class="fsec__head">
+        <h2 class="h2" id="h-missions">${MISSIONS_TITLE}</h2>
+        <p class="lead">${MISSIONS_LEAD}</p>
+      </div>
+      <ul class="missions panel u-mt-6">${items.join("")}</ul>
+      <p class="u-mt-4"><a class="more" href="/budget">${MISSIONS_INDEX}${icon("arrow")}</a></p>
+    </div>
+  </section>`;
+}
+
+// The tag of a sentence naming a regional or territorial chamber of accounts (or an overseas court of accounts).
+export const CRTC_LABEL = "Juridiction financière régionale ou territoriale";
+
+// One quoted sentence naming the Cour (or a regional chamber), with its speaker and sitting.
+export function courtQuote(item: CourtMention, parties: Map<string, Party> | null): string {
+  const chamber = item.body === "crtc" ? `<span class="tag tag--line">${CRTC_LABEL}</span> ` : "";
+  const group = parties && item.party ? `${groupDot(partyOf(parties, item.party))} ` : "";
+  const who = item.author ? `${group}${escapeHtml(personName(item.author))}, ` : "";
+  const when = time(item.date);
+  const sitting = when ? `séance du ${when}` : "séance";
+  const source = item.url ? `<a href="${escapeHtml(item.url)}">${sitting}</a>` : sitting;
+  return `<figure class="cite"><blockquote>${escapeHtml(item.quote)}</blockquote><figcaption>${chamber}${who}${source}</figcaption></figure>`;
+}
+
+export const COURT_TITLE = "La Cour des comptes dans ce débat";
+export const COURT_METHOD = "Phrases repérées automatiquement dans le compte rendu, citées telles quelles.";
+
+// Plain text: how many sentences of the debate and how many amendments name the Cour.
+export function courtLead(court: { total: number; items: unknown[]; amendments: number }): string {
+  const said = court.total
+    ? `${plural(court.total, "phrase des débats en séance cite", "phrases des débats en séance citent")} la Cour des comptes ou une chambre régionale des comptes`
+    : "Aucune phrase des débats en séance ne cite la Cour des comptes";
+  const amendments = court.amendments === 1 ? "d'un amendement" : `de ${court.amendments} amendements`;
+  const filed = court.amendments
+    ? (court.total ? `, comme l'exposé ${amendments}` : `, mais l'exposé ${amendments} la cite`)
+    : "";
+  const shown = court.items.length < court.total ? ` Les ${court.items.length} plus récentes :` : "";
+  return `${said}${filed}.${shown}`;
+}
+
+export function hasCourtSection(court: TextExtras["court"]): court is NonNullable<TextExtras["court"]> {
+  return Boolean(court && (court.total || court.amendments));
+}
+
+function courtSection(court: TextExtras["court"], parties: Map<string, Party>): string {
+  if (!hasCourtSection(court)) return "";
+  return `<section class="fsec" aria-labelledby="h-cour">
+    <div class="wrap two">
+      <div class="fsec__head stick">
+        <h2 class="h2" id="h-cour">${COURT_TITLE}</h2>
+        <p class="lead">${escapeHtml(courtLead(court))}</p>
+        <p class="src">${COURT_METHOD} <a href="/methode">Notre méthode</a></p>
+      </div>
+      ${court.items.length ? `<div class="debate__list">${court.items.map((item) => courtQuote(item, parties)).join("")}</div>` : ""}
+    </div>
+  </section>`;
+}
+
 // ---------- Sources ----------
 
 // Days of the sittings the AI-chosen passages come from, oldest first.
@@ -503,7 +587,7 @@ function groupVoteOf(vote: VotePage | null): GroupVote | null {
 }
 
 // finalVote: the vote on the whole text of the latest reading, for each group's position.
-export function renderTextPage(page: DossierPage, bundle: DashboardBundle | null, finalVote: VotePage | null = null): string {
+export function renderTextPage(page: DossierPage, bundle: DashboardBundle | null, finalVote: VotePage | null = null, extras: TextExtras = {}): string {
   const parties = partiesOf(bundle);
   const vote = groupVoteOf(finalVote);
   return [
@@ -514,8 +598,10 @@ export function renderTextPage(page: DossierPage, bundle: DashboardBundle | null
     pathSection(page),
     providesSection(page),
     votesSection(page),
+    missionsSection(page, extras.missions),
     groupsSection(page, bundle, parties, vote),
     debateSection(page, parties),
+    courtSection(extras.court, parties),
     sources(page),
   ].filter(Boolean).join("\n");
 }
@@ -531,6 +617,7 @@ function isAdopted(page: DossierPage): boolean {
 
 export function withTextPage(
   html: string, page: DossierPage | null, bundle: DashboardBundle | null, baseURL: string, finalVote: VotePage | null = null,
+  extras: TextExtras = {},
 ): string {
   if (!page) {
     const head = '<title>Fiche introuvable · Hemiscope</title>\n    <meta name="robots" content="noindex" />';
@@ -566,5 +653,5 @@ export function withTextPage(
     ],
   });
   const image = `<meta property="og:image" content="${escapeHtml(`${baseURL}/og/accueil.png`)}" />`;
-  return html.replace(HEAD_SLOT, `${head}\n    ${image}`).replace(FICHE_SLOT, renderTextPage(page, bundle, finalVote));
+  return html.replace(HEAD_SLOT, `${head}\n    ${image}`).replace(FICHE_SLOT, renderTextPage(page, bundle, finalVote, extras));
 }

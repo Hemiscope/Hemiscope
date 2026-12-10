@@ -263,6 +263,7 @@ Demande de Polo : rendre l'information plus visuelle et plus facile à trier, et
 | 71 | Repérer des conflits d'intérêts potentiels en croisant votes, amendements et DIA | Le mot « conflit » impute. Forme retenue : « intérêts déclarés en rapport avec ce texte », seulement quand trois déclarations officielles se rejoignent sur la même organisation, ou sur le même secteur pour un intérêt encore détenu ; AIPD et relecture juridique avant mise en ligne. | 🟠 R23 |
 | 73 | Interroger les données d'Hemiscope depuis Claude ou un autre assistant, par un connecteur MCP, avec un skill qui apprend la méthode (lire un scrutin, précautions sur le lobbying, citer les sources) | Canal vers journalistes et associations. Lecture seule, requêtes préparées, chaque résultat avec sa source. Ajouté le 3 décembre 2026. | 🟡 R25 |
 | 72 | Détecter les « amendements clés en main » : rédactions quasi identiques entre groupes, comparaison avec les publications des lobbyistes | Mesurable sans IA (MinHash, seuil publié). Ne jamais imputer une source externe. Les livres blancs pris sur les sites des lobbyistes heurtent la règle 1 (sources officielles) : d'abord les contributions publiées par l'Assemblée. | 🟠 R24 |
+| 74 | Budget : une page « Où vont 1 000 € de dépenses de l'État » et une page par mission, avec ce que la Cour des comptes constate (notes, recommandations citées) et ce que les député·es proposent par amendement | Aucune IA : extraction, comptage et citation. La Cour constate, Hemiscope relie ; aucun classement de missions, de groupes ni de député·es ; recommandations cachées tant que la précision mesurée n'atteint pas 85 %. Ajouté le 10 décembre 2026. | 🟡 R26 |
 
 ### 4.3 Livrer : les 19 cas retenus
 
@@ -293,8 +294,9 @@ Demande de Polo : rendre l'information plus visuelle et plus facile à trier, et
 | R23 | Intérêts déclarés en rapport avec un texte | 46, 71 | 🟠 | 3 |
 | R24 | Amendements de rédaction quasi identique entre groupes | 45, 72 | 🟠 | 3 |
 | R25 | Connecteur MCP en lecture seule et skill Claude | 73 | 🟡 | 2 |
+| R26 | Budget : ce que la Cour constate, ce que les député·es proposent | 74 | 🟡 | 2 |
 
-R15 s'étend au contenu des déclarations d'intérêts (cas 70). Depuis le 3 décembre 2026 : 73 cas d'usage, 25 retenus.
+R15 s'étend au contenu des déclarations d'intérêts (cas 70). Depuis le 10 décembre 2026 : 74 cas d'usage, 26 retenus.
 
 ---
 
@@ -330,6 +332,7 @@ Notes données pour le cas tel qu'il sera construit, garde-fous compris.
 | R23 | Intérêts déclarés et texte | 3 | 5 | 3 | 2 | 2 | 5 | **20** | 🟠 |
 | R24 | Amendements quasi identiques | 3 | 4 | 4 | 2 | 3 | 5 | **21** | 🟠 |
 | R25 | Connecteur MCP et skill | 3 | 4 | 5 | 4 | 4 | 5 | **25** | 🟡 |
+| R26 | Budget et Cour des comptes | 5 | 5 | 4 | 3 | 4 | 4 | **25** | 🟡 |
 
 ### 5.2 🟢 Sûrs et peu critiquables
 
@@ -725,6 +728,15 @@ Script reproductible : [`scripts/spike_commission_presence.py`](scripts/spike_co
 - Empaqueté en plugins pour Claude Code, Codex, Cursor et les agents qui lisent le format portable « Agent Plugins » (VS Code, Copilot) : un dépôt public, un seul serveur MCP distant, un seul skill ; soumission aux répertoires de connecteurs et de plugins (demande de Polo, 3 décembre 2026).
 - Quota gratuit, au-delà conditions à fixer ; clé et limite de débit par compte ; requêtes préparées et plafonnées, cache Cloudflare. Test de charge avant l'ouverture. Détail : `docs/plans/2026-12-03-jauges-et-veille-lobbying.md` § 4.
 
+**R26. Budget : ce que la Cour constate, ce que les député·es proposent** (ajouté le 10 décembre 2026, après la mise en ligne du site). **L**
+- Page « Où vont 1 000 € de dépenses de l'État » (`/budget`, décision du 10 décembre 2026) : budget général, crédits de paiement de la loi de finances la plus récente, une ligne par mission, total exact de 1 000 €. Les missions qui ne sont pas des services (remboursements et dégrèvements, engagements financiers de l'État) y sont expliquées.
+- Une page par mission (`/budget/<mission>`) : à quoi elle sert, crédits proposés, votés et payés, charges des comptes de l'État (jamais comparées aux crédits), objectifs chiffrés avec le statut de l'administration, notes de la Cour des comptes datées, recommandations citées mot pour mot avec le lien vers la page du PDF, amendements déposés sur la mission, par budget puis par groupe, les amendements identiques montrés une fois.
+- Sur les fiches texte et député·e : les passages des débats et les amendements qui s'appuient sur la Cour des comptes.
+- Sans IA. Deux méthodes automatiques soumises au protocole de validation (juge IA, relecture des désaccords, 85 % sur au moins 100 résultats) : citations de la Cour dans les débats, extraction des recommandations. Citations et recommandations restent cachées tant que leur taux n'est pas publié sur la page Méthode. La mission d'un amendement n'est pas une méthode : c'est le champ que l'Assemblée publie (`missionVisee`).
+- Mêmes règles pour chaque mission, groupe et député·e ; aucun classement (pas de « mission la plus critiquée »). Les fichiers de budget.gouv.fr sont déposés à la main deux fois par an.
+- Plan : `docs/superpowers/plans/2026-12-10-cour-des-comptes-dans-les-fiches.md` ; inventaire des sources : `docs/plans/finance/2026-12-10-inventaire-donnees-budgetaires.md`. Bloc d'accueil `data-feature="budget"` dans une PR à part, une fois les pages en ligne.
+- *Fait quand* : chaque montant, amendement, intervention et recommandation renvoie à sa source, et la page Méthode publie les deux taux.
+
 **Sénat (cas 20, avancé du backlog le 30 novembre 2026).** **M**
 - Après la fiche texte (R1). On commence par les scrutins du Sénat et la navette (étapes du texte au Sénat, CMP) affichés sur la fiche texte, à partir de data.senat.fr. Les débats du Sénat viendront plus tard.
 
@@ -836,6 +848,9 @@ S'applique à R5, R7b, R19, à toute reformulation automatique et, pour R17, à 
 | Assemblée : rapports parlementaires (annexes) | Personnes auditionnées, contributions écrites annexées | ⬜ à intégrer | R22, R24 |
 | Vie-publique.fr (DILA) | Fiches explicatives | ⬜ liens ; conditions de réutilisation à vérifier | R5, R14 |
 | Fact Check Tools (ClaimReview) | Vérifications publiées par des médias | ⏸ phase 3 | R17 |
+| Cour des comptes (ccomptes.fr) : notes d'exécution budgétaire par mission, recommandations | Constats et recommandations, PDF ; source nommée, document identifié, sens inchangé | ⬜ à intégrer (R26) | R26 |
+| État : balances des comptes et indicateurs de performance (data.economie.gouv.fr, Licence Ouverte 2.0) | Charges par mission, objectifs et statuts publiés par l'administration | ⬜ à intégrer (R26) | R26 |
+| budget.gouv.fr : crédits proposés, votés et payés par mission | Fichiers téléchargés à la main deux fois par an (octobre, avril), le site refuse les robots | ⬜ à intégrer (R26) | R26 |
 | Rapports officiels thématiques (rapport au Parlement sur les exportations d'armement, Cour des comptes, expertises collectives…) | Sources primaires et synthèses pour les éclairages | ⬜ au cas par cas | R17 |
 | Panel de médias (une dizaine, critères de qualité publiés) | Articles pour les éclairages | ⬜ à constituer, critères soumis aux avis publics | R17 |
 | Textes de définition officiels (Code de la défense, règlements européens…) | Définitions citées par l'alerte « termes différents » | ⬜ au cas par cas | R17 |
@@ -907,3 +922,4 @@ Les neuf décisions ouvertes au lancement ont été tranchées le 30 novembre 20
 | 2026-12-03 | Auditions des commissions en ligne (R3, idée 2) : onglet « Auditions », filtré par thème ; thème juste à 88 % selon un juge IA, désaccords à relire. |
 | 2026-12-03 | Lexique : nouveau thème « Numérique et intelligence artificielle » (titres seulement, pas encore les discours) et formes ajoutées (natalité, réindustrialisation, diplomatique, migrants, terroriste, européennes...). Auditions avec thème : 2 782 → 3 199 sur 4 724 ; précision des ajouts 98/100 (juge IA). Votes : 264 changent de thème, tous dans 4 dossiers vérifiés (ArcelorMittal, cybersécurité, réseaux sociaux et mineurs). |
 | 2026-12-04 | Lexique : 31e et dernier thème « Religion et laïcité » (titres seulement), puis liste des thèmes figée à 31 sur décision du mainteneur : un nouveau sujet se range dans un thème existant. Auditions : 46 gagnent le thème, 45 à raison après relecture des 46 (l'erreur : une adjointe « en charge des cultes » auditionnée sur les musées). Votes : 33 gagnent le thème, tous sur la proposition de loi contre l'antisémitisme dans l'enseignement supérieur. |
+| 2026-12-10 | Budget : cas R26 (🟡, phase 2, après la mise en ligne du site) : page « Où vont 1 000 € de dépenses de l'État », une page par mission, notes et recommandations de la Cour des comptes, amendements sur chaque mission, citations de la Cour sur les fiches ; 74 cas, 26 retenus. Trois sources ajoutées (§ 8). Plan : `docs/superpowers/plans/2026-12-10-cour-des-comptes-dans-les-fiches.md`. |

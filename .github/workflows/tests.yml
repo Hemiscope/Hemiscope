@@ -29,10 +29,10 @@ jobs:
           enable-cache: true
 
       - name: Install dependencies
-        run: uv sync --frozen --extra topics
+        run: uv sync --frozen --extra topics --extra court
 
       - name: Run the Python tests
-        run: uv run --extra topics --with pytest pytest -q
+        run: uv run --extra topics --extra court --with pytest pytest -q
 
   server:
     runs-on: ubuntu-latest

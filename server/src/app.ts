@@ -51,12 +51,13 @@ import { LANDING_PAGE, opensDashboard, withLandingFigures } from "./landing.ts";
 import { hearingList, openAgenda, parisToday } from "./agenda.ts";
 import { AGENDA_PAGE, withAgenda, withAgendaTeaser } from "./agenda-page.ts";
 import { withLatestVote } from "./home.ts";
-import { finalVoteNumber, TEXT_PAGE, withTextPage } from "./text-page.ts";
+import { finalVoteNumber, isFinanceBill, TEXT_PAGE, withTextPage, type TextExtras } from "./text-page.ts";
 import { DEPUTY_PAGE, withDeputyPage } from "./deputy-page.ts";
+import { BUDGET_PAGE, missionShare, withMissionPage, withMissionsIndex } from "./budget-page.ts";
 import { VOTE_PAGE, withVotePage } from "./vote-page.ts";
 import { deputyMarkdown, textMarkdown, voteMarkdown } from "./fiche-markdown.ts";
 import { EDGE_CACHE_HEADER, edgeCacheValue } from "./edge-cache.ts";
-import { llmsTxt, robotsTxt, SITEMAP_KINDS, sitemapIndex, sitemapPart, sitemapPaths } from "./crawl.ts";
+import { budgetSitemapPaths, llmsTxt, MISSION_SLUG, robotsTxt, SITEMAP_KINDS, sitemapIndex, sitemapPart, sitemapPaths } from "./crawl.ts";
 import { SITE_MENU_SCRIPT, sitePageOf, siteFooter, siteHeader, withSiteChrome } from "./site-chrome.ts";
 
 type SessionUser = { id?: string; email?: string | null } | null;
@@ -76,6 +77,7 @@ const STATIC_FILES: Record<string, string> = {
   "/styles.css": "styles.css",
   "/tokens.css": "tokens.css",
   "/fiches.css": "fiches.css",
+  "/budget.css": "budget.css",
   "/fiches.js": "fiches.js",
   "/quota-gate.js": "quota-gate.js",
   "/admin": "admin.html",
@@ -126,6 +128,8 @@ const CARD_RENDERS_PER_MINUTE = 30;
 const CARD_MAX_AGE_SECONDS = 24 * 60 * 60;
 // Beyond this, one address is replaying links, not following them.
 const CAMPAIGN_VISITS_PER_MINUTE = 10;
+// Quotes naming the Cour des comptes shown on a text or deputy page, newest first.
+const COURT_QUOTES_SHOWN = 5;
 
 function simplePage(title: string, body: string, status = 200): Response {
   const html = `<!doctype html>
@@ -266,6 +270,9 @@ export async function createApp(config: AppConfig) {
   const adminEmails = new Set(config.adminEmails);
   const accountLimits = { perMinute: config.accountRequestsPerMinute, perDay: config.accountRequestsPerDay };
   const app = new Hono<{ Bindings: NodeBindings }>();
+  // The menu links to /budget only when /budget has something to show: the shares of the general
+  // budget, which need a credits file (same answer for every visitor; budgetShares() is cached).
+  const hasBudget = () => Boolean(openAnalytics(config.analyticsPath)?.budgetShares());
   const turnstile = config.turnstileSiteKey ? [TURNSTILE_ORIGIN] : [];
 
   let warnedUntrustedProxy = false;
@@ -871,6 +878,10 @@ export async function createApp(config: AppConfig) {
     if (kind === "texte" && id) {
       return `texte « ${openAnalytics(config.analyticsPath)?.dossierTitle(id) || id} »`;
     }
+    if (kind === "budget") {
+      const mission = id ? openAnalytics(config.analyticsPath)?.missionPage(id) : null;
+      return mission ? `mission « ${mission.label} »` : "la page Budget de l'État";
+    }
     return { assemblee: "l'Assemblée (vue d'ensemble)", style: "les styles de parole" }[kind] || "la page d'accueil";
   }
 
@@ -1110,7 +1121,7 @@ export async function createApp(config: AppConfig) {
   let votePageTemplate: string | null = null;
   function votePageResponse(number: number | null): Response {
     const { bundle, vote } = loadVote(number);
-    votePageTemplate ??= withSiteChrome(readFileSync(path.join(config.dashboardDir, VOTE_PAGE), "utf8"), sitePageOf(VOTE_PAGE, new URLSearchParams()), true);
+    votePageTemplate ??= withSiteChrome(readFileSync(path.join(config.dashboardDir, VOTE_PAGE), "utf8"), sitePageOf(VOTE_PAGE, new URLSearchParams()), true, hasBudget());
     return new Response(withVotePage(votePageTemplate, vote, bundle, config.baseURL), {
       status: vote ? 200 : 404,
       headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
@@ -1132,20 +1143,27 @@ export async function createApp(config: AppConfig) {
     const dossier = analytics && uid ? analytics.dossier(uid, { showUnreviewed: config.showUnreviewedTexts }) : null;
     const finalNumber = dossier ? finalVoteNumber(dossier) : null;
     const finalVote = analytics && finalNumber ? analytics.votePage(finalNumber, bundle?.partyOrder || []) : null;
-    return { bundle, dossier, finalVote };
+    // A fixed number of quotes: no query parameter decides how many.
+    const extras: TextExtras = analytics && dossier
+      ? {
+          court: analytics.courtMentionsOfDossier(dossier.uid, COURT_QUOTES_SHOWN),
+          missions: isFinanceBill(dossier) ? analytics.missions() : null,
+        }
+      : {};
+    return { bundle, dossier, finalVote, extras };
   }
   let textPageTemplate: string | null = null;
   function textPageResponse(uid: string | null): Response {
-    const { bundle, dossier, finalVote } = loadText(uid);
-    textPageTemplate ??= withSiteChrome(readFileSync(path.join(config.dashboardDir, TEXT_PAGE), "utf8"), sitePageOf(TEXT_PAGE, new URLSearchParams()), true);
-    return new Response(withTextPage(textPageTemplate, dossier, bundle, config.baseURL, finalVote), {
+    const { bundle, dossier, finalVote, extras } = loadText(uid);
+    textPageTemplate ??= withSiteChrome(readFileSync(path.join(config.dashboardDir, TEXT_PAGE), "utf8"), sitePageOf(TEXT_PAGE, new URLSearchParams()), true, hasBudget());
+    return new Response(withTextPage(textPageTemplate, dossier, bundle, config.baseURL, finalVote, extras), {
       status: dossier ? 200 : 404,
       headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
     });
   }
   app.get("/texte/:file{DL[A-Z0-9]{2,30}\\.md}", (c) => {
-    const { bundle, dossier, finalVote } = loadText(withoutMd(c.req.param("file")));
-    return markdownResponse(dossier ? textMarkdown(dossier, { baseURL: config.baseURL, bundle, finalVote }) : null);
+    const { bundle, dossier, finalVote, extras } = loadText(withoutMd(c.req.param("file")));
+    return markdownResponse(dossier ? textMarkdown(dossier, { baseURL: config.baseURL, bundle, finalVote, extras }) : null);
   });
   app.get("/texte/:uid{DL[A-Z0-9]{2,30}}", (c) => textPageResponse(c.req.param("uid")));
   app.get("/texte/*", () => textPageResponse(null));
@@ -1157,31 +1175,58 @@ export async function createApp(config: AppConfig) {
     const analytics = id ? openAnalytics(config.analyticsPath) : null;
     const bundle = bundleOrNull(config);
     const deputy = analytics && id ? analytics.deputyPage(id) : null;
-    return { bundle, deputy, firstDate: analytics?.meta.firstDate || "" };
+    const court = analytics && deputy ? analytics.courtMentionsOfDeputy(deputy.id, COURT_QUOTES_SHOWN) : null;
+    return { bundle, deputy, firstDate: analytics?.meta.firstDate || "", court };
   }
   let deputyPageTemplate: string | null = null;
   function deputyPageResponse(id: string | null): Response {
-    const { bundle, deputy, firstDate } = loadDeputy(id);
-    deputyPageTemplate ??= withSiteChrome(readFileSync(path.join(config.dashboardDir, DEPUTY_PAGE), "utf8"), sitePageOf(DEPUTY_PAGE, new URLSearchParams()), true);
-    return new Response(withDeputyPage(deputyPageTemplate, deputy, bundle, config.baseURL, firstDate), {
+    const { bundle, deputy, firstDate, court } = loadDeputy(id);
+    deputyPageTemplate ??= withSiteChrome(readFileSync(path.join(config.dashboardDir, DEPUTY_PAGE), "utf8"), sitePageOf(DEPUTY_PAGE, new URLSearchParams()), true, hasBudget());
+    return new Response(withDeputyPage(deputyPageTemplate, deputy, bundle, config.baseURL, firstDate, court), {
       status: deputy ? 200 : 404,
       headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
     });
   }
   app.get("/depute/:file{[a-z0-9-]{3,80}\\.md}", (c) => {
-    const { bundle, deputy, firstDate } = loadDeputy(withoutMd(c.req.param("file")));
-    return markdownResponse(deputy ? deputyMarkdown(deputy, { baseURL: config.baseURL, bundle, firstDate }) : null);
+    const { bundle, deputy, firstDate, court } = loadDeputy(withoutMd(c.req.param("file")));
+    return markdownResponse(deputy ? deputyMarkdown(deputy, { baseURL: config.baseURL, bundle, firstDate, court }) : null);
   });
   app.get("/depute/:id{[a-z0-9-]{3,80}}", (c) => deputyPageResponse(c.req.param("id")));
   app.get("/depute/*", () => deputyPageResponse(null));
   app.get("/depute", () => deputyPageResponse(null));
+
+  // Budget pages: same rules as the fiches. No query parameter is read, so every
+  // visitor gets the same page and the edge may keep it; an unknown or malformed
+  // slug gets the site's « not found » page, never cached.
+  let budgetPageTemplate: string | null = null;
+  function budgetTemplate(): string {
+    budgetPageTemplate ??= withSiteChrome(readFileSync(path.join(config.dashboardDir, BUDGET_PAGE), "utf8"), sitePageOf(BUDGET_PAGE, new URLSearchParams()), true, hasBudget());
+    return budgetPageTemplate;
+  }
+  const htmlResponse = (html: string, found: boolean) =>
+    new Response(html, {
+      status: found ? 200 : 404,
+      headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
+    });
+  function missionPageResponse(slug: string | null): Response {
+    const analytics = slug ? openAnalytics(config.analyticsPath) : null;
+    const mission = analytics && slug ? analytics.missionPage(slug) : null;
+    const share = analytics && mission ? missionShare(analytics.budgetShares(), mission.slug) : null;
+    return htmlResponse(withMissionPage(budgetTemplate(), mission, config.baseURL, { share, bundle: bundleOrNull(config) }), mission !== null);
+  }
+  app.get("/budget", () => {
+    const shares = openAnalytics(config.analyticsPath)?.budgetShares() || null;
+    return htmlResponse(withMissionsIndex(budgetTemplate(), shares, config.baseURL), shares !== null);
+  });
+  app.get(`/budget/:slug{${MISSION_SLUG.source.slice(1, -1)}}`, (c) => missionPageResponse(c.req.param("slug")));
+  app.get("/budget/*", () => missionPageResponse(null));
 
   // What robots read first. The same for every visitor, so the edge keeps them a day;
   // the purge after each data refresh brings the sitemap up to date.
   const textResponse = (body: string, type: string) =>
     new Response(body, { headers: { "Content-Type": type, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
   app.get("/robots.txt", () => textResponse(robotsTxt(config.baseURL), "text/plain; charset=utf-8"));
-  app.get("/llms.txt", () => textResponse(llmsTxt(config.baseURL), "text/plain; charset=utf-8"));
+  app.get("/llms.txt", () => textResponse(llmsTxt(config.baseURL, hasBudget()), "text/plain; charset=utf-8"));
   app.get("/sitemap.xml", () => {
     const lastmod = openAnalytics(config.analyticsPath)?.meta.lastDate || "";
     return textResponse(sitemapIndex(config.baseURL, lastmod), "application/xml; charset=utf-8");
@@ -1190,7 +1235,9 @@ export async function createApp(config: AppConfig) {
     app.get(`/sitemap-${kind}.xml`, () => {
       const analytics = openAnalytics(config.analyticsPath);
       const lastmod = analytics?.meta.lastDate || "";
-      const paths = sitemapPaths(kind, kind === "pages" ? null : analytics?.indexableFiches() || null);
+      const paths = kind === "budget"
+        ? budgetSitemapPaths(analytics ? analytics.missions().filter((mission) => analytics.missionPage(mission.slug)?.indexable).map((mission) => mission.slug) : null, Boolean(analytics?.budgetShares()))
+        : sitemapPaths(kind, kind === "pages" ? null : analytics?.indexableFiches() || null);
       return textResponse(sitemapPart(kind, config.baseURL, paths.map((path) => ({ path, lastmod }))), "application/xml; charset=utf-8");
     });
   }
@@ -1211,7 +1258,7 @@ export async function createApp(config: AppConfig) {
       // The agenda is free: not an analysis, and it should be indexed.
       if (relative === AGENDA_PAGE) {
         const html = withAgenda(
-          withSiteChrome(readFileSync(absolute, "utf8"), page),
+          withSiteChrome(readFileSync(absolute, "utf8"), page, false, hasBudget()),
           openAgenda(config.agendaPath),
           openAnalytics(config.analyticsPath),
           bundleOrNull(config),
@@ -1230,7 +1277,7 @@ export async function createApp(config: AppConfig) {
         }
         const target = shareTarget(query, bundle, analytics);
         const canonical = ficheCanonical(config.baseURL, query, analytics, bundle?.partyOrder || []);
-        let html = withHeadTags(withSiteChrome(readFileSync(absolute, "utf8"), page), headTags(config.baseURL, target, bundle, analytics, canonical));
+        let html = withHeadTags(withSiteChrome(readFileSync(absolute, "utf8"), page, false, hasBudget()), headTags(config.baseURL, target, bundle, analytics, canonical));
         if (canonical) {
           const fichePath = canonical.slice(config.baseURL.length);
           html = html.replace("<!-- noscript-fiche -->", ` (<a href="${escapeHtml(fichePath)}">la fiche de ce lien</a>)`);
@@ -1245,7 +1292,7 @@ export async function createApp(config: AppConfig) {
         });
       }
       if (ext === ".html") {
-        return new Response(withSiteChrome(readFileSync(absolute, "utf8"), page), {
+        return new Response(withSiteChrome(readFileSync(absolute, "utf8"), page, false, hasBudget()), {
           headers: { "Content-Type": CONTENT_TYPES[ext], "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
         });
       }

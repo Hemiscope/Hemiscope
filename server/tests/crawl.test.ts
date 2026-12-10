@@ -35,7 +35,7 @@ test("the sitemap lists only indexable fiches", async () => {
   assert.equal(index.headers.get("Cloudflare-CDN-Cache-Control"), DAY);
   const indexXml = await index.text();
   assert.match(indexXml, /<sitemapindex xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/);
-  assert.deepEqual(locs(indexXml), ["pages", "deputes", "textes", "scrutins"].map((kind) => `${ORIGIN}/sitemap-${kind}.xml`));
+  assert.deepEqual(locs(indexXml), ["pages", "deputes", "textes", "scrutins", "budget"].map((kind) => `${ORIGIN}/sitemap-${kind}.xml`));
   assert.match(indexXml, /<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/);
 
   const part = async (kind: string) => {
@@ -111,7 +111,7 @@ test("every sitemap URL answers 200", async () => {
       const response = await request(new URL(url).pathname);
       assert.equal(response.status, 200, url);
       const html = await response.text();
-      if (/\/(?:depute|texte|scrutin)\//.test(url)) {
+      if (/\/(?:depute|texte|scrutin|budget)\//.test(url)) {
         assert.match(html, /<meta name="robots" content="index, follow" \/>/, url);
         assert.ok(html.includes(`<link rel="canonical" href="${url}" />`), url);
       }
@@ -157,6 +157,8 @@ test("llms.txt names no model and links the method", async () => {
     assert.ok(body.includes(`${ORIGIN}${template}`), template);
     assert.ok(body.includes(`${ORIGIN}${template}.md`), `${template}.md`);
   }
+  assert.ok(body.includes(`${ORIGIN}/budget`), "the budget index is listed");
+  assert.ok(body.includes(`${ORIGIN}/budget/<mission>`), "the mission pages are listed");
   assert.match(body, /CC BY-SA 4\.0/);
   assert.match(body, /Licence Ouverte 2\.0/);
   assert.doesNotMatch(body, /deepseek|mistral|openrouter|typesafe|jev|gpt|openai|claude|anthropic|gemini|llama/i);
