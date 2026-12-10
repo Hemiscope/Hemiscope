@@ -42,7 +42,7 @@ function tools(page: SitePage, signInLink: boolean): string {
   return '<a class="site-signin" href="/hemicycle?connexion=1">Se connecter</a>';
 }
 
-// The tool fills the screen, so its header does too (logo at the left edge,
+// The tool fills the screen, so its header and footer do too (logo at the left edge,
 // menu and account at the right, on the tool's own margins); editorial pages
 // keep the centred column.
 export function siteHeader(page: SitePage, signInLink = false): string {
@@ -68,8 +68,8 @@ const PHOTO_CREDITS = `<p class="site-foot-credits">
           <a href="https://creativecommons.org/licenses/by-sa/2.0/deed.fr" rel="noopener">CC BY-SA 2.0</a>).
         </p>`;
 
-export function siteFooter(page: SitePage): string {
-  return `<footer class="site-foot" data-theme="nuit">
+export function siteFooter(page: SitePage, signInLink = false): string {
+  return `<footer class="${isTool(page, signInLink) ? "site-foot site-foot--app" : "site-foot"}" data-theme="nuit">
       <div class="site-foot-in">
         <div class="site-foot-grid">
           <div class="site-foot-about">
@@ -106,7 +106,7 @@ export function siteFooter(page: SitePage): string {
 export const SITE_MENU_SCRIPT = '<script src="/site-menu.js?v=entete-1"></script>';
 
 export function withSiteChrome(html: string, page: SitePage, signInLink = false): string {
-  return html.replace(HEADER_SLOT, siteHeader(page, signInLink)).replace(FOOTER_SLOT, siteFooter(page));
+  return html.replace(HEADER_SLOT, siteHeader(page, signInLink)).replace(FOOTER_SLOT, siteFooter(page, signInLink));
 }
 
 // Which link a served page marks as current. The dashboard opens on the
