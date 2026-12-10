@@ -22,18 +22,26 @@ MISSIONS = [
 
 class StatusTests(unittest.TestCase):
     def test_indicator_status_maps_the_five_official_labels(self) -> None:
-        self.assertEqual(status_of("cible atteinte", 1.0), "reached")
-        self.assertEqual(status_of("amélioration", 1.0), "improved")
-        self.assertEqual(status_of("absence amélioration", 1.0), "not_improved")
-        self.assertEqual(status_of("donnée non renseignée", 1.0), "missing")
-        self.assertEqual(status_of("donnée non retenue", 1.0), "missing")
-        self.assertEqual(status_of(None, 1.0), "missing")
-        self.assertEqual(status_of("", 1.0), "missing")
+        self.assertEqual(status_of("cible atteinte"), "reached")
+        self.assertEqual(status_of("amélioration"), "improved")
+        self.assertEqual(status_of("absence amélioration"), "not_improved")
+        self.assertEqual(status_of("donnée non renseignée"), "missing")
+        self.assertEqual(status_of("donnée non retenue"), "missing")
+        self.assertEqual(status_of(None), "missing")
+        self.assertEqual(status_of(""), "missing")
 
-    def test_indicator_without_actual_value_is_missing_never_reached(self) -> None:
-        self.assertEqual(status_of("cible atteinte", None), "missing")
-        self.assertEqual(status_of("amélioration", None), "missing")
-        self.assertEqual(status_of("absence amélioration", None), "missing")
+    def test_official_status_is_kept_when_no_result_is_published(self) -> None:
+        self.assertEqual(status_of("cible atteinte"), "reached")
+        raw = dict(ROWS[0], atteinte_de_la_cible="cible atteinte", execution=None)
+        item = indicators([raw], MISSIONS)[0]
+        self.assertEqual(item.status, "reached")
+        self.assertIsNone(item.actual)
+
+    def test_an_empty_status_is_missing(self) -> None:
+        self.assertEqual(status_of(""), "missing")
+        self.assertEqual(status_of(None), "missing")
+        raw = dict(ROWS[0], atteinte_de_la_cible="", execution=3.0)
+        self.assertEqual(indicators([raw], MISSIONS)[0].status, "missing")
 
 
 class IndicatorTests(unittest.TestCase):
@@ -77,12 +85,8 @@ class IndicatorTests(unittest.TestCase):
         self.assertEqual(first.target, raw["cible"])
         self.assertEqual(first.actual, raw["execution"])
 
-    def test_missing_actual_is_missing_in_the_fixture_too(self) -> None:
-        found = indicators(ROWS, MISSIONS)
-        for item, raw in zip(found, ROWS):
-            if raw["execution"] is None:
-                self.assertEqual(item.status, "missing")
-            self.assertIsInstance(item, Indicator)
+    def test_indicators_are_instances(self) -> None:
+        self.assertTrue(all(isinstance(item, Indicator) for item in indicators(ROWS, MISSIONS)))
 
     def test_data_not_filled_in_is_counted_not_dropped(self) -> None:
         found = indicators(ROWS, MISSIONS)

@@ -11,9 +11,9 @@ Hemiscope relays the administration's own figures and its own status label. It c
 rate and compares no mission with another.
 
 Status, from `atteinte_de_la_cible`: `cible atteinte` is `reached`, `amélioration` is `improved`,
-`absence amélioration` is `not_improved`; `donnée non renseignée`, `donnée non retenue` and an empty
-label are `missing`. A row without a result (`execution`) is `missing` whatever its label says: a
-target is never shown as reached when no result is published.
+`absence amélioration` is `not_improved`; `donnée non renseignée`, `donnée non retenue`, an empty or an
+unknown label are `missing`. The official label is kept as published, even for a row with no result
+(`execution`): its `actual` stays NULL and the page says the result is not given in figures.
 
 A row attaches to its mission by code when it has one, else by label (ignoring accents, case and
 spacing), else by the mission objective code (`MDA-2` for mission `MDA`). A label that only an older
@@ -55,10 +55,8 @@ class Indicator(NamedTuple):
     status: str
 
 
-def status_of(label: str | None, actual: float | None) -> str:
-    """`reached`, `improved`, `not_improved` or `missing`."""
-    if actual is None:
-        return "missing"
+def status_of(label: str | None) -> str:
+    """`reached`, `improved`, `not_improved` or `missing`, from the official label only."""
     return STATUS_BY_LABEL.get((label or "").strip(), "missing")
 
 
@@ -151,7 +149,7 @@ def indicators(
             clean(raw.get("unite")),
             to_number(raw.get("cible")),
             actual,
-            status_of(raw.get("atteinte_de_la_cible"), actual),
+            status_of(raw.get("atteinte_de_la_cible")),
         ))
     return found
 

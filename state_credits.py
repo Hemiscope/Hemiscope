@@ -179,6 +179,17 @@ def load_budget_sources(folder: Path) -> BudgetSources:
     return BudgetSources(exec_rows, plf_rows, sorted(recognised), sorted(set(ignored)))
 
 
+def general_budget_labels(plf_rows: Iterable[dict]) -> dict[str, str]:
+    """Accounts code and label (accented) of each general-budget mission of the latest finance bill."""
+    rows = [row for row in plf_rows if row.get("Code Mission")]
+    latest = max((row["year"] for row in rows), default=0)
+    return {
+        mission_code(str(row["Code Mission"])): " ".join(str(row.get("Mission") or "").split())
+        for row in rows
+        if row["year"] == latest
+    }
+
+
 def _programme_number(label: str) -> str:
     match = PROGRAMME_NUMBER_RE.search(label or "")
     return match.group(1) if match else ""

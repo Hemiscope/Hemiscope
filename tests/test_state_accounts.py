@@ -203,3 +203,42 @@ class DumpTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GeneralBudgetTests(unittest.TestCase):
+    PLF = {"MTA": "Écologie, développement et mobilité durables", "MEC": "Enseignement scolaire", "MDA": "Défense"}
+
+    def by_code(self, **kwargs):
+        rows = ROWS + [row(2025, "MXJ", "Compte spécial", amount=5.0)]
+        missions, _ = aggregate(rows, **kwargs)
+        return {mission.code: mission for mission in missions}
+
+    def test_general_budget_comes_from_the_plf_codes(self) -> None:
+        by_code = self.by_code(general_labels=self.PLF)
+        self.assertEqual(by_code["903"].general_budget, 0)
+        self.assertEqual(by_code["MXJ"].general_budget, 0)
+        self.assertEqual(by_code["MEC"].general_budget, 1)
+
+    def test_general_budget_falls_back_to_the_plain_phrases(self) -> None:
+        by_code = self.by_code(plain={"EC": "payer l'école", "DA": "armées"})
+        self.assertEqual({code: m.general_budget for code, m in by_code.items()}, {"903": 0, "MXJ": 0, "MEC": 1, "MDA": 1, "MTA": 0})
+
+    def test_general_budget_last_resort_excludes_digits_and_special_accounts(self) -> None:
+        by_code = self.by_code()
+        self.assertEqual(by_code["903"].general_budget, 0)
+        self.assertEqual(by_code["MXJ"].general_budget, 0)
+        self.assertEqual(by_code["MEC"].general_budget, 1)
+
+    def test_label_is_the_accented_plf_one_for_a_general_budget_mission(self) -> None:
+        by_code = self.by_code(general_labels=self.PLF)
+        self.assertEqual(by_code["MTA"].label, "Écologie, développement et mobilité durables")
+        self.assertEqual(by_code["MTA"].slug, "ecologie-developpement-et-mobilite-durables")
+        self.assertEqual(by_code["MXJ"].label, "Compte spécial")
+
+    def test_label_stays_the_accounts_one_without_plf(self) -> None:
+        self.assertEqual(self.by_code()["MTA"].label, "Ecologie, développement et mobilité durables")
+
+    def test_plain_phrase_is_joined_through_the_mission_code(self) -> None:
+        by_code = self.by_code(plain={"EC": "payer l'école"})
+        self.assertEqual(by_code["MEC"].plain, "payer l'école")
+        self.assertEqual(by_code["MDA"].plain, "")

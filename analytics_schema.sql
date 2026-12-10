@@ -216,10 +216,12 @@ CREATE TABLE text_descriptions (
 -- The State's missions (state_accounts.py). code is the accounts code: "M" + the two letters of an
 -- amendment's mission_code (TA gives MTA); three-digit codes (903...) are special accounts and annexed
 -- budgets. label, slug and purpose (the official presentation text) are the latest year's;
--- purpose_year is the year the purpose comes from.
+-- purpose_year is the year the purpose comes from. general_budget is 1 for a mission of the general
+-- budget (état B; its label is the finance bill's), 0 for a special account or an annexed budget.
+-- plain is the short phrase of court/missions_plain.csv ('' when there is none).
 CREATE TABLE missions (
   code TEXT PRIMARY KEY, label TEXT NOT NULL, slug TEXT UNIQUE NOT NULL, purpose TEXT NOT NULL,
-  purpose_year INTEGER NOT NULL
+  purpose_year INTEGER NOT NULL, general_budget INTEGER NOT NULL, plain TEXT NOT NULL DEFAULT ''
 );
 -- Accounting charges booked by the State in the year (comptabilité générale), in euros: neither
 -- voted credits nor payment credits.
@@ -234,7 +236,8 @@ CREATE TABLE mission_credits (
   source_url TEXT NOT NULL, PRIMARY KEY (code, year, stage)
 );
 -- Objectives the administration sets itself (state_performance.py). status: reached | improved |
--- not_improved | missing (data not filled in, not retained, or no result published).
+-- not_improved | missing (the official label says the data is not filled in or not retained, or is empty).
+-- A row keeps its official status even with no published result: actual is then NULL.
 -- programme is the programme number, "" for a mission-level indicator; target and actual are
 -- NULL when the source gives none (or a value that is not a number).
 CREATE TABLE mission_indicators (

@@ -214,7 +214,7 @@ class BudgetTests(unittest.TestCase):
                 ("903", "Gestion de la dette et de la trésorerie de l'État", "gestion-de-la-dette-et-de-la-tresorerie-de-l-etat", 2025),
                 ("MDA", "Défense", "defense", 2025),
                 ("MEC", "Enseignement scolaire", "enseignement-scolaire", 2025),
-                ("MTA", "Ecologie, développement et mobilité durables", "ecologie-developpement-et-mobilite-durables", 2025),
+                ("MTA", "Écologie, développement et mobilité durables", "ecologie-developpement-et-mobilite-durables", 2025),
             ],
         )
         self.assertEqual(
@@ -233,6 +233,29 @@ class BudgetTests(unittest.TestCase):
         # 18 sample rows, 7 of them about "Travail et emploi", a mission this sample of accounts does not hold.
         self.assertEqual(sum(statuses.values()), 11)
         self.assertGreater(statuses["missing"], 0)
+
+    def test_missions_carry_the_general_budget_flag_and_the_plain_phrase(self) -> None:
+        self.add()
+        rows = {
+            code: (flag, plain)
+            for code, flag, plain in self.db.execute("SELECT code, general_budget, plain FROM missions")
+        }
+        self.assertEqual(rows["903"], (0, ""))
+        self.assertEqual(rows["MEC"][0], 1)
+        self.assertEqual(rows["MEC"][1], "payer l'école, de la maternelle au lycée")
+
+    def test_plain_codes_without_mission_and_credit_codes_without_mission_are_reported(self) -> None:
+        report = self.add()
+        self.assertIn("AA", report["plainWithoutMission"])
+        self.assertNotIn("EC", report["plainWithoutMission"])
+
+    def test_a_credit_code_with_no_mission_is_reported(self) -> None:
+        dump = state_dump()
+        dump["balances"] = [row for row in dump["balances"] if row.get("mission") != "MDA"]
+        dump["purposes"] = [row for row in dump["purposes"] if row.get("mission") != "MDA"]
+        self.builder.add_amendments(self.amendments, self.reference)
+        report = self.builder.add_budget(dump, load_budget_sources(Path(self.sources)))
+        self.assertEqual(report["creditCodesWithoutMission"], ["MDA"])
 
     def test_amendment_gets_the_slug_of_its_mission(self) -> None:
         self.add()

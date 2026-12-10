@@ -98,13 +98,13 @@ uv run python build_agenda_db.py
   workflow downloads it when it exists.
 - `build_analytics_db.py --state-accounts PATH` (default `data/raw/state/state-accounts.jsonl.gz`, skipped
   when missing) stores the missions (`missions`: accounts code `M` + the two letters of an amendment's
-  mission code, label, slug and presentation text of the latest year), their charges (`mission_charges`,
+  mission code, label, slug and presentation text of the latest year; `general_budget` tells the general budget from special accounts and annexed budgets, and `plain` holds the phrase of `court/missions_plain.csv`), their charges (`mission_charges`,
   accounting charges, not voted credits) and their indicators (`mission_indicators`, status `reached`,
-  `improved`, `not_improved` or `missing`; a row with no published result is `missing`, never `reached`),
+  `improved`, `not_improved` or `missing`; the official label is kept as published, and a row with a status but no figure keeps it with an empty result),
   and fills `amendments.mission_slug`. A mission whose code changes between budgets goes in
   `court/missions_alias.csv` (`code_ancien`, `code_nouveau`, two letters) so it keeps one page.
   `court/missions_plain.csv` holds one plain phrase per general-budget mission (for the mission pages;
-  `meta.budgetCoverage.missionsWithoutPlainPhrase` lists the codes of the latest finance bill without one).
+  `meta.budgetCoverage.missionsWithoutPlainPhrase` lists the codes of the latest finance bill without one, `plainWithoutMission` the phrases whose code matches no mission, `creditCodesWithoutMission` the credit codes with no mission).
 - `build_analytics_db.py --budget-sources DIR` reads the budget.gouv.fr files, which block robots: twice a
   year (October for the finance bill, April for the results bill) the maintainer downloads them and
   uploads them to the `data` release as assets named `budget-*`. Recognised by name (table `CREDIT_FILES`

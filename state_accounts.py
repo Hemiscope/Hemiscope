@@ -35,13 +35,19 @@ CHARGES = "Charges"
 
 
 class Mission(NamedTuple):
-    """`purpose` is the official presentation text (`texte_1`) of the latest year that has one."""
+    """`purpose` is the official presentation text (`texte_1`) of the latest year that has one.
+
+    `general_budget` is 1 for a mission of the general budget (état B), 0 for a special account or an
+    annexed budget; `plain` is its short phrase of `court/missions_plain.csv` ("" when it has none).
+    """
 
     code: str
     label: str
     slug: str
     purpose: str
     purpose_year: int
+    general_budget: int = 0
+    plain: str = ""
 
 
 class MissionCharge(NamedTuple):
@@ -103,16 +109,36 @@ def _amount(raw: dict) -> Decimal | None:
     return None if value is None else Decimal(str(value))
 
 
+SPECIAL_ACCOUNT_RE = re.compile(r"^M[XYZ][A-Z]$")
+
+
 def aggregate(
-    rows: Iterable[dict], aliases: dict[str, str] | None = None
+    rows: Iterable[dict],
+    aliases: dict[str, str] | None = None,
+    general_labels: dict[str, str] | None = None,
+    plain: dict[str, str] | None = None,
 ) -> tuple[list[Mission], list[MissionCharge]]:
     """Missions (latest label and purpose) and the charges of each mission and year.
+
+    `general_labels` maps the accounts code of each general-budget mission of the latest finance bill
+    to its label there (with accents); those codes are the general-budget missions and take that
+    label. Without it the codes of `plain` (two letters, `court/missions_plain.csv`) say which
+    missions belong to the general budget; without both, a code that is not digits and not `MX*`,
+    `MY*`, `MZ*` does. `plain` also fills `Mission.plain`.
 
     A row is an aggregate of the API: `annee`, `mission`, `libellemission`, `categorie` and
     `sum(balance_sortie)`, or a row carrying the official text `texte_1`. Only the `Charges`
     category adds up. A row without a mission code is left out.
     """
     aliases = aliases or {}
+    plain_by_code = {mission_code(code): phrase for code, phrase in (plain or {}).items()}
+    if general_labels:
+        general_codes = {aliases.get(code, code) for code in general_labels}
+        better = {aliases.get(code, code): label for code, label in general_labels.items() if label}
+    elif plain_by_code:
+        general_codes, better = {aliases.get(code, code) for code in plain_by_code}, {}
+    else:
+        general_codes, better = None, {}
     totals: dict[tuple[str, int], Decimal] = defaultdict(Decimal)
     labels: dict[str, dict[int, str]] = defaultdict(dict)
     purposes: dict[str, dict[int, str]] = defaultdict(dict)
@@ -136,7 +162,7 @@ def aggregate(
     taken: set[str] = set()
     for code in sorted(set(labels) | set(purposes)):
         named = {year: label for year, label in labels[code].items() if label}
-        label = named[max(named)] if named else code
+        label = better.get(code) or (named[max(named)] if named else code)
         slug = mission_slug(label) or code.lower()
         if slug in taken:
             slug = f"{slug}-{code.lower()}"
@@ -147,7 +173,11 @@ def aggregate(
         else:
             purpose_year = max(labels[code]) if labels[code] else 0
             purpose = ""
-        missions.append(Mission(code, label, slug, purpose, purpose_year))
+        if general_codes is None:
+            general = not is_outside_general_budget(code) and not SPECIAL_ACCOUNT_RE.match(code)
+        else:
+            general = code in general_codes
+        missions.append(Mission(code, label, slug, purpose, purpose_year, int(general), plain_by_code.get(code, "")))
     charges = [
         MissionCharge(code, year, int(total.to_integral_value(rounding=ROUND_HALF_UP)))
         for (code, year), total in sorted(totals.items())

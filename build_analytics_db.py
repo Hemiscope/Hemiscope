@@ -38,8 +38,8 @@ from ngram_distribution import ngrams
 from questions import Question, iter_questions
 from reference_data import DEFAULT_OPEN_DATA_DIR, ReferenceData, fold
 from speakers import SpeakerResolver
-from state_accounts import aggregate, amendment_slugs, load_aliases, load_plain, read_dump
-from state_credits import BudgetSources, credits, load_budget_sources, source_url, unmapped_programmes
+from state_accounts import aggregate, amendment_slugs, load_aliases, load_plain, mission_code, read_dump
+from state_credits import BudgetSources, credits, general_budget_labels, load_budget_sources, source_url, unmapped_programmes
 from state_performance import indicators, unmatched_labels
 from texts import DOSSIER_URL, group_speeches, texts_of_speech
 
@@ -521,14 +521,17 @@ class Builder:
         keeps under `budgetCoverage`.
         """
         aliases = load_aliases()
-        missions, charges = aggregate(dump.get("balances", []) + dump.get("purposes", []), aliases)
-        self.db.executemany("INSERT INTO missions VALUES (?, ?, ?, ?, ?)", missions)
+        exec_rows = sources.exec_rows if sources else []
+        plf_rows = sources.plf_rows if sources else []
+        plain = load_plain()
+        missions, charges = aggregate(
+            dump.get("balances", []) + dump.get("purposes", []), aliases, general_budget_labels(plf_rows), plain
+        )
+        self.db.executemany("INSERT INTO missions VALUES (?, ?, ?, ?, ?, ?, ?)", missions)
         self.db.executemany("INSERT INTO mission_charges VALUES (?, ?, ?)", charges)
         performance = dump.get("performance", [])
         found = indicators(performance, missions, aliases)
         self.db.executemany("INSERT INTO mission_indicators VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", found)
-        exec_rows = sources.exec_rows if sources else []
-        plf_rows = sources.plf_rows if sources else []
         credit_rows = credits(exec_rows, plf_rows, aliases)
         self.db.executemany(
             "INSERT INTO mission_credits VALUES (?, ?, ?, ?, ?, ?)",
@@ -540,7 +543,7 @@ class Builder:
         self.db.executemany(
             "UPDATE amendments SET mission_slug = ? WHERE mission_code = ?", [(slug, code) for code, slug in slugs.items()]
         )
-        plain = load_plain()
+        known = {mission.code for mission in missions}
         latest_plf = max((row["year"] for row in plf_rows), default=0)
         codes = {str(row["Code Mission"]) for row in plf_rows if row["year"] == latest_plf}
         self.budget_report = {
@@ -549,6 +552,8 @@ class Builder:
             "unmatchedIndicatorLabels": unmatched_labels(performance, missions, aliases),
             "amendmentCodesWithoutMission": unknown,
             "missionsWithoutPlainPhrase": sorted(codes - set(plain)),
+            "plainWithoutMission": sorted(code for code in plain if aliases.get(mission_code(code), mission_code(code)) not in known),
+            "creditCodesWithoutMission": sorted({row.code for row in credit_rows} - known),
         }
         return self.budget_report
 
