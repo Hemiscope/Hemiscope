@@ -2,9 +2,11 @@
 
 > **Pour les agents :** sous-skill requis : superpowers:subagent-driven-development (recommandé) ou superpowers:executing-plans pour exécuter ce plan tâche par tâche. Les étapes utilisent des cases à cocher (`- [ ]`).
 
-**But :** relier ce que la Cour des comptes constate sur l'argent public à ce que les député·es font des budgets. Trois blocs, sans IA : (1) une page par mission budgétaire, avec les recommandations de la Cour et les amendements déposés sur cette mission ; (2) sur les fiches texte et député·e, les passages des débats et les amendements qui s'appuient sur la Cour ; (3) en dernier, et seulement si la mesure le permet, les rapports thématiques de la Cour reliés aux textes du même sujet.
+**But :** relier ce que la Cour des comptes constate sur l'argent public à ce que les député·es font des budgets. Trois blocs, sans IA : (1) une page par mission budgétaire, avec les recommandations de la Cour et les amendements déposés sur cette mission ; (2) sur les fiches texte et député·e, les passages des débats et les amendements qui s'appuient sur la Cour ; (3) les dépenses de chaque mission sur dix ans, tirées des comptes de l'État ; (4) en dernier, et seulement si la mesure le permet, les rapports thématiques de la Cour reliés aux textes du même sujet.
 
 **Architecture :** rien de nouveau dans la pile. Le pipeline Python lit un champ des amendements qu'il ignorait (`missionVisee`), repère les citations de la Cour dans `speeches.jsonl` et charge un petit fichier de notes de la Cour (`court-notes.jsonl`), collecté chaque semaine depuis ccomptes.fr comme les descriptions de textes. Tout entre dans `analytics.sqlite`. Le serveur rend les pages comme les fiches existantes (`text-page.ts`, `deputy-page.ts`), avec le cache Cloudflare d'un jour et la règle d'indexation de D-037.
+
+**Sources :** amendements de l'Assemblée (`missionVisee`), comptes rendus, notes de la Cour des comptes (ccomptes.fr), balances des comptes de l'État (data.economie.gouv.fr, ajouté le 10 décembre 2026).
 
 **Tech :** Python 3, bibliothèque standard, plus l'extra optionnel `court = ["pypdf"]` (BSD, pur Python) pour lire les PDF, après accord du mainteneur ; Node 22, Hono, `node:sqlite`, TypeScript sans build, `node:test` et `pytest`.
 
@@ -35,7 +37,7 @@ Sur `analytics.sqlite` de la release `data` du 8 décembre 2026 :
 
 ## Points de vigilance
 
-1. **Mission renommée ou redécoupée d'un budget à l'autre** (« Travail et emploi » devient « Travail, emploi et administration des ministères sociaux ») : une même page par code `codeMissionMinefi` quand il est stable, sinon par la table d'alias `court/missions_alias.csv` ; jamais deux pages pour une mission, jamais une note de la Cour rattachée à la mauvaise (tâche 3, `renamed mission keeps one page`).
+1. **Mission renommée ou redécoupée d'un budget à l'autre** (« Travail et emploi » devient « Travail, emploi et administration des ministères sociaux ») : une même page par code de mission (le code des comptes de l'État, stable quand le libellé change), et la petite table `court/missions_alias.csv` pour les codes qui changent ; jamais deux pages pour une mission, jamais une note de la Cour rattachée à la mauvaise (tâche 3, `renamed mission keeps one page`).
 2. **Amendement sans `missionVisee`** (état B mal renseigné, amendement de crédits hors état B, état D) : il reste sans mission, il n'est pas compté dans une page mission, et le nombre d'amendements non rattachés apparaît sur la page Méthode (tâche 1, `amendment without missionVisee keeps an empty mission`).
 3. **« Cour des comptes » qui n'est pas la Cour française** (« Cour des comptes européenne », « la cour des comptes de la Polynésie », citation d'un rapport de CRTC) : la Cour européenne n'est pas comptée ; une chambre régionale l'est, marquée comme telle (tâche 2, `european court of auditors is not counted`).
 4. **Amendements identiques** déposés par plusieurs député·es : un seul exposé affiché, avec la liste des député·es et groupes qui l'ont déposé ; les comptes par groupe comptent chaque dépôt (tâche 5, `identical amendments are shown once with all their authors`).
@@ -76,20 +78,25 @@ La précision se vérifie après le premier `refresh-data` : 100 amendements d'�
 - [ ] **Étape 4 : tests verts.** `build_analytics_db.py` remplit la table depuis `speeches.jsonl` (le texte complet y est déjà) ; couverture : citations trouvées, à comparer aux 1 357 occurrences du bigramme.
 - [ ] **Étape 5 : commit** `Débats : citations de la Cour des comptes`.
 
-### Tâche 3 : référentiel des missions
+### Tâche 3 : missions et comptes de l'État
+
+Source ajoutée par le mainteneur le 10 décembre 2026 : jeu « Données de comptabilité générale de l'État sur dix ans » (DGFiP, Licence Ouverte 2.0), API `https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/balances_des_comptes_etat/records`. Mesuré ce jour : 517 489 lignes, 2016 à 2025, champs `annee`, `mission` (code « M » + code des amendements : `MTA` pour `TA`, `MOA` pour `OA`), `libellemission`, `programme`, `compte`, `categorie` (« Charges », « Produits »…), `postes`, `balance_sortie` (euros), `texte_1` (texte officiel de présentation de la mission). Les codes à trois chiffres (`903`, `915`…) sont des comptes spéciaux et budgets annexes, hors état B.
 
 **Fichiers :**
-- Créer : `court/missions_alias.csv` (`code`, `label`, `slug`, `aliases` séparés par `|`), `court_missions.py`
-- Test : `tests/test_court_missions.py`
+- Créer : `state_accounts.py`, `scripts/collect_state_accounts.py`, `court/missions_alias.csv` (seulement les cas où un code change d'un budget à l'autre : `code_ancien`, `code_nouveau`)
+- Modifier : `analytics_schema.sql` (tables `missions` et `mission_charges`, colonne `amendments.mission_slug`), `build_analytics_db.py` (`--state-accounts`), `.github/workflows/collect-court-notes.yml` (tâche 4 : la même collecte hebdomadaire publie aussi `state-accounts.jsonl.gz`)
+- Test : `tests/test_state_accounts.py`, fixture `tests/fixtures/court/balances_sample.json` (une vingtaine de lignes réelles de l'API, trois missions, deux années)
 
 **Interfaces :**
-- Produit : `mission_slug(label: str, code: str, aliases: AliasTable) -> str` ; `load_aliases(path: Path) -> AliasTable`. Le slug sert à l'URL `/budget/<slug>` et à rattacher les notes de la Cour.
+- Produit : `mission_code(amendment_code: str) -> str` (`"TA"` donne `"MTA"`) ; `mission_slug(label: str) -> str` (ASCII, minuscules, tirets) ; `aggregate(rows: Iterable[dict]) -> tuple[list[Mission], list[MissionCharge]]` avec `Mission = (code, label, slug, purpose)` et `MissionCharge = (code, year, charges)` (somme de `balance_sortie` où `categorie == "Charges"`) ; tables `missions(code TEXT PRIMARY KEY, label TEXT NOT NULL, slug TEXT UNIQUE NOT NULL, purpose TEXT NOT NULL, purpose_year INTEGER NOT NULL)` et `mission_charges(code TEXT NOT NULL, year INTEGER NOT NULL, charges INTEGER NOT NULL, PRIMARY KEY (code, year))`. Libellé et texte : ceux de l'année la plus récente. `build_analytics_db.py` remplit `amendments.mission_slug` par le code.
 
-- [ ] **Étape 1 : tests.** `same code gives same slug across years` ; `renamed mission keeps one page` (deux libellés, un alias) ; `slug is ascii, lowercase, hyphenated` ; `unknown label gets a slug from the label and is reported`.
+- [ ] **Étape 1 : tests.** `amendment code maps to accounts code` ; `charges sum only the Charges category` ; `label and purpose come from the latest year` ; `renamed mission keeps one page` (alias de code) ; `slug is ascii, lowercase, hyphenated` ; `three-digit codes are kept but flagged outside the general budget` ; `amendment whose code has no mission keeps an empty slug and is reported`.
 - [ ] **Étape 2 : échec constaté.**
-- [ ] **Étape 3 : coder ; remplir le CSV** à partir des libellés distincts des trois budgets (environ 35 missions du budget général), relu à la main.
+- [ ] **Étape 3 : coder.** La collecte demande l'agrégat à l'API (`group_by=annee,mission,libellemission`, `where categorie='Charges'`) plutôt que les 517 489 lignes, plus une requête pour `texte_1` par mission ; `urllib` seulement.
 - [ ] **Étape 4 : tests verts.**
-- [ ] **Étape 5 : commit** `Budget : référentiel des missions`.
+- [ ] **Étape 5 : commit** `Budget : missions et comptes de l'État`.
+
+Règle d'affichage : ces montants sont des **charges en comptabilité générale** (ce que l'État a consommé dans l'année), pas des crédits votés ni des crédits de paiement. La page les présente sous le titre « Ce que l'État a dépensé », avec une note « Comptes de l'État, certifiés par la Cour des comptes » et un lien vers la méthode ; jamais à côté des euros d'un amendement dans le même tableau.
 
 ### Tâche 4 : notes de la Cour, collecte hebdomadaire
 
@@ -124,7 +131,9 @@ La précision se vérifie après le premier `refresh-data` : 100 amendements d'�
 - Produit :
   ```ts
   type MissionPage = {
-    slug: string; label: string; indexable: boolean;
+    slug: string; code: string; label: string; indexable: boolean;
+    purpose: { text: string; year: number } | null;
+    charges: Array<{ year: number; amount: number }>;
     notes: Array<{ title: string; kind: string; exercise: number; publishedOn: string; pdfUrl: string;
                    recommendations: Array<{ number: number; text: string; page: number }> }>;
     budgets: Array<{ dossierUid: string; title: string; year: number;
@@ -153,7 +162,7 @@ La précision se vérifie après le premier `refresh-data` : 100 amendements d'�
 - Consomme : vues de la tâche 5.
 - Produit : `renderMissionPage(page: MissionPage): string` ; `renderMissionsIndex(list): string` ; routes `GET /budget` et `GET /budget/:slug{[a-z0-9-]{2,80}}`.
 
-Page mission, dans l'ordre : `h1` = libellé de la mission ; « Ce que la Cour des comptes a constaté » (note la plus récente d'abord, exercice et date en clair, recommandations citées mot pour mot avec lien vers la page du PDF, lien vers la note complète) ; « Ce que les député·es ont proposé » (par budget, le plus récent d'abord : tableau par groupe, déposés, adoptés, euros déplacés ; puis les amendements, exposé court, auteur·rices, sort, lien) ; sources. Sur mobile, le tableau par groupe devient une liste.
+Page mission, dans l'ordre : `h1` = libellé de la mission ; « À quoi sert cette mission » (`purpose`, cité, source : compte général de l'État) ; « Ce que l'État a dépensé » (charges 2016 à 2025, tableau accessible et petit graphique en barres, note de méthode) ; « Ce que la Cour des comptes a constaté » (note la plus récente d'abord, exercice et date en clair, recommandations citées mot pour mot avec lien vers la page du PDF, lien vers la note complète) ; « Ce que les député·es ont proposé » (par budget, le plus récent d'abord : tableau par groupe, déposés, adoptés, euros déplacés ; puis les amendements, exposé court, auteur·rices, sort, lien) ; sources. Sur mobile, le tableau par groupe devient une liste.
 
 - [ ] **Étape 1 : tests.** `mission page renders notes then amendments` ; `note is dated by exercise so it is not read as about this budget` ; `mission without notes has no empty section` ; `unknown slug is a 404 with the site page` ; `slug with markup is a 404, never echoed` ; `text page shows court mentions only when there are some` ; `finance bill page lists its missions with links` ; `deputy page shows mentions without any rank` ; `budget routes are cached one day` ; `budget.css uses only token variables` ; `one h1, no heading jump`.
 - [ ] **Étape 2 : échec constaté.**
