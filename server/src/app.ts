@@ -270,8 +270,9 @@ export async function createApp(config: AppConfig) {
   const adminEmails = new Set(config.adminEmails);
   const accountLimits = { perMinute: config.accountRequestsPerMinute, perDay: config.accountRequestsPerDay };
   const app = new Hono<{ Bindings: NodeBindings }>();
-  // The menu links to /budget only once the data holds missions (same answer for every visitor).
-  const hasBudget = () => (openAnalytics(config.analyticsPath)?.missions().length ?? 0) > 0;
+  // The menu links to /budget only when /budget has something to show: the shares of the general
+  // budget, which need a credits file (same answer for every visitor; budgetShares() is cached).
+  const hasBudget = () => Boolean(openAnalytics(config.analyticsPath)?.budgetShares());
   const turnstile = config.turnstileSiteKey ? [TURNSTILE_ORIGIN] : [];
 
   let warnedUntrustedProxy = false;
@@ -1225,7 +1226,7 @@ export async function createApp(config: AppConfig) {
   const textResponse = (body: string, type: string) =>
     new Response(body, { headers: { "Content-Type": type, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
   app.get("/robots.txt", () => textResponse(robotsTxt(config.baseURL), "text/plain; charset=utf-8"));
-  app.get("/llms.txt", () => textResponse(llmsTxt(config.baseURL), "text/plain; charset=utf-8"));
+  app.get("/llms.txt", () => textResponse(llmsTxt(config.baseURL, hasBudget()), "text/plain; charset=utf-8"));
   app.get("/sitemap.xml", () => {
     const lastmod = openAnalytics(config.analyticsPath)?.meta.lastDate || "";
     return textResponse(sitemapIndex(config.baseURL, lastmod), "application/xml; charset=utf-8");

@@ -1,12 +1,13 @@
-import type { BudgetShares, MissionPage } from "./budget-data.ts";
+import { AMENDMENTS_SHOWN, type BudgetShares, type MissionPage } from "./budget-data.ts";
 import type { DashboardBundle } from "./data.ts";
 import { breadcrumbLd, frenchDate, icon, iconSprite, notFoundPage, pageHead, sourcesSection } from "./fiche-parts.ts";
 import { escapeHtml } from "./mailer.ts";
+import { isFinanceBill } from "./text-page.ts";
 import { groupDot, partiesOf, partyOf, type Party } from "./vote-page.ts";
 
 // Server-rendered budget pages: /budget, where 1,000 euros of the State's spending go, and
-// /budget/<slug>, one page per mission of the budget (what Parliament voted, what the State
-// spent, the objectives it set itself, what the Cour des comptes found, what deputies
+// /budget/<slug>, one page per mission of the budget (what Parliament voted, what the State's
+// accounts record, the objectives it set itself, what the Cour des comptes found, what deputies
 // proposed). Everything is read, counted or quoted: no score, no ranking, no gap shown as a
 // fault. A section without data is not rendered. Class names match dashboard/budget.css.
 
@@ -16,6 +17,13 @@ const FICHE_SLOT = "<!-- fiche -->";
 const ICONS = ["chev", "ext", "arrow", "down", "doc", "quote"];
 const SUMMARY_MAX = 420;
 const LICENSE = "https://creativecommons.org/licenses/by-sa/4.0/";
+// The data.economie.gouv.fr datasets the accounts and indicators come from (scripts/collect_state_accounts.py).
+const DATASET = "https://data.economie.gouv.fr/explore/dataset/";
+export const ACCOUNTS_URL = `${DATASET}balances_des_comptes_etat/`;
+export const PERFORMANCE_URLS = [
+  `${DATASET}performance-execution-et-atteinte-de-la-cible-du-budget-de-l-etat-jusqu-au-niveau-sous-indicateur/`,
+  `${DATASET}performance-de-la-depense-rap-2025/`,
+];
 
 // Mission share as the route finds it in budgetShares(): absent for a mission outside the general budget.
 export type MissionShare = { per1000: number; plain: string; year: number; stage: "plf" | "lfi" };
@@ -29,7 +37,7 @@ const NOT_SERVICES: Array<[string, string]> = [
 const STAGE_LABEL: Record<"plf" | "lfi" | "executed", string> = {
   plf: "Proposé par le Gouvernement",
   lfi: "Voté par le Parlement",
-  executed: "Dépensé",
+  executed: "Payé",
 };
 
 // Official performance statuses (projets et rapports annuels de performances), with their agreement.
@@ -88,8 +96,8 @@ function shorten(text: string): string {
 
 function stageText(stage: "plf" | "lfi", year: number): string {
   return stage === "lfi"
-    ? `crédits votés par le Parlement dans la loi de finances initiale pour ${year}`
-    : `crédits proposés par le Gouvernement dans le projet de loi de finances pour ${year}, pas encore votés`;
+    ? `crédits votés par le Parlement dans la loi de finances pour ${year}`
+    : `crédits proposés par le Gouvernement dans le projet de loi de finances pour ${year}, déposé en octobre ${year - 1}`;
 }
 
 // ---------- /budget ----------
@@ -129,11 +137,11 @@ export function renderMissionsIndex(shares: BudgetShares): string {
     `<section class="fsec bsec" aria-labelledby="h-shares">
     <div class="wrap">
       <h2 class="visually-hidden" id="h-shares">Les missions du budget général, du plus gros montant au plus petit</h2>
-      <ol class="bshares">${rows.join("")}</ol>
-      <div class="bnote u-mt-6">
+      <div class="bnote">
         ${notes.length ? `<p><b>${notes.length > 1 ? "Deux lignes ne financent pas un service public" : "Une ligne ne finance pas un service public"} :</b></p><ul>${notes.join("")}</ul>` : ""}
         <p>Ces montants ne suivent pas l'argent de chaque contribuable : l'impôt d'une personne ne finance pas une mission en particulier, il va au budget de l'État dans son ensemble.</p>
       </div>
+      <ol class="bshares">${rows.join("")}</ol>
       <div class="bfoot u-mt-6">
         <p>Total : ${euros(shares.totalCp)} de crédits de paiement. Source : ${source}, ${shares.stage === "lfi" ? `loi de finances initiale pour ${year}` : `projet de loi de finances pour ${year}`}.</p>
         <p>Budget général seulement, hors budgets annexes et comptes spéciaux.</p>
@@ -216,8 +224,9 @@ function chargesSection(page: MissionPage): string {
           <tbody>${rows.map((row) => `<tr><th scope="row">${row.year}</th><td>${euros(row.amount)}</td></tr>`).join("")}</tbody>
         </table>
       </div>
-      <p class="src u-mt-4">${icon("doc")}<span>Comptes de l'État, certifiés par la Cour des comptes. Ce sont des charges en comptabilité générale, ce que l'État a consommé dans l'année : elles ne se comparent pas directement aux crédits votés. <a href="/methode">Notre méthode</a></span></p>`;
-  return section("h-comptes", "Ce que l'État a dépensé", "", body);
+      <p class="src u-mt-4">${icon("doc")}<span>Comptes de l'État, certifiés par la Cour des comptes : ${link(ACCOUNTS_URL, "balances des comptes de l'État")} sur data.economie.gouv.fr. Ce sont des charges en comptabilité générale : elles ne se comparent pas directement aux crédits votés. <a href="/methode">Notre méthode</a></span></p>`;
+  return section("h-comptes", "Ce que les comptes de l'État enregistrent",
+    "Les charges comptables de l'année, à ne pas confondre avec les crédits payés.", body);
 }
 
 function statusCounts(counts: MissionPage["indicators"][number]["counts"]): string {
@@ -230,6 +239,10 @@ function statusCounts(counts: MissionPage["indicators"][number]["counts"]): stri
 function indicatorResult(item: MissionPage["indicators"][number]["items"][number]): string {
   if (item.actual !== null) return figure(item.actual, item.unit);
   return item.status === "missing" ? "non renseigné" : "résultat non chiffré";
+}
+
+function performanceLinks(): string {
+  return `jeux de données ${link(PERFORMANCE_URLS[0], "jusqu'au sous-indicateur")} et ${link(PERFORMANCE_URLS[1], "RAP 2025")} sur data.economie.gouv.fr`;
 }
 
 function indicatorsSection(page: MissionPage): string {
@@ -252,7 +265,7 @@ function indicatorsSection(page: MissionPage): string {
           <ul class="acc__body binds">${items.join("")}</ul>
         </details>
       </div>
-      <p class="src u-mt-4">${icon("ext")}<span>Statuts tels que l'administration les déclare dans ses rapports annuels de performances. Hemiscope ne les note pas et ne compare pas les missions entre elles.</span></p>`;
+      <p class="src u-mt-4">${icon("ext")}<span>Statuts tels que l'administration les déclare dans ses rapports annuels de performances (${performanceLinks()}). Hemiscope ne les note pas et ne compare pas les missions entre elles.</span></p>`;
   return section("h-objectifs", "Les objectifs que l'État s'est fixés",
     "Ce sont les indicateurs choisis par l'administration dans ses projets annuels de performance, et les résultats qu'elle déclare.", body);
 }
@@ -297,11 +310,11 @@ function courtSection(page: MissionPage): string {
 
 function groupTable(budget: MissionPage["budgets"][number], parties: Map<string, Party>): string {
   if (!budget.byGroup.length) return "";
-  const rows = budget.byGroup.map((row) => `<tr><th scope="row">${groupDot(partyOf(parties, row.party))}</th><td>${row.filed}</td><td>${row.adopted}</td><td>${euros(row.creditsMoved)}</td></tr>`);
-  const items = budget.byGroup.map((row) => `<li>${groupDot(partyOf(parties, row.party))}<span>${row.filed} ${row.filed > 1 ? "déposés" : "déposé"}, ${row.adopted} ${row.adopted > 1 ? "adoptés" : "adopté"}, ${euros(row.creditsMoved)} déplacés</span></li>`);
+  const rows = budget.byGroup.map((row) => `<tr><th scope="row">${groupDot(partyOf(parties, row.party))}</th><td>${row.filed}</td><td>${row.adopted}</td></tr>`);
+  const items = budget.byGroup.map((row) => `<li>${groupDot(partyOf(parties, row.party))}<span>${row.filed} ${row.filed > 1 ? "déposés" : "déposé"}, ${row.adopted} ${row.adopted > 1 ? "adoptés" : "adopté"}</span></li>`);
   return `<table class="bgroups btable u-mt-4">
           <caption class="visually-hidden">Amendements par groupe</caption>
-          <thead><tr><th scope="col">Groupe</th><th scope="col">Déposés</th><th scope="col">Adoptés</th><th scope="col">Euros déplacés</th></tr></thead>
+          <thead><tr><th scope="col">Groupe</th><th scope="col">Déposés</th><th scope="col">Adoptés</th></tr></thead>
           <tbody>${rows.join("")}</tbody>
         </table>
         <ul class="bgroups-list u-mt-4">${items.join("")}</ul>`;
@@ -313,7 +326,7 @@ function amendmentRow(amendment: MissionPage["budgets"][number]["amendments"][nu
     return author.party ? `${name} ${groupDot(partyOf(parties, author.party))}` : name;
   }).join(", ");
   const moved = amendment.creditsMoved
-    ? `<p class="bam__scale">${scale ? `Cet amendement déplace ${euros(amendment.creditsMoved)} sur les ${euros(scale)} de crédits de la mission dans le projet.` : `Cet amendement déplace ${euros(amendment.creditsMoved)}.`}</p>`
+    ? `<p class="bam__scale">${scale ? `Cet amendement propose de déplacer ${euros(amendment.creditsMoved)} sur les ${euros(scale)} de crédits de la mission dans le projet.` : `Cet amendement propose de déplacer ${euros(amendment.creditsMoved)}.`}</p>`
     : "";
   return `<li class="bam">
             <p class="bam__t">${link(amendment.url, `Amendement n° ${escapeHtml(amendment.number)}`)}${amendment.status ? ` <span class="issue issue--sm">${escapeHtml(capitalise(amendment.status))}</span>` : ""}</p>
@@ -326,27 +339,38 @@ function amendmentRow(amendment: MissionPage["budgets"][number]["amendments"][nu
 function amendmentsSection(page: MissionPage, parties: Map<string, Party>): string {
   if (!page.budgets.length) return "";
   const blocks = page.budgets.map((budget, index) => {
-    const scale = page.credits.find((row) => row.year === budget.year && row.stage === "plf")?.cp || null;
+    // The scale is the initial bill's credits: a rectifying bill moves credits of another law.
+    const scale = isFinanceBill({ procedure: "", title: budget.title })
+      ? page.credits.find((row) => row.year === budget.year && row.stage === "plf")?.cp || null
+      : null;
     const title = budget.title || `Budget ${budget.year}`;
     const count = budget.amendments.length;
+    const summary = budget.hidden > 0
+      ? `Les ${count} amendements les plus récents`
+      : count > 1 ? `Les ${count} amendements` : "L'amendement";
+    const more = budget.hidden > 0
+      ? `<p class="u-mt-4">${budget.hidden} ${budget.hidden > 1 ? "autres amendements" : "autre amendement"} sur cette mission ${budget.hidden > 1 ? "ne sont pas affichés" : "n'est pas affiché"} ici${budget.dossierUrl ? ` : ${link(budget.dossierUrl, "dossier législatif sur le site de l'Assemblée nationale")}` : ""}. Les comptes par groupe les incluent.</p>`
+      : "";
     return `<article class="panel${index ? " u-mt-6" : ""}">
         <h3 class="h3"><a href="/texte/${encodeURIComponent(budget.dossierUid)}">${escapeHtml(title)}</a></h3>
         ${groupTable(budget, parties)}
         <details class="acc u-mt-4"${index === 0 ? " open" : ""}>
-          <summary><span>${count > 1 ? `Les ${count} amendements` : "L'amendement"}</span>${icon("down")}</summary>
+          <summary><span>${summary}</span>${icon("down")}</summary>
           <ol class="acc__body bams">${budget.amendments.map((amendment) => amendmentRow(amendment, scale, parties)).join("")}</ol>
         </details>
+        ${more}
       </article>`;
   });
   return section("h-amendements", "Ce que les député·es ont proposé",
-    "Les amendements qui modifient les crédits de cette mission (état B du projet de loi de finances), le budget le plus récent d'abord. Les groupes sont rangés par sigle, les amendements identiques sont montrés une fois avec tous leurs auteur·rices.",
+    `Les amendements qui modifient les crédits de cette mission (état B du projet de loi de finances), le budget le plus récent d'abord. Les groupes sont rangés par sigle ; les amendements, du plus récent au plus ancien (au plus ${AMENDMENTS_SHOWN} par budget), les amendements identiques montrés une fois avec tous leurs auteur·rices.`,
     `<div class="u-mt-6">${blocks.join("")}</div>`);
 }
 
 function sources(page: MissionPage): string {
-  const lines = ["Crédits : fichiers des projets et lois de finances et de leur exécution, publiés sur budget.gouv.fr (chaque montant renvoie à son fichier)."];
-  if (page.charges.length || page.purpose) lines.push("Charges et présentation de la mission : compte général de l'État, certifié par la Cour des comptes.");
-  if (page.indicators.length) lines.push("Objectifs et résultats : projets et rapports annuels de performances.");
+  const lines: string[] = [];
+  if (page.credits.length) lines.push("Crédits : fichiers des projets et lois de finances et de leur exécution, publiés sur budget.gouv.fr (chaque montant renvoie à son fichier).");
+  if (page.charges.length || page.purpose) lines.push(`Charges et présentation de la mission : compte général de l'État, certifié par la Cour des comptes (${link(ACCOUNTS_URL, "balances des comptes de l'État")}, data.economie.gouv.fr).`);
+  if (page.indicators.length) lines.push(`Objectifs et résultats : projets et rapports annuels de performances (${performanceLinks()}).`);
   if (page.notes.length) lines.push('Notes et recommandations : <a href="https://www.ccomptes.fr">Cour des comptes</a>.');
   if (page.budgets.length) lines.push("Amendements : Assemblée nationale (chaque amendement renvoie à sa page officielle).");
   return sourcesSection(lines, `budget:${page.slug}`);
@@ -392,7 +416,7 @@ export function withMissionPage(
 ): string {
   if (!page) return notFound(html);
   const canonical = `${baseURL}/budget/${encodeURIComponent(page.slug)}`;
-  const description = `${page.label} : ce que le Parlement a voté, ce que l'État a dépensé, les objectifs fixés, les constats de la Cour des comptes et les amendements des député·es.`;
+  const description = `${page.label} : ce que le Parlement a voté, ce que les comptes de l'État enregistrent, les objectifs fixés, les constats de la Cour des comptes et les amendements des député·es.`;
   const years = [...page.credits.map((row) => row.year), ...page.charges.map((row) => row.year)];
   const dataset: Record<string, unknown> = {
     "@context": "https://schema.org",

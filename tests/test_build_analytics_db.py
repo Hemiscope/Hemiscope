@@ -139,7 +139,8 @@ class AmendmentTests(unittest.TestCase):
         )
         row = self.db.execute("SELECT mission, mission_code, credits_moved FROM amendments WHERE uid = ?", (budget.uid,)).fetchone()
         self.assertEqual(row, ("Recherche et enseignement supérieur", "RA", 19_691_707))
-        self.assertEqual(self.builder.join_coverage()["amendment_mission"], {"matched": 2, "total": 3})
+        # No mission page yet (no state accounts): none of the three état B amendments is linked to one.
+        self.assertEqual(self.builder.join_coverage()["amendment_mission"], {"matched": 0, "total": 3})
 
     def test_court_citations_are_stored_per_speech_and_covered(self) -> None:
         raw = [
@@ -261,6 +262,11 @@ class BudgetTests(unittest.TestCase):
         self.add()
         slugs = dict(self.db.execute("SELECT uid, mission_slug FROM amendments").fetchall())
         self.assertEqual(slugs, {"A1": "defense", "A2": "enseignement-scolaire", "A3": "", "A4": ""})
+
+    def test_mission_coverage_counts_the_amendments_linked_to_a_mission_page(self) -> None:
+        self.add()
+        # A1 and A2 reach a mission page; A3 declares no mission, A4 one of another budget (no page).
+        self.assertEqual(self.builder.join_coverage()["amendment_mission"], {"matched": 2, "total": 4})
 
     def test_amendment_with_an_unknown_code_is_reported_and_one_without_code_is_not(self) -> None:
         report = self.add()

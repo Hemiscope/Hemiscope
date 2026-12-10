@@ -9,6 +9,8 @@ const AMENDMENT_URL = "https://www.assemblee-nationale.fr/dyn/17/amendements/";
 // divisions (état G, état D, articles) keep their mission in the database but are not shown here.
 const ETAT_B = "(article LIKE 'ÉTAT B%' OR article LIKE 'ETAT B%')";
 const DEFAULT_LIMIT = 20;
+// A mission page shows at most this many amendments per budget (the most recent); counts stay complete.
+export const AMENDMENTS_SHOWN = 50;
 const STAGE_ORDER: Record<string, number> = { plf: 0, lfi: 1, executed: 2 };
 const INDICATOR_STATUSES = ["reached", "improved", "not_improved", "missing"] as const;
 
@@ -17,6 +19,14 @@ const INDICATOR_STATUSES = ["reached", "improved", "not_improved", "missing"] as
 // COURT_RECOMMENDATIONS_PUBLISHED=1 once that page says so.
 export function courtRecommendationsPublished(env: Record<string, string | undefined> = process.env): boolean {
   return env.COURT_RECOMMENDATIONS_PUBLISHED === "1";
+}
+
+// Same gate for the sentences of the debates and the amendment summaries that name the Cour (ruling R16):
+// a rule picks them, so they are shown on text and deputy pages only once the method page publishes a
+// measured precision of at least 85 %. Off by default; set COURT_CITATIONS_PUBLISHED=1 once it does.
+// The mission of an amendment is not gated: it is the Assemblée's own declared field (missionVisee).
+export function courtCitationsPublished(env: Record<string, string | undefined> = process.env): boolean {
+  return env.COURT_CITATIONS_PUBLISHED === "1";
 }
 
 // Single source of truth for "this text names the Cour des comptes": court_citations.py (COUR_RE, CRTC_RE and
@@ -80,7 +90,12 @@ export type MissionPage = {
     dossierUid: string;
     title: string;
     year: number;
-    byGroup: Array<{ party: string; filed: number; adopted: number; creditsMoved: number }>;
+    // The Assemblée's page of the dossier, where every amendment can be read.
+    dossierUrl: string;
+    // Counts of every filing, by group: what is shown is capped, these are not.
+    byGroup: Array<{ party: string; filed: number; adopted: number }>;
+    // Distinct amendments not shown: only the AMENDMENTS_SHOWN most recent are.
+    hidden: number;
     amendments: Array<{
       uid: string;
       number: string;
@@ -133,6 +148,7 @@ export class BudgetData {
   private readonly db: DatabaseSync;
   private readonly reportUrl: (sessionUid: string) => string;
   private readonly recommendationsPublished: boolean;
+  private readonly citationsPublished: boolean;
   // Databases from an older release lack these tables or columns: the views are then empty.
   private readonly hasMissions: boolean;
   private readonly hasCredits: boolean;
@@ -144,10 +160,15 @@ export class BudgetData {
   private readonly hasDossiers: boolean;
   private readonly hasSpeechDossiers: boolean;
 
-  constructor(db: DatabaseSync, reportUrl: (sessionUid: string) => string, recommendationsPublished: boolean) {
+  constructor(
+    db: DatabaseSync,
+    reportUrl: (sessionUid: string) => string,
+    gates: { recommendationsPublished: boolean; citationsPublished: boolean },
+  ) {
     this.db = db;
     this.reportUrl = reportUrl;
-    this.recommendationsPublished = recommendationsPublished;
+    this.recommendationsPublished = gates.recommendationsPublished;
+    this.citationsPublished = gates.citationsPublished;
     const tables = new Set(
       (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as Array<{ name: string }>).map((row) => row.name),
     );
@@ -366,7 +387,7 @@ export class BudgetData {
               a.filed_on AS filedOn, a.summary, a.credits_moved AS creditsMoved, p.name
        FROM amendments a LEFT JOIN politicians p ON p.pid = a.pid
        WHERE a.mission_slug = ? AND ${ETAT_B.replaceAll("article", "a.article")}
-       ORDER BY a.dossier_uid, a.filed_on, a.aid`,
+       ORDER BY a.dossier_uid, a.filed_on, CAST(a.number AS INTEGER), a.number, a.aid`,
       slug,
     );
     const cosigners = new Map<number, Array<{ name: string; party: string }>>();
@@ -385,26 +406,31 @@ export class BudgetData {
     }
     const budgets: MissionPage["budgets"] = [];
     for (const [dossierUid, filings] of byDossier) {
-      const groups = new Map<string, { filed: number; adopted: number; creditsMoved: number }>();
-      // Identical amendments (same text of the same dossier) are shown once; each filing still counts.
+      const groups = new Map<string, { filed: number; adopted: number }>();
+      // Identical amendments (same text and same amount, in the same dossier) are shown once, by their
+      // first filing; each filing still counts.
       const shown = new Map<string, AmendmentRow[]>();
       for (const filing of filings) {
         if (filing.party) {
-          const entry = groups.get(filing.party) || { filed: 0, adopted: 0, creditsMoved: 0 };
+          const entry = groups.get(filing.party) || { filed: 0, adopted: 0 };
           entry.filed += 1;
           entry.adopted += filing.status.toLowerCase().startsWith("adopt") ? 1 : 0;
-          entry.creditsMoved += filing.creditsMoved;
           groups.set(filing.party, entry);
         }
         const text = filing.summary.trim();
-        const key = text ? `t:${text}` : `a:${filing.aid}`;
+        const key = text ? `t:${filing.creditsMoved}:${text}` : `a:${filing.aid}`;
         shown.set(key, [...(shown.get(key) || []), filing]);
       }
+      // Filings come oldest first (filing date, then number), so sets come in the order of their first
+      // filing, the one shown: reversed, the most recent come first, and only AMENDMENTS_SHOWN of them.
+      const sets = [...shown.values()].reverse();
+      const visible = sets.slice(0, AMENDMENTS_SHOWN);
       budgets.push({
         dossierUid,
         ...this.dossierLabel(dossierUid, filings),
         byGroup: [...groups].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([party, counts]) => ({ party, ...counts })),
-        amendments: [...shown.values()].map((same) => {
+        hidden: sets.length - visible.length,
+        amendments: visible.map((same) => {
           const first = same[0];
           const authors: Array<{ name: string; party: string }> = [];
           const add = (author: { name: string; party: string }) => {
@@ -434,12 +460,17 @@ export class BudgetData {
   }
 
   // The dossier's title, and the budget year: the one its title names ("... pour 2026"), else the year of the first filing.
-  private dossierLabel(uid: string, filings: AmendmentRow[]): { title: string; year: number } {
-    const title = this.hasDossiers
-      ? this.rows<{ title: string }>("SELECT title FROM dossiers WHERE uid = ?", uid)[0]?.title || ""
-      : "";
+  private dossierLabel(uid: string, filings: AmendmentRow[]): { title: string; year: number; dossierUrl: string } {
+    const dossier = this.hasDossiers
+      ? this.rows<{ title: string; url: string }>("SELECT title, url FROM dossiers WHERE uid = ?", uid)[0]
+      : undefined;
+    const title = dossier?.title || "";
     const named = title.match(/\b(20\d{2})\b/);
-    return { title, year: named ? Number(named[1]) : Number(filings[0]?.filedOn.slice(0, 4)) || 0 };
+    return {
+      title,
+      year: named ? Number(named[1]) : Number(filings[0]?.filedOn.slice(0, 4)) || 0,
+      dossierUrl: /^https?:\/\//.test(dossier?.url || "") ? dossier!.url : "",
+    };
   }
 
   // -- the Cour in the debates ----------------------------------------------
@@ -447,6 +478,9 @@ export class BudgetData {
   // Sentences of the speeches of a dossier that name the Cour des comptes (or a regional chamber), newest
   // first, and how many of its amendments do. total counts every sentence; items are the first `limit`.
   courtMentionsOfDossier(uid: string, limit = DEFAULT_LIMIT): { total: number; items: CourtMention[]; amendments: number } {
+    if (!this.citationsPublished) {
+      return { total: 0, items: [], amendments: 0 };
+    }
     const amendments = this.countAmendmentsCitingCourt(uid);
     if (!this.hasCitations || !this.hasSpeechDossiers) {
       return { total: 0, items: [], amendments };
@@ -462,7 +496,7 @@ export class BudgetData {
   // The deputy's own sentences that name the Cour des comptes (or a regional chamber), newest first,
   // whatever the text: what they said as a deputy and, if they were in the Government, as a minister.
   courtMentionsOfDeputy(id: string, limit = DEFAULT_LIMIT): { total: number; items: CourtMention[] } {
-    if (!this.hasCitations) {
+    if (!this.citationsPublished || !this.hasCitations) {
       return { total: 0, items: [] };
     }
     const from = `FROM court_citations c

@@ -232,7 +232,27 @@ test("a signed-out follow goes to the dashboard's follow dialog, which comes bac
   assert.match(app, /if \(pendingFollow && !Gate\.state\.session && politiciansById\.has\(pendingFollow\)\) \{\s*askToFollow\(pendingFollow\);/);
 });
 
-test("deputy page shows mentions without any rank", async () => {
+async function withCitations<T>(value: string | undefined, run: () => Promise<T>): Promise<T> {
+  const before = process.env.COURT_CITATIONS_PUBLISHED;
+  if (value === undefined) delete process.env.COURT_CITATIONS_PUBLISHED;
+  else process.env.COURT_CITATIONS_PUBLISHED = value;
+  try {
+    return await run();
+  } finally {
+    if (before === undefined) delete process.env.COURT_CITATIONS_PUBLISHED;
+    else process.env.COURT_CITATIONS_PUBLISHED = before;
+  }
+}
+
+test("deputy page shows no Cour block while the citations are not published", () => withCitations(undefined, async () => {
+  const { html } = await page("m-bob--rn");
+  assert.doesNotMatch(html, /Ses références à la Cour des comptes|id="h-cour"/);
+  const { request } = await startTestApp();
+  const markdown = await (await request("/depute/m-bob--rn.md")).text();
+  assert.doesNotMatch(markdown, /Ses références à la Cour des comptes/);
+}));
+
+test("deputy page shows mentions without any rank", () => withCitations("1", async () => {
   const { html } = await page("m-bob--rn");
   const start = html.lastIndexOf("<section", html.indexOf('id="h-cour"'));
   assert.ok(start > 0, "court section");
@@ -249,4 +269,6 @@ test("deputy page shows mentions without any rank", async () => {
   assertSemantic(html);
   const alice = await page(ALICE);
   assert.doesNotMatch(alice.html, /Ses références à la Cour des comptes/);
-});
+  const { request } = await startTestApp();
+  assert.match(await (await request("/depute/m-bob--rn.md")).text(), /## Ses références à la Cour des comptes/);
+}));

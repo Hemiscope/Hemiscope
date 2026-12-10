@@ -67,8 +67,9 @@ export function budgetSitemapPaths(slugs: string[] | null, hasIndex = true): str
 }
 
 // For language models: what the site is, how to read it and under which licence.
-// It never names a model or a provider: the method page says how AI is used.
-export function llmsTxt(origin: string): string {
+// It never names a model or a provider: the method page says how AI is used. /budget is listed only
+// when it has something to show (budget shares, like the menu link).
+export function llmsTxt(origin: string, budget = true): string {
   return `# Hemiscope
 
 > Hemiscope est un site gratuit et sans but lucratif qui rend lisible l'activité de l'Assemblée nationale : qui a dit quoi, qui a voté quoi, sur quel texte. Tout vient des données officielles de l'Assemblée nationale, et chaque chiffre renvoie à sa source.
@@ -85,8 +86,7 @@ Les fiches sont servies en HTML complet, sans JavaScript, et chacune a une varia
 - Scrutin : ${origin}/scrutin/<numéro> (Markdown : ${origin}/scrutin/<numéro>.md) : le décompte, la position de chaque groupe et le vote de chaque député·e.
 - Texte : ${origin}/texte/<identifiant> (Markdown : ${origin}/texte/<identifiant>.md) : le parcours d'un dossier législatif, ses débats et ses scrutins. L'identifiant est celui du dossier à l'Assemblée (DLR5L17N...).
 - Député·e : ${origin}/depute/<identifiant> (Markdown : ${origin}/depute/<identifiant>.md) : prises de parole, votes publics et votes sur l'ensemble d'un texte.
-- [Budget](${origin}/budget) : où vont 1 000 € de dépenses de l'État, mission par mission (budget général, crédits de paiement).
-- Mission : ${origin}/budget/<mission> : ce que l'État prévoit et dépense pour la mission, les notes de la Cour des comptes et les amendements déposés sur elle. La Cour constate, Hemiscope relie : aucun classement.
+${budget ? `- [Budget](${origin}/budget) : où vont 1 000 € de dépenses de l'État, mission par mission (budget général, crédits de paiement).\n` : ""}- Mission : ${origin}/budget/<mission> : les crédits de la mission et ce que les comptes de l'État enregistrent, les notes de la Cour des comptes et les amendements déposés sur elle. La Cour constate, Hemiscope relie : aucun classement.
 - [Plan du site](${origin}/sitemap.xml) : toutes les fiches indexées.
 - [Agenda](${origin}/agenda) : les séances et auditions à venir.
 

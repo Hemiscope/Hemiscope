@@ -627,9 +627,10 @@ class Builder:
                 "SELECT COUNT(*) FILTER (WHERE party != ''), COUNT(*) FROM amendments WHERE author_kind = 'deputy'"
             ),
             # The budget amendments (état B, written "ÉTAT B" or "ETAT B", sometimes followed by a title)
-            # that name the mission they change.
+            # linked to a mission page: their declared mission (missionVisee) found among the missions.
+            # Amendments outside état B are on no mission page, so they are not part of the total.
             "amendment_mission": (
-                "SELECT COUNT(*) FILTER (WHERE mission != ''), COUNT(*) FROM amendments"
+                "SELECT COUNT(*) FILTER (WHERE mission_slug != ''), COUNT(*) FROM amendments"
                 " WHERE article LIKE 'ÉTAT B%' OR article LIKE 'ETAT B%'"
             ),
             "question_author": "SELECT COUNT(*) FILTER (WHERE pid IS NOT NULL), COUNT(*) FROM questions",
@@ -638,8 +639,9 @@ class Builder:
         for key, query in queries.items():
             matched, total = self.db.execute(query).fetchone()
             coverage[key] = {"matched": matched, "total": total}
-        # Citations of the French Cour (one per sentence) out of every "cour des comptes" met,
-        # the European court and repeats in a sentence included: the gap is what the rules leave out.
+        # Sentences citing the French Cour (one per sentence) next to every "cour des comptes" bigram met
+        # (the European court and repeats in a sentence included). Two units: not a precision, and the
+        # method page shows no rate for this row.
         cour = self.db.execute("SELECT COUNT(*) FROM court_citations WHERE body = 'cour'").fetchone()[0]
         coverage["court_citations"] = {"matched": cour, "total": self.court_bigrams}
         # The notes of the missions out of those the Cour wrote, tied to a mission page by their label.

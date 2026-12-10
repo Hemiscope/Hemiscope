@@ -26,6 +26,7 @@ import {
 import { frenchDate, majorityThreshold, voteLabel, type VoteCounts, type VotePosition } from "./fiche-parts.ts";
 import {
   BudgetData,
+  courtCitationsPublished,
   courtRecommendationsPublished,
   type BudgetShares,
   type CourtMention,
@@ -349,7 +350,7 @@ export class Analytics {
   private votePageCache = new Map<string, unknown>();
   private voteGroups = new Map<number, { majority: Record<string, string>; counts: Record<string, GroupCounts> }>();
 
-  constructor(path: string, options: { courtRecommendationsPublished?: boolean } = {}) {
+  constructor(path: string, options: { courtRecommendationsPublished?: boolean; courtCitationsPublished?: boolean } = {}) {
     this.path = path;
     this.db = new DatabaseSync(path, { readOnly: true });
     this.db.exec("PRAGMA query_only = ON");
@@ -385,7 +386,10 @@ export class Analytics {
     this.hasGroupPositions =
       this.hasDescriptions &&
       (this.db.prepare("PRAGMA table_info(text_descriptions)").all() as Array<{ name: string }>).some((column) => column.name === "groups");
-    this.budget = new BudgetData(this.db, reportUrl, options.courtRecommendationsPublished ?? courtRecommendationsPublished());
+    this.budget = new BudgetData(this.db, reportUrl, {
+      recommendationsPublished: options.courtRecommendationsPublished ?? courtRecommendationsPublished(),
+      citationsPublished: options.courtCitationsPublished ?? courtCitationsPublished(),
+    });
     this.hasProtests = this.hasApplause && Boolean(this.db.prepare(`SELECT 1 FROM reactions WHERE ${PROTEST} LIMIT 1`).get());
   }
 
@@ -403,8 +407,9 @@ export class Analytics {
     return this.cached("budget-missions", () => this.budget.missions());
   }
 
+  // A fiche like the others: its own cache, so that a crawl of the mission pages never evicts the activity views.
   missionPage(slug: string): MissionPage | null {
-    return this.cached(`budget-mission:${slug}`, () => this.budget.missionPage(slug));
+    return this.cachedFiche(`budget-mission:${slug}`, () => this.budget.missionPage(slug));
   }
 
   courtMentionsOfDossier(uid: string, limit = 20): { total: number; items: CourtMention[]; amendments: number } {
@@ -2558,7 +2563,7 @@ export class Analytics {
   }
 }
 
-let shared: { path: string; mtimeMs: number; analytics: Analytics } | null = null;
+let shared: { path: string; mtimeMs: number; gates: string; analytics: Analytics } | null = null;
 
 // Reopens the database when build_analytics_db.py replaces the file.
 export function openAnalytics(path: string): Analytics | null {
@@ -2566,10 +2571,12 @@ export function openAnalytics(path: string): Analytics | null {
     return null;
   }
   const mtimeMs = statSync(path).mtimeMs;
-  if (shared && shared.path === path && shared.mtimeMs === mtimeMs) {
+  // The publication switches are read at each call, so that a changed environment (a test) gets a fresh instance.
+  const gates = `${courtRecommendationsPublished()}:${courtCitationsPublished()}`;
+  if (shared && shared.path === path && shared.mtimeMs === mtimeMs && shared.gates === gates) {
     return shared.analytics;
   }
   shared?.analytics.close();
-  shared = { path, mtimeMs, analytics: new Analytics(path) };
+  shared = { path, mtimeMs, gates, analytics: new Analytics(path) };
   return shared.analytics;
 }

@@ -31,6 +31,7 @@
 .bnote, .bfoot { display: grid; gap: 8px; font-size: 15px; line-height: 1.55; color: var(--text-muted); max-width: 70ch; }
 .bnote { padding: 16px 18px; border-radius: 16px; background: var(--bg-soft); color: var(--text-primary); }
 .bnote ul { display: grid; gap: 6px; }
+.bnote + .bshares { margin-top: 24px; }
 .bfoot a { font-weight: 700; }
 
 /* Tables: credits, charges, groups. Numbers right-aligned, the year or group as row header. */

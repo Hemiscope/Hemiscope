@@ -223,12 +223,42 @@ test("a text rejected on its latest vote promises no adoption", async () => {
   assert.doesNotMatch(markdown, /doivent l\\?'adopter|pas encore une loi|à venir|promulgation/i);
 });
 
-test("text page shows court mentions only when there are some", async () => {
+// The citations of the Cour are a measured method (ruling R16): shown only once COURT_CITATIONS_PUBLISHED=1.
+async function withCitations<T>(value: string | undefined, run: () => Promise<T>): Promise<T> {
+  const before = process.env.COURT_CITATIONS_PUBLISHED;
+  if (value === undefined) delete process.env.COURT_CITATIONS_PUBLISHED;
+  else process.env.COURT_CITATIONS_PUBLISHED = value;
+  try {
+    return await run();
+  } finally {
+    if (before === undefined) delete process.env.COURT_CITATIONS_PUBLISHED;
+    else process.env.COURT_CITATIONS_PUBLISHED = before;
+  }
+}
+
+test("text page shows no Cour block while the citations are not published", async () => {
+  await withCitations(undefined, async () => {
+    const { html } = await page("DLR5L17N10");
+    assert.doesNotMatch(html, /La Cour des comptes dans ce débat|id="h-cour"/);
+    const { request } = await startTestApp();
+    const markdown = await (await request("/texte/DLR5L17N10.md")).text();
+    assert.doesNotMatch(markdown, /La Cour des comptes dans ce débat/);
+    // The missions of the finance bill (the Assemblée's own field) stay.
+    assert.match(html, /Les missions de ce budget/);
+  });
+  await withCitations("1", async () => {
+    const { request } = await startTestApp();
+    const markdown = await (await request("/texte/DLR5L17N10.md")).text();
+    assert.match(markdown, /## La Cour des comptes dans ce débat/);
+  });
+});
+
+test("text page shows court mentions only when there are some", () => withCitations("1", async () => {
   const { html } = await page("DLR5L17N10");
   const court = sectionOf(html, "h-cour");
   assert.match(court, /<h2[^>]*>La Cour des comptes dans ce débat<\/h2>/);
   assert.match(court, /La Cour des comptes l(?:'|&#39;)a écrit : ces crédits ne sont pas tenus\./);
-  assert.match(court, /Chambre régionale des comptes/);
+  assert.match(court, /<span class="tag tag--line">Juridiction financière régionale ou territoriale<\/span>/);
   assert.match(court, /href="https:\/\/www\.assemblee-nationale\.fr\/dyn\/17\/comptes-rendus\/seance\/CRSANR5L17S2025O1N117"/);
   // Newest first, a mechanical order.
   assert.ok(court.indexOf("Les chambres régionales") < court.indexOf("La Cour des comptes l"));
@@ -237,7 +267,7 @@ test("text page shows court mentions only when there are some", async () => {
   assertSemantic(html);
   const none = await page("DLR5L17N1");
   assert.doesNotMatch(none.html, /La Cour des comptes dans ce débat|id="h-cour"/);
-});
+}));
 
 test("finance bill page lists its missions with links", async () => {
   const { html } = await page("DLR5L17N10");

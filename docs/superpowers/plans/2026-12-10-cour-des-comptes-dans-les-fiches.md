@@ -25,7 +25,7 @@ Sur `analytics.sqlite` de la release `data` du 8 décembre 2026 :
 
 - Test qui échoue d'abord, puis le code. `cd server && npm test` et `uv run --extra topics --with pytest pytest -q` passent avant chaque PR. Les tests lisent seulement `tests/fixtures`, `server/fixtures` et la base de `server/tests/analytics-fixture.ts`.
 - **Aucune IA** dans ce plan : tout est extraction déterministe, comptage et citation. Pas de modèle, pas de plafond, pas de gel électoral concerné.
-- Précision (`AGENTS.md`) : toute méthode automatique ne sort que si sa précision atteint **85 % sur au moins 100 résultats**, évaluée par un juge IA sur l'échantillon et relue par une personne sur les désaccords, publiée sur la page Méthode. S'applique à trois méthodes : rattachement d'un amendement à sa mission (tâche 1), repérage des citations de la Cour (tâche 2), extraction des recommandations (tâche 4).
+- Précision (`AGENTS.md`) : toute méthode automatique ne sort que si sa précision atteint **85 % sur au moins 100 résultats**, évaluée par un juge IA sur l'échantillon et relue par une personne sur les désaccords, publiée sur la page Méthode. S'applique à deux méthodes : repérage des citations de la Cour (tâche 2), extraction des recommandations (tâche 4). Le rattachement d'un amendement à sa mission (tâche 1) lit le champ déclaré par l'Assemblée (`missionVisee`) : ce n'est pas une méthode automatique (décision R16 de la relecture finale). Les citations sont cachées derrière `COURT_CITATIONS_PUBLISHED`, les recommandations derrière `COURT_RECOMMENDATIONS_PUBLISHED`, tant que leur taux n'est pas publié.
 - Mêmes règles pour chaque groupe, député·e et mission ; **pas de classement** (pas de « député·e qui cite le plus la Cour », pas de « mission la plus critiquée ») ; tri mécanique (date, puis ordre officiel des missions).
 - Chaque chiffre renvoie à sa source : amendement (page de l'Assemblée), intervention (compte rendu), recommandation (PDF de la Cour avec `#page=N`).
 - La Cour constate, Hemiscope relie. Aucun texte d'Hemiscope ne qualifie un constat (« sévère », « accablant »). Les recommandations sont citées mot pour mot.
@@ -108,7 +108,7 @@ Règle d'affichage des indicateurs : titre « Les objectifs que l'État s'est fi
 
 Règle d'affichage des crédits : titre « Ce que le Parlement a voté », trois montants par année quand ils existent (proposé par le Gouvernement, voté, dépensé), chacun relié à son fichier source sur budget.gouv.fr. C'est la seule échelle qu'on met en regard d'un amendement : « cet amendement déplace X € sur les Y € de crédits de la mission dans le projet ». Jamais d'écart voté-dépensé présenté comme une faute, jamais de classement des missions par écart.
 
-Règle d'affichage des comptes : ces montants sont des **charges en comptabilité générale** (ce que l'État a consommé dans l'année), pas des crédits votés ni des crédits de paiement. La page les présente sous le titre « Ce que l'État a dépensé », avec une note « Comptes de l'État, certifiés par la Cour des comptes » et un lien vers la méthode ; jamais à côté des euros d'un amendement dans le même tableau.
+Règle d'affichage des comptes : ces montants sont des **charges en comptabilité générale** (ce que l'État a consommé dans l'année), pas des crédits votés ni des crédits de paiement. La page les présente sous le titre « Ce que les comptes de l'État enregistrent », avec une phrase d'explication (« Les charges comptables de l'année, à ne pas confondre avec les crédits payés. »), une note « Comptes de l'État, certifiés par la Cour des comptes » qui renvoie au jeu de données `balances_des_comptes_etat` de data.economie.gouv.fr et un lien vers la méthode ; jamais à côté des euros d'un amendement dans le même tableau. Dans la section des crédits, la colonne de l'exécution s'appelle « Payé », pour ne pas montrer deux chiffres « dépensés ».
 
 ### Tâche 4 : notes de la Cour, collecte hebdomadaire
 
@@ -191,8 +191,8 @@ Page mission, dans l'ordre : `h1` = libellé de la mission ; la phrase simple et
 ### Tâche 7 : méthode, feuille de route, mise en ligne
 
 **Fichiers :**
-- Modifier : `dashboard/methode.html` (section « Budget et Cour des comptes » : sources, trois méthodes, échantillons, juge, taux, amendements sans mission), `roadmap.md` (cas R26, § 8 sources, § 11 historique), `README.md`
-- Test : `server/tests/site-chrome.test.ts` (lien « Budget » dans le menu seulement quand `missions()` n'est pas vide)
+- Modifier : `dashboard/methode.html` (section « Budget et Cour des comptes » : sources, deux méthodes, échantillons, juge, taux, amendements sans mission), `roadmap.md` (cas R26, § 8 sources, § 11 historique), `README.md`
+- Test : `server/tests/site-chrome.test.ts` (lien « Budget » dans le menu seulement quand `budgetShares()` n'est pas nul)
 
 - [ ] **Étape 1 : test du menu**, puis le code.
 - [ ] **Étape 2 : R26 dans `roadmap.md`** : « R26. Budget : ce que la Cour constate, ce que les député·es proposent », phase 2, renvoi vers ce plan.

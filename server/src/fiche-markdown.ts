@@ -13,7 +13,7 @@ import {
 } from "./deputy-page.ts";
 import { agree, frenchDate, type VotePosition } from "./fiche-parts.ts";
 import {
-  chamberGroups, COURT_METHOD, COURT_TITLE, courtLead, cosignersLine, debateLead, hasCourtSection, hasMissionsSection, MISSIONS_INDEX,
+  chamberGroups, COURT_METHOD, COURT_TITLE, CRTC_LABEL, courtLead, cosignersLine, debateLead, hasCourtSection, hasMissionsSection, MISSIONS_INDEX,
   MISSIONS_LEAD, MISSIONS_TITLE, type TextExtras, debateQuestions, debateTitle, finalReading, GOVERNMENT_AUTHOR, laneLabel, nextLane, PATH_LEAD,
   PATH_TITLE, personName, providesLead, quotedDays, statusNote, textFigures, textLede, textType, votesLead,
 } from "./text-page.ts";
@@ -344,7 +344,7 @@ function debateMarkdown(page: DossierPage, baseURL: string, parties: Map<string,
 
 // One sentence naming the Cour, as a quote with its speaker and sitting.
 function courtQuoteMarkdown(item: CourtMention, withAuthor: boolean): string {
-  const chamber = item.body === "crtc" ? "Chambre régionale des comptes · " : "";
+  const chamber = item.body === "crtc" ? `${CRTC_LABEL} · ` : "";
   const who = withAuthor && item.author ? `${markdownText(personName(item.author))}, ` : "";
   const sitting = isDay(item.date) ? `séance du ${frenchDate(item.date)}` : "séance";
   return `> ${markdownText(item.quote)}\n>\n> ${chamber}${who}${item.url ? link(sitting, item.url) : sitting}`;

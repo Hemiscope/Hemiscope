@@ -5,13 +5,17 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { Analytics } from "../src/analytics.ts";
+import { courtCitationsPublished } from "../src/budget-data.ts";
 import { ALICES, BOB, BUDGET_SLUGS, PLF_DOSSIER } from "./analytics-fixture.ts";
 import { analyticsFixturePath } from "./helpers.ts";
 
-const analytics = new Analytics(analyticsFixturePath(), { courtRecommendationsPublished: true });
+const analytics = new Analytics(analyticsFixturePath(), { courtRecommendationsPublished: true, courtCitationsPublished: true });
 
 // A copy of the fixture the test may change before opening it.
-function modified(change: (db: DatabaseSync) => void, options: { courtRecommendationsPublished?: boolean } = {}): Analytics {
+function modified(
+  change: (db: DatabaseSync) => void,
+  options: { courtRecommendationsPublished?: boolean; courtCitationsPublished?: boolean } = { courtCitationsPublished: true },
+): Analytics {
   const copy = path.join(mkdtempSync(path.join(os.tmpdir(), "budget-")), "analytics.sqlite");
   copyFileSync(analyticsFixturePath(), copy);
   const db = new DatabaseSync(copy);
@@ -83,8 +87,8 @@ test("mission page groups amendments by budget then group", () => {
   assert.equal(budget.title, "Projet de loi de finances pour 2026");
   assert.equal(budget.year, 2026);
   assert.deepEqual(budget.byGroup, [
-    { party: "LFI_NFP", filed: 2, adopted: 1, creditsMoved: 1_000_000 },
-    { party: "RN", filed: 1, adopted: 0, creditsMoved: 200_000 },
+    { party: "LFI_NFP", filed: 2, adopted: 1 },
+    { party: "RN", filed: 1, adopted: 0 },
   ]);
   assert.deepEqual(page.credits.map((row) => [row.year, row.stage, row.cp]), [
     [2026, "plf", 21e9],
@@ -100,8 +104,9 @@ test("identical amendments are shown once with all their authors", () => {
   assert.ok(page);
   const { amendments } = page.budgets[0];
   assert.equal(amendments.length, 2);
-  const identical = amendments[0];
-  assert.equal(identical.number, "1001");
+  // The most recent first: 1003 (3 November) before the identical pair (2 November), shown by its first filing.
+  assert.deepEqual(amendments.map((amendment) => amendment.number), ["1003", "1001"]);
+  const identical = amendments[1];
   assert.equal(identical.url, "https://www.assemblee-nationale.fr/dyn/17/amendements/AMANR5L17PO1N001");
   assert.equal(identical.creditsMoved, 500_000);
   assert.deepEqual(identical.authors, [
@@ -258,4 +263,54 @@ test("missions list is in official order, not by count", () => {
   assert.deepEqual(list.map((row) => row.slug), [BUDGET_SLUGS.culture, BUDGET_SLUGS.ecologie, BUDGET_SLUGS.justice]);
   assert.deepEqual(list.map((row) => [row.amendments, row.notes]), [[0, 1], [3, 2], [1, 0]]);
   assert.ok(list[1].amendments > list[0].amendments, "the most amended mission is not first");
+});
+
+test("court citations stay hidden until the method page publishes their precision", () => {
+  assert.equal(courtCitationsPublished({}), false);
+  assert.equal(courtCitationsPublished({ COURT_CITATIONS_PUBLISHED: "0" }), false);
+  assert.equal(courtCitationsPublished({ COURT_CITATIONS_PUBLISHED: "true" }), false);
+  assert.equal(courtCitationsPublished({ COURT_CITATIONS_PUBLISHED: "1" }), true);
+  const hidden = new Analytics(analyticsFixturePath(), { courtCitationsPublished: false });
+  assert.deepEqual(hidden.courtMentionsOfDossier(PLF_DOSSIER), { total: 0, items: [], amendments: 0 });
+  assert.deepEqual(hidden.courtMentionsOfDeputy(BOB), { total: 0, items: [] });
+  // The mission of an amendment is the Assemblée's own field: it stays shown.
+  assert.equal(hidden.missionPage(BUDGET_SLUGS.ecologie)?.budgets[0].amendments.length, 2);
+  // Shown when the switch is on.
+  assert.equal(analytics.courtMentionsOfDossier(PLF_DOSSIER).total, 2);
+  assert.equal(analytics.courtMentionsOfDeputy(BOB).total, 3);
+});
+
+test("two amendments with the same exposé but different amounts are both shown", () => {
+  const page = modified((db) => db.exec("UPDATE amendments SET credits_moved = 300000 WHERE aid = 2")).missionPage(BUDGET_SLUGS.ecologie);
+  assert.ok(page);
+  const numbers = page.budgets[0].amendments.map((amendment) => amendment.number).sort();
+  assert.deepEqual(numbers, ["1001", "1002", "1003"]);
+  assert.equal(page.budgets[0].amendments.find((amendment) => amendment.number === "1002")?.creditsMoved, 300_000);
+});
+
+test("a mission page shows the 50 most recent amendments of a budget, its counts stay complete", () => {
+  const page = modified((db) => {
+    const insert = db.prepare(
+      `INSERT INTO amendments (aid, uid, number, dossier_uid, text_ref, author_kind, pid, party, article, status, filed_on, summary, state,
+         mission, mission_code, credits_moved, mission_slug) VALUES (?, ?, ?, ?, '', 'deputy', 13, 'RN', 'ÉTAT B', 'Rejeté', ?, ?, 'DI', 'Écologie', 'EC', 1000, ?)`,
+    );
+    for (let index = 0; index < 60; index += 1) {
+      const aid = 100 + index;
+      // Two per day from 10 to 9 December... then back in time: filing date then number decide.
+      const day = String(30 - Math.floor(index / 2)).padStart(2, "0");
+      insert.run(aid, `AMANR5L17PO1N${aid}`, String(2000 + index), PLF_DOSSIER, `2025-10-${day}`, `Exposé distinct ${index}.`, BUDGET_SLUGS.ecologie);
+    }
+  }).missionPage(BUDGET_SLUGS.ecologie);
+  assert.ok(page);
+  const budget = page.budgets[0];
+  assert.equal(budget.amendments.length, 50);
+  assert.equal(budget.hidden, 12, "62 distinct amendments, 50 shown");
+  assert.deepEqual(budget.amendments.slice(0, 4).map((amendment) => amendment.number), ["1003", "1001", "2001", "2000"]);
+  assert.equal(budget.dossierUrl, "https://www.assemblee-nationale.fr/dyn/17/dossiers/dlr5l17n10");
+  // Per-group counts count every filing, shown or not.
+  assert.deepEqual(budget.byGroup, [
+    { party: "LFI_NFP", filed: 2, adopted: 1 },
+    { party: "RN", filed: 61, adopted: 0 },
+  ]);
+  assert.equal(analytics.missionPage(BUDGET_SLUGS.ecologie)?.budgets[0].hidden, 0);
 });

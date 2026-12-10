@@ -7,7 +7,7 @@ import os from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { siteFooter, siteHeader, sitePageOf } from "../src/site-chrome.ts";
-import { analyticsFixturePath, startTestApp } from "./helpers.ts";
+import { analyticsFixturePath, ORIGIN, startTestApp } from "./helpers.ts";
 
 const DASHBOARD = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "dashboard");
 
@@ -209,6 +209,19 @@ test("the Budget link is in the menu only when the data holds missions", async (
   for (const url of ["/", "/methode", "/hemicycle"]) {
     assert.doesNotMatch(mainNav(await (await request(url)).text()), /Budget/, url);
   }
+  // Missions but no budget shares (no credits file yet): /budget is a 404, so no link to it either.
+  const noShares = path.join(mkdtempSync(path.join(os.tmpdir(), "polititia-noshares-")), "analytics.sqlite");
+  copyFileSync(analyticsFixturePath(), noShares);
+  const sharesDb = new DatabaseSync(noShares);
+  sharesDb.exec("DELETE FROM mission_credits");
+  sharesDb.close();
+  const withoutShares = await startTestApp({ analyticsPath: noShares });
+  assert.equal((await withoutShares.request("/budget")).status, 404);
+  for (const url of ["/", "/methode"]) {
+    assert.doesNotMatch(mainNav(await (await withoutShares.request(url)).text()), /Budget/, url);
+  }
+  const llms = await (await withoutShares.request("/llms.txt")).text();
+  assert.ok(!llms.includes(`${ORIGIN}/budget)`), "llms.txt does not list /budget without shares");
   // Pure header function: no link unless asked.
   assert.doesNotMatch(siteHeader("methode"), /href="\/budget"/);
   assert.match(siteHeader("budget", false, true), /<a href="\/budget" aria-current="page" data-nav="budget">Budget<\/a>/);

@@ -264,15 +264,18 @@ Open http://127.0.0.1:8000.
   `/hemicycle?scrutin=N` and `/hemicycle?depute=<id>` addresses keep working
   and name the fiche as their canonical address when it exists.
 - Budget pages, also rendered from `analytics.sqlite`, free and kept a day at the edge: `/budget` (« Où vont
-  1 000 € de dépenses de l'État »: the general budget's payment credits of the latest finance law or bill, one
-  line per mission, rounded by largest remainder to exactly 1 000 €) and `/budget/<mission>` (one page per
-  mission code: what it funds, credits proposed, voted and spent, accounting charges kept apart, performance
+  1 000 € de dépenses de l'État »: the general budget's payment credits of the most recent file, the finance
+  bill as the Government proposed it or the voted finance law when that file is available, the page saying
+  which; one line per mission, rounded by largest remainder to exactly 1 000 €) and `/budget/<mission>` (one
+  page per mission code: what it funds, credits proposed, voted and paid, accounting charges kept apart, performance
   indicators as the administration publishes them, the Cour des comptes notes and recommendations, and the
-  état B amendments filed on the mission, identical ones shown once). The « Budget » link of the menu appears
-  only when the database holds missions. A mission page is indexed when the mission is in the general budget or
+  état B amendments filed on the mission, the 50 most recent per budget, identical ones shown once). The
+  « Budget » link of the menu and the `/budget` line of `/llms.txt` appear only when the database holds the
+  budget shares (a credits file). A mission page is indexed when the mission is in the general budget or
   has amendments or notes, otherwise `noindex, follow`; the recommendations stay hidden until
-  `COURT_RECOMMENDATIONS_PUBLISHED=1` (see the variable table below). The method, with the three automatic methods and their
-  measured precision, is on `/methode#budget`.
+  `COURT_RECOMMENDATIONS_PUBLISHED=1`, and the sentences and amendments citing the Cour on text and deputy
+  pages until `COURT_CITATIONS_PUBLISHED=1` (see the variable table below). The method, with the two automatic
+  methods and their measured precision, is on `/methode#budget`.
 - Robots: `/robots.txt` (everything allowed but `/api/`, `/admin` and
   `/desabonnement`, no rule of its own for AI crawlers), `/sitemap.xml` (an
   index of `/sitemap-pages.xml`, `-deputes`, `-textes`, `-scrutins` and `-budget`, which
@@ -490,6 +493,7 @@ Environment (`server/.env`):
 | `ANALYTICS_DB_PATH` | Defaults to `analysis_outputs/analytics.sqlite` |
 | `DASHBOARD_DATA_PATH`, `DATA_DIR` | First-load bundle and server data directory |
 | `COURT_RECOMMENDATIONS_PUBLISHED` | Shows the Cour des comptes recommendations on mission pages. Hidden by default; set to `1` only once the Méthode page publishes a precision of at least 85 % |
+| `COURT_CITATIONS_PUBLISHED` | Shows the sentences of the debates and the amendments that cite the Cour des comptes on text and deputy pages (HTML and Markdown). Hidden by default; set to `1` only once the Méthode page publishes a precision of at least 85 % |
 | `COMMUNES_PATH` | Commune table for « Trouver mon député » (default `dashboard/data/communes.json`) |
 | `AGENDA_DB_URL` | Where the server downloads `agenda.sqlite.gz` (https). Production defaults to the `data` release of this repository; `off` disables the download. Unset elsewhere |
 | `AGENDA_DB_PATH` | The agenda database (default `DATA_DIR/agenda.sqlite` when downloading, else `analysis_outputs/agenda.sqlite`) |

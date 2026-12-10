@@ -482,7 +482,7 @@ export function isFinanceBill(page: Pick<DossierPage, "procedure" | "title">): b
 }
 
 export const MISSIONS_TITLE = "Les missions de ce budget";
-export const MISSIONS_LEAD = "Le budget général de l'État se découpe en missions. Pour chacune : ce que le Parlement a voté, ce que l'État a dépensé, ce que la Cour des comptes a constaté et les amendements déposés.";
+export const MISSIONS_LEAD = "Le budget général de l'État se découpe en missions. Pour chacune : ce que le Parlement a voté, ce que les comptes de l'État enregistrent, ce que la Cour des comptes a constaté et les amendements déposés.";
 export const MISSIONS_INDEX = "Où vont 1 000 € de dépenses de l'État";
 
 export function hasMissionsSection(page: Pick<DossierPage, "procedure" | "title">, missions: TextExtras["missions"]): missions is Array<{ slug: string; label: string }> {
@@ -504,9 +504,12 @@ function missionsSection(page: DossierPage, missions: TextExtras["missions"]): s
   </section>`;
 }
 
+// The tag of a sentence naming a regional or territorial chamber of accounts (or an overseas court of accounts).
+export const CRTC_LABEL = "Juridiction financière régionale ou territoriale";
+
 // One quoted sentence naming the Cour (or a regional chamber), with its speaker and sitting.
 export function courtQuote(item: CourtMention, parties: Map<string, Party> | null): string {
-  const chamber = item.body === "crtc" ? '<span class="tag tag--line">Chambre régionale des comptes</span> ' : "";
+  const chamber = item.body === "crtc" ? `<span class="tag tag--line">${CRTC_LABEL}</span> ` : "";
   const group = parties && item.party ? `${groupDot(partyOf(parties, item.party))} ` : "";
   const who = item.author ? `${group}${escapeHtml(personName(item.author))}, ` : "";
   const when = time(item.date);

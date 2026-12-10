@@ -730,12 +730,12 @@ Script reproductible : [`scripts/spike_commission_presence.py`](scripts/spike_co
 
 **R26. Budget : ce que la Cour constate, ce que les député·es proposent** (ajouté le 10 décembre 2026, après la mise en ligne du site). **L**
 - Page « Où vont 1 000 € de dépenses de l'État » (`/budget`, décision du 10 décembre 2026) : budget général, crédits de paiement de la loi de finances la plus récente, une ligne par mission, total exact de 1 000 €. Les missions qui ne sont pas des services (remboursements et dégrèvements, engagements financiers de l'État) y sont expliquées.
-- Une page par mission (`/budget/<mission>`) : à quoi elle sert, crédits proposés, votés et dépensés, charges des comptes de l'État (jamais comparées aux crédits), objectifs chiffrés avec le statut de l'administration, notes de la Cour des comptes datées, recommandations citées mot pour mot avec le lien vers la page du PDF, amendements déposés sur la mission, par budget puis par groupe, les amendements identiques comptés une fois.
+- Une page par mission (`/budget/<mission>`) : à quoi elle sert, crédits proposés, votés et payés, charges des comptes de l'État (jamais comparées aux crédits), objectifs chiffrés avec le statut de l'administration, notes de la Cour des comptes datées, recommandations citées mot pour mot avec le lien vers la page du PDF, amendements déposés sur la mission, par budget puis par groupe, les amendements identiques montrés une fois.
 - Sur les fiches texte et député·e : les passages des débats et les amendements qui s'appuient sur la Cour des comptes.
-- Sans IA. Trois méthodes automatiques soumises au protocole de validation (juge IA, relecture des désaccords, 85 % sur au moins 100 résultats) : amendement vers mission, citations de la Cour dans les débats, extraction des recommandations. Les recommandations restent cachées tant que le taux n'est pas publié sur la page Méthode.
+- Sans IA. Deux méthodes automatiques soumises au protocole de validation (juge IA, relecture des désaccords, 85 % sur au moins 100 résultats) : citations de la Cour dans les débats, extraction des recommandations. Citations et recommandations restent cachées tant que leur taux n'est pas publié sur la page Méthode. La mission d'un amendement n'est pas une méthode : c'est le champ que l'Assemblée publie (`missionVisee`).
 - Mêmes règles pour chaque mission, groupe et député·e ; aucun classement (pas de « mission la plus critiquée »). Les fichiers de budget.gouv.fr sont déposés à la main deux fois par an.
 - Plan : `docs/superpowers/plans/2026-12-10-cour-des-comptes-dans-les-fiches.md` ; inventaire des sources : `docs/plans/finance/2026-12-10-inventaire-donnees-budgetaires.md`. Bloc d'accueil `data-feature="budget"` dans une PR à part, une fois les pages en ligne.
-- *Fait quand* : chaque montant, amendement, intervention et recommandation renvoie à sa source, et la page Méthode publie les trois taux.
+- *Fait quand* : chaque montant, amendement, intervention et recommandation renvoie à sa source, et la page Méthode publie les deux taux.
 
 **Sénat (cas 20, avancé du backlog le 30 novembre 2026).** **M**
 - Après la fiche texte (R1). On commence par les scrutins du Sénat et la navette (étapes du texte au Sénat, CMP) affichés sur la fiche texte, à partir de data.senat.fr. Les débats du Sénat viendront plus tard.
@@ -850,7 +850,7 @@ S'applique à R5, R7b, R19, à toute reformulation automatique et, pour R17, à 
 | Fact Check Tools (ClaimReview) | Vérifications publiées par des médias | ⏸ phase 3 | R17 |
 | Cour des comptes (ccomptes.fr) : notes d'exécution budgétaire par mission, recommandations | Constats et recommandations, PDF ; source nommée, document identifié, sens inchangé | ⬜ à intégrer (R26) | R26 |
 | État : balances des comptes et indicateurs de performance (data.economie.gouv.fr, Licence Ouverte 2.0) | Charges par mission, objectifs et statuts publiés par l'administration | ⬜ à intégrer (R26) | R26 |
-| budget.gouv.fr : crédits proposés, votés et dépensés par mission | Fichiers téléchargés à la main deux fois par an (octobre, avril), le site refuse les robots | ⬜ à intégrer (R26) | R26 |
+| budget.gouv.fr : crédits proposés, votés et payés par mission | Fichiers téléchargés à la main deux fois par an (octobre, avril), le site refuse les robots | ⬜ à intégrer (R26) | R26 |
 | Rapports officiels thématiques (rapport au Parlement sur les exportations d'armement, Cour des comptes, expertises collectives…) | Sources primaires et synthèses pour les éclairages | ⬜ au cas par cas | R17 |
 | Panel de médias (une dizaine, critères de qualité publiés) | Articles pour les éclairages | ⬜ à constituer, critères soumis aux avis publics | R17 |
 | Textes de définition officiels (Code de la défense, règlements européens…) | Définitions citées par l'alerte « termes différents » | ⬜ au cas par cas | R17 |

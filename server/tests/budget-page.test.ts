@@ -91,15 +91,24 @@ test("budget index names its source file and year", async () => {
   assert.match(plain, /Budget général seulement, hors budgets annexes et comptes spéciaux\./);
   // The stage is said: voted here, proposed when only the bill exists.
   const proposed = text(renderMissionsIndex({ year: 2027, stage: "plf", totalCp: 1e9, sourceUrl: "https://www.budget.gouv.fr/plf-2027", items: [] }));
-  assert.match(proposed, /projet de loi de finances pour 2027/);
-  assert.match(proposed, /pas encore votés/);
+  assert.match(proposed, /crédits proposés par le Gouvernement dans le projet de loi de finances pour 2027, déposé en octobre 2026/);
+  assert.doesNotMatch(proposed, /pas encore vot/);
+  assert.match(plain, /crédits votés par le Parlement dans la loi de finances pour 2026/);
+  assert.doesNotMatch(plain, /pas encore vot/);
+});
+
+test("budget index explains the list before showing it", async () => {
+  const { html } = await page("/budget");
+  const note = html.indexOf("ne finance pas une mission en particulier");
+  assert.ok(note > 0, "note");
+  assert.ok(note < html.indexOf('<ol class="bshares"'), "the note comes before the list");
 });
 
 test("mission page renders notes then amendments", async () => {
   const { response, html } = await page(`/budget/${ECOLOGIE}`);
   assert.equal(response.status, 200);
   const titles = [
-    "À quoi sert cette mission", "Ce que le Parlement a voté", "Ce que l'État a dépensé", "Les objectifs que l'État s'est fixés",
+    "À quoi sert cette mission", "Ce que le Parlement a voté", "Ce que les comptes de l'État enregistrent", "Les objectifs que l'État s'est fixés",
     "Ce que la Cour des comptes a constaté", "Ce que les député·es ont proposé", "Sources",
   ];
   const plain = text(html);
@@ -126,7 +135,8 @@ test("credits show proposed, voted and spent, each linked to its file, never a g
   const plain = text(voted);
   assert.match(plain, /Proposé par le Gouvernement/);
   assert.match(plain, /Voté par le Parlement/);
-  assert.match(plain, /Dépensé/);
+  assert.match(plain, /Payé/);
+  assert.doesNotMatch(plain, /Dépensé|dépensé/);
   for (const url of ["plf-2026", "lfi-2026", "plf-2025", "execution-2025"]) {
     assert.match(voted, new RegExp(`href="https://www\\.budget\\.gouv\\.fr/${url}"`), url);
   }
@@ -139,7 +149,10 @@ test("accounts are charges certified by the Cour, never next to amendment euros"
   const { html } = await page(`/budget/${ECOLOGIE}`);
   const spent = sectionOf(html, "h-comptes");
   const plain = text(spent);
+  assert.match(text(html), /Ce que les comptes de l'État enregistrent/);
+  assert.match(plain, /charges comptables de l'année, à ne pas confondre avec les crédits payés/);
   assert.match(plain, /Comptes de l'État, certifiés par la Cour des comptes/);
+  assert.match(spent, /href="https:\/\/data\.economie\.gouv\.fr\/explore\/dataset\/balances_des_comptes_etat\/"/);
   assert.match(plain, /2024 28 Md€ 2025 30 Md€/);
   assert.match(spent, /<table/);
   assert.match(spent, /href="\/methode"/);
@@ -159,6 +172,8 @@ test("indicators count every status and leave an unfigured result said as such",
   assert.match(plain, /Logements rénovés, dont aidés/);
   assert.match(plain, /résultat non chiffré/);
   assert.match(goals, /<details/);
+  assert.match(goals, /href="https:\/\/data\.economie\.gouv\.fr\/explore\/dataset\/performance-de-la-depense-rap-2025\/"/);
+  assert.match(goals, /href="https:\/\/data\.economie\.gouv\.fr\/explore\/dataset\/performance-execution-et-atteinte-de-la-cible-du-budget-de-l-etat-jusqu-au-niveau-sous-indicateur\/"/);
   assert.doesNotMatch(plain, /taux de réussite|%\s+des objectifs/i);
 });
 
@@ -205,7 +220,10 @@ test("amendments carry their scale: the mission's credits in the bill", async ()
   assert.match(filed, /href="\/texte\/DLR5L17N10"/);
   // By group, in the order of the group codes, never by count.
   assert.ok(plain.indexOf("LFI") < plain.indexOf("RN"));
-  assert.match(plain, /Cet amendement déplace 500 000 € sur les 21 Md€ de crédits de la mission dans le projet\./);
+  assert.match(plain, /Cet amendement propose de déplacer 500 000 € sur les 21 Md€ de crédits de la mission dans le projet\./);
+  assert.doesNotMatch(plain, /Cet amendement déplace/);
+  // Counts by group, never a sum of euros.
+  assert.doesNotMatch(plain, /Euros déplacés|€ déplacés/);
   assert.match(filed, /href="https:\/\/www\.assemblee-nationale\.fr\/dyn\/17\/amendements\/AMANR5L17PO1N001"/);
   assert.match(plain, /Alice 0/);
   assert.match(plain, /Alice 2/);
@@ -222,7 +240,7 @@ test("mission without notes has no empty section", async () => {
   const plain = text(justice.html);
   assert.doesNotMatch(plain, /Ce que la Cour des comptes a constaté/);
   assert.doesNotMatch(plain, /Les objectifs que l'État s'est fixés/);
-  assert.doesNotMatch(plain, /Ce que l'État a dépensé/);
+  assert.doesNotMatch(plain, /Ce que les comptes de l'État enregistrent/);
   assert.match(plain, /Ce que les député·es ont proposé/);
   const culture = text((await page("/budget/culture")).html);
   assert.match(culture, /Ce que la Cour des comptes a constaté/);
@@ -352,4 +370,43 @@ test("links to a note PDF or an amendment keep only http(s) addresses", () => {
   };
   const html = renderMissionPage(bad as never);
   assert.doesNotMatch(html, /href="javascript:/);
+});
+
+test("a rectifying finance bill has no scale: the bill's credits are not those of the initial law", () => {
+  const analytics = new Analytics(analyticsFixturePath());
+  const mission = analytics.missionPage(ECOLOGIE);
+  assert.ok(mission);
+  const rectifying = {
+    ...mission,
+    budgets: mission.budgets.map((budget) => ({ ...budget, title: "Projet de loi de finances de fin de gestion pour 2026" })),
+  };
+  const plain = text(sectionOf(renderMissionPage(rectifying), "h-amendements"));
+  assert.match(plain, /Cet amendement propose de déplacer 500 000 €\./);
+  assert.doesNotMatch(plain, /sur les 21 Md€/);
+});
+
+test("a budget with more amendments than shown says how many are left and where to read them", () => {
+  const analytics = new Analytics(analyticsFixturePath());
+  const mission = analytics.missionPage(ECOLOGIE);
+  assert.ok(mission);
+  const capped = { ...mission, budgets: mission.budgets.map((budget) => ({ ...budget, hidden: 12 })) };
+  const filed = sectionOf(renderMissionPage(capped), "h-amendements");
+  assert.match(text(filed), /12 autres amendements sur cette mission/);
+  assert.match(filed, /href="https:\/\/www\.assemblee-nationale\.fr\/dyn\/17\/dossiers\/dlr5l17n10"/);
+  assert.match(text(filed), /Les 2 amendements les plus récents/);
+  const one = { ...mission, budgets: mission.budgets.map((budget) => ({ ...budget, hidden: 1 })) };
+  assert.match(text(sectionOf(renderMissionPage(one), "h-amendements")), /1 autre amendement sur cette mission/);
+  assert.doesNotMatch(text(sectionOf(renderMissionPage(mission), "h-amendements")), /autres? amendements? sur cette mission/);
+});
+
+test("every figure links to its source, and the credits line only when there are credits", () => {
+  const analytics = new Analytics(analyticsFixturePath());
+  const mission = analytics.missionPage(ECOLOGIE);
+  assert.ok(mission);
+  const sources = sectionOf(renderMissionPage(mission), "h-src");
+  assert.match(sources, /Crédits :/);
+  assert.match(sources, /href="https:\/\/data\.economie\.gouv\.fr\/explore\/dataset\/balances_des_comptes_etat\/"/);
+  assert.match(sources, /href="https:\/\/data\.economie\.gouv\.fr\/explore\/dataset\/performance-de-la-depense-rap-2025\/"/);
+  const without = sectionOf(renderMissionPage({ ...mission, credits: [] }), "h-src");
+  assert.doesNotMatch(without, /Crédits :/);
 });
