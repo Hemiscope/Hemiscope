@@ -46,6 +46,17 @@ automatique reçoit une page de défi, pas le fichier. Le pipeline ne peut
 donc pas aller les chercher seul. Ces fichiers ne changent que deux fois par
 an (octobre pour le PLF, avril pour la loi de résultats).
 
+## Ce qui a été déposé à la main le 10 décembre 2026
+
+Le mainteneur a téléchargé trois fichiers depuis son navigateur :
+le ZIP de la loi de résultats 2025 (56 fichiers CSV, dont les crédits AE et
+CP par programme : voté en LFI et dépensé, 33 missions, 582,4 Md€ votés,
+578,0 Md€ dépensés en CP ; et la balance des comptes de 2012 à 2025) et les
+deux fichiers du PLF 2026 (crédits par mission, programme, action et titre,
+avec le même code de mission sur deux lettres que les amendements de
+l'Assemblée). Pour le PLF 2027, budget.gouv.fr ne publie pas encore de page
+de données chiffrées (vérifié le 10 décembre 2026) : seulement des PDF.
+
 ## Ce qui est écarté
 
 - dettedelafrance.fr : site tiers (CC BY 4.0) qui mêle INSEE, AFT, Eurostat
