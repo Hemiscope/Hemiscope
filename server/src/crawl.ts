@@ -59,11 +59,11 @@ export function sitemapPaths(kind: SitemapKind, fiches: { deputes: string[]; tex
 }
 
 // The budget part: the index, then each indexable mission page (slugs in the order given).
-export function budgetSitemapPaths(slugs: string[] | null): string[] {
+export function budgetSitemapPaths(slugs: string[] | null, hasIndex = true): string[] {
   if (!slugs) {
     return [];
   }
-  return ["/budget", ...slugs.filter((slug) => MISSION_SLUG.test(slug)).map((slug) => `/budget/${slug}`)];
+  return [...(hasIndex ? ["/budget"] : []), ...slugs.filter((slug) => MISSION_SLUG.test(slug)).map((slug) => `/budget/${slug}`)];
 }
 
 // For language models: what the site is, how to read it and under which licence.

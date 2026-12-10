@@ -94,15 +94,15 @@ function stageText(stage: "plf" | "lfi", year: number): string {
 
 // ---------- /budget ----------
 
-// Bar widths: proportional, the largest amount filling the row. Drawn by attributes, since the
-// site's security policy forbids style attributes.
-function shareBar(per1000: number, largest: number): string {
-  const width = largest > 0 ? Math.round((per1000 / largest) * 1000) / 10 : 0;
+// Bar widths: the track stands for 1,000 euros, so a bar is as long as its share of the total, with
+// a minimum visible width. Drawn by attributes, since the site's security policy forbids style attributes.
+const BAR_MIN_PERCENT = 0.5;
+export function shareBar(per1000: number): string {
+  const width = Math.max(BAR_MIN_PERCENT, Math.round(per1000 / 10 * 10) / 10);
   return `<svg class="bshare__bar" aria-hidden="true" focusable="false"><rect width="${width}%" height="100%" rx="4"/></svg>`;
 }
 
 export function renderMissionsIndex(shares: BudgetShares): string {
-  const largest = Math.max(0, ...shares.items.map((item) => item.per1000));
   const rows = shares.items.map((item) => {
     const plain = item.plain.trim();
     const what = plain
@@ -110,7 +110,7 @@ export function renderMissionsIndex(shares: BudgetShares): string {
       : `<span class="bshare__plain">${escapeHtml(item.label)}</span>`;
     return `<li><a class="bshare" href="/budget/${encodeURIComponent(item.slug)}">`
       + `<span class="bshare__n">${wholeEuros(item.per1000)}</span><span class="bshare__what">${what}</span>`
-      + `${shareBar(item.per1000, largest)}${icon("chev")}</a></li>`;
+      + `${shareBar(item.per1000)}${icon("chev")}</a></li>`;
   });
   const present = NOT_SERVICES.filter(([label]) => shares.items.some((item) => item.label === label));
   const notes = present.map(([label, sentence]) => `<li>« ${escapeHtml(label)} » : ${escapeHtml(sentence)}.</li>`);
@@ -148,7 +148,7 @@ export function renderMissionsIndex(shares: BudgetShares): string {
 
 function hero(page: MissionPage, share: MissionShare | null): string {
   const lede = share
-    ? `<p class="lead"><b class="bhero__n">${wholeEuros(share.per1000)}</b> sur ${THOUSAND} de dépenses de l'État vont à ${share.plain.trim() ? escapeHtml(share.plain.trim()) : "cette mission"}, en ${share.year}.</p>`
+    ? `<p class="lead">Sur ${THOUSAND} de dépenses de l'État, ${share.stage === "lfi" ? "le Parlement a voté" : "le Gouvernement prévoit"} d'en consacrer <b class="bhero__n">${wholeEuros(share.per1000)}</b> à ${share.plain.trim() ? escapeHtml(share.plain.trim()) : "cette mission"}, en ${share.year}.</p>`
     : "";
   return `<section class="bhero" aria-labelledby="h-mission">
     <div class="wrap">
@@ -275,10 +275,10 @@ function noteBlock(note: MissionPage["notes"][number]): string {
   const recommendations = note.recommendations.length
     ? `<h4 class="bcourt__k u-mt-4">Ses recommandations</h4><ol class="brecs u-mt-4">${note.recommendations.map((item) => recommendation(note, item)).join("")}</ol>`
     : "";
-  const full = note.pdfUrl ? `<p class="u-mt-4"><a class="more" href="${escapeHtml(note.pdfUrl)}">Lire la note complète (PDF)${icon("arrow")}</a></p>` : "";
+  const full = /^https?:\/\//.test(note.pdfUrl) ? `<p class="u-mt-4"><a class="more" href="${escapeHtml(note.pdfUrl)}">Lire la note complète (PDF)${icon("arrow")}</a></p>` : "";
   return `<article class="panel bcourt">
         <h3 class="h3">${escapeHtml(noteHeading(note))}</h3>
-        <p class="bcourt__when">${note.title ? `« ${escapeHtml(note.title)} », ` : ""}Cour des comptes${online}. Elle porte sur le budget de ${note.exercise} tel qu'il a été exécuté, pas sur le budget en discussion.</p>
+        <p class="bcourt__when">${note.title ? `« ${escapeHtml(note.title)} », ` : ""}Cour des comptes${online}. ${note.kind === "note_execution" ? `Elle porte sur le budget de ${note.exercise} tel qu'il a été exécuté, pas sur le budget en discussion.` : `Elle porte sur l'exercice ${note.exercise}.`}</p>
         ${recommendations}
         ${full}
       </article>`;
@@ -316,7 +316,7 @@ function amendmentRow(amendment: MissionPage["budgets"][number]["amendments"][nu
     ? `<p class="bam__scale">${scale ? `Cet amendement déplace ${euros(amendment.creditsMoved)} sur les ${euros(scale)} de crédits de la mission dans le projet.` : `Cet amendement déplace ${euros(amendment.creditsMoved)}.`}</p>`
     : "";
   return `<li class="bam">
-            <p class="bam__t"><a href="${escapeHtml(amendment.url)}">Amendement n° ${escapeHtml(amendment.number)}</a>${amendment.status ? ` <span class="issue issue--sm">${escapeHtml(capitalise(amendment.status))}</span>` : ""}</p>
+            <p class="bam__t">${link(amendment.url, `Amendement n° ${escapeHtml(amendment.number)}`)}${amendment.status ? ` <span class="issue issue--sm">${escapeHtml(capitalise(amendment.status))}</span>` : ""}</p>
             ${amendment.summary.trim() ? `<p class="bam__s">${escapeHtml(shorten(amendment.summary))}</p>` : ""}
             ${moved}
             ${authors ? `<p class="bam__a">${authors}</p>` : ""}

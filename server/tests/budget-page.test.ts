@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { budgetSitemapPaths } from "../src/crawl.ts";
 import { Analytics } from "../src/analytics.ts";
 import type { BudgetShares } from "../src/budget-data.ts";
-import { renderMissionPage, renderMissionsIndex } from "../src/budget-page.ts";
+import { renderMissionPage, renderMissionsIndex, shareBar } from "../src/budget-page.ts";
 import { BUDGET_SLUGS } from "./analytics-fixture.ts";
 import { analyticsFixturePath, assertSemantic, ORIGIN, startTestApp } from "./helpers.ts";
 
@@ -52,8 +53,10 @@ test("budget index shows amounts per 1000 euros, largest first", async () => {
   // Culture has no plain phrase: its label stands alone.
   assert.match(text(list), /143 € Culture/);
   // A proportional bar drawn by attributes (the security policy forbids style attributes).
-  assert.match(list, /<svg class="bshare__bar" aria-hidden="true"[^>]*><rect width="100%"/);
-  assert.match(list, /<rect width="25%"/);
+  assert.match(list, /<svg class="bshare__bar" aria-hidden="true"[^>]*><rect width="57\.1%"/);
+  assert.match(list, /<rect width="57\.1%"/);
+  assert.match(list, /<rect width="28\.6%"/);
+  assert.match(list, /<rect width="14\.3%"/);
   assert.doesNotMatch(html, / style="/);
   assert.doesNotMatch(plain, /vos impôts|calculez/i);
 });
@@ -104,7 +107,7 @@ test("mission page renders notes then amendments", async () => {
   positions.forEach((position, index) => assert.ok(position > 0, titles[index]));
   assert.deepEqual([...positions].sort((a, b) => a - b), positions);
   assert.match(html, /<h1[^>]*>Écologie, développement et mobilité durables<\/h1>/);
-  assert.match(plain, /571 € sur 1 000 € de dépenses de l'État vont à la transition écologique/);
+  assert.match(plain, /Sur 1 000 € de dépenses de l'État, le Parlement a voté d'en consacrer 571 € à la transition écologique, en 2026\./);
   assert.match(html, /<link rel="canonical" href="[^"]*\/budget\/ecologie-developpement-et-mobilite-durables" \/>/);
   assert.match(html, /<meta name="robots" content="index, follow" \/>/);
   const blocks = [...html.matchAll(/<script type="application\/ld\+json">([^]*?)<\/script>/g)].map((match) => JSON.parse(match[1]));
@@ -165,7 +168,7 @@ test("note is dated by exercise so it is not read as about this budget", async (
   const plain = text(court);
   assert.match(plain, /Note sur l'exécution 2024/);
   assert.match(plain, /mise en ligne le 15 avril 2025/);
-  assert.match(plain, /Elle porte sur le budget de 2024/);
+  assert.match(plain, /Elle porte sur le budget de 2024 tel qu'il a été exécuté/);
   assert.ok(plain.indexOf("Note sur l'exécution 2024") < plain.indexOf("Note sur l'exécution 2023"), "newest first");
   assert.doesNotMatch(plain, /publiée le/i);
   assert.match(court, /href="https:\/\/www\.ccomptes\.fr\/sites\/default\/files\/mec-2024\.pdf"/);
@@ -304,4 +307,49 @@ test("an error report can name a budget page", async () => {
     body: JSON.stringify({ subject: "budget:justice", message: "Un montant semble faux." }),
   });
   assert.notEqual((await response.json()).error, "invalid_subject");
+});
+
+test("bars are scaled to 1 000 euros with a minimum visible width", () => {
+  assert.match(shareBar(350), /<rect width="35%"/);
+  assert.match(shareBar(9), /<rect width="0\.9%"/);
+  assert.match(shareBar(1), /<rect width="0\.5%"/);
+  assert.match(shareBar(0), /<rect width="0\.5%"/);
+});
+
+test("mission hero uses the stage wording of the index", () => {
+  const analytics = new Analytics(analyticsFixturePath(), { courtRecommendationsPublished: true });
+  const mission = analytics.missionPage(ECOLOGIE);
+  assert.ok(mission);
+  const share = (stage: "plf" | "lfi") => ({ per1000: 571, plain: "la transition écologique", year: 2026, stage });
+  assert.match(text(renderMissionPage(mission, { share: share("plf") })), /le Gouvernement prévoit d'en consacrer 571 €/);
+  assert.match(text(renderMissionPage(mission, { share: share("lfi") })), /le Parlement a voté d'en consacrer 571 €/);
+});
+
+test("the sitemap lists /budget only when the shares exist", () => {
+  assert.deepEqual(budgetSitemapPaths(["justice"], true), ["/budget", "/budget/justice"]);
+  assert.deepEqual(budgetSitemapPaths(["justice"], false), ["/budget/justice"]);
+  assert.deepEqual(budgetSitemapPaths(null, true), []);
+});
+
+test("a note that is not an execution note does not claim to be about executed accounts", () => {
+  const analytics = new Analytics(analyticsFixturePath(), { courtRecommendationsPublished: true });
+  const mission = analytics.missionPage(ECOLOGIE);
+  assert.ok(mission);
+  const other = { ...mission, notes: mission.notes.map((note) => ({ ...note, kind: "autre" })) };
+  const plain = text(sectionOf(renderMissionPage(other), "h-cour"));
+  assert.match(plain, /Elle porte sur l'exercice 2024\./);
+  assert.doesNotMatch(plain, /tel qu'il a été exécuté/);
+});
+
+test("links to a note PDF or an amendment keep only http(s) addresses", () => {
+  const analytics = new Analytics(analyticsFixturePath(), { courtRecommendationsPublished: true });
+  const mission = analytics.missionPage(ECOLOGIE);
+  assert.ok(mission);
+  const bad = {
+    ...mission,
+    notes: mission.notes.map((note) => ({ ...note, pdfUrl: "javascript:alert(1)", recommendations: [] })),
+    budgets: mission.budgets.map((budget) => ({ ...budget, amendments: budget.amendments.map((amendment) => ({ ...amendment, url: "javascript:alert(1)" })) })),
+  };
+  const html = renderMissionPage(bad as never);
+  assert.doesNotMatch(html, /href="javascript:/);
 });

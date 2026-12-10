@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { assertSemantic, REJECTED, rejectedDossierFixture, startTestApp } from "./helpers.ts";
 import type { AppConfig } from "../src/config.ts";
 import type { DossierPage, VoteKind } from "../src/analytics.ts";
-import { votesLead } from "../src/text-page.ts";
+import { courtLead, isFinanceBill, votesLead } from "../src/text-page.ts";
 
 async function page(uid: string, overrides: Partial<AppConfig> = {}) {
   const { request } = await startTestApp(overrides);
@@ -248,4 +248,22 @@ test("finance bill page lists its missions with links", async () => {
   assert.match(missions, /href="\/budget"/);
   const other = await page("DLR5L17N1");
   assert.doesNotMatch(other.html, /Les missions de ce budget/);
+});
+
+test("the court lead is a full sentence in every case", () => {
+  assert.equal(courtLead({ total: 0, items: [], amendments: 2 }), "Aucune phrase des débats en séance ne cite la Cour des comptes, mais l'exposé de 2 amendements la cite.");
+  assert.equal(courtLead({ total: 0, items: [], amendments: 1 }), "Aucune phrase des débats en séance ne cite la Cour des comptes, mais l'exposé d'un amendement la cite.");
+  assert.equal(courtLead({ total: 1, items: [1], amendments: 0 }), "1 phrase des débats en séance cite la Cour des comptes ou une chambre régionale des comptes.");
+  assert.match(courtLead({ total: 2, items: [1, 2], amendments: 1 }), /, comme l'exposé d'un amendement\.$/);
+});
+
+test("the missions block is for initial finance bills only", () => {
+  const bill = (title: string) => isFinanceBill({ procedure: "Projet de loi de finances", title } as never);
+  assert.equal(bill("Projet de loi de finances pour 2027"), true);
+  assert.equal(bill("PROJET DE LOI DE FINANCES POUR 2027"), true);
+  assert.equal(bill("Projet de loi de finances rectificative pour 2026"), false);
+  assert.equal(bill("Projet de loi de finances de fin de gestion pour 2026"), false);
+  assert.equal(bill("Projet de loi portant approbation des comptes de l'année 2025"), false);
+  assert.equal(bill("Projet de loi de financement de la sécurité sociale pour 2027"), false);
+  assert.equal(bill("Proposition de loi de finances pour 2027"), false);
 });

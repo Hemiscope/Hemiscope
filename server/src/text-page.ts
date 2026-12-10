@@ -476,9 +476,9 @@ export type TextExtras = {
   missions?: Array<{ slug: string; label: string }> | null;
 };
 
-// A finance bill (initial or amending) votes the credits of the budget's missions.
+// An initial finance bill (not an amending, end-of-management, approval or social security bill) votes the credits of the budget's missions.
 export function isFinanceBill(page: Pick<DossierPage, "procedure" | "title">): boolean {
-  return /\bloi de finances\b/i.test(page.procedure || "") || /^projet de loi de finances\b/i.test(page.title || "");
+  return /^projet de loi de finances pour\b/i.test((page.title || "").trim());
 }
 
 export const MISSIONS_TITLE = "Les missions de ce budget";
@@ -523,8 +523,9 @@ export function courtLead(court: { total: number; items: unknown[]; amendments: 
   const said = court.total
     ? `${plural(court.total, "phrase des débats en séance cite", "phrases des débats en séance citent")} la Cour des comptes ou une chambre régionale des comptes`
     : "Aucune phrase des débats en séance ne cite la Cour des comptes";
+  const amendments = court.amendments === 1 ? "d'un amendement" : `de ${court.amendments} amendements`;
   const filed = court.amendments
-    ? `${court.total ? ", comme l'exposé de" : " ; l'exposé de"} ${plural(court.amendments, "amendement", "amendements")}`
+    ? (court.total ? `, comme l'exposé ${amendments}` : `, mais l'exposé ${amendments} la cite`)
     : "";
   const shown = court.items.length < court.total ? ` Les ${court.items.length} plus récentes :` : "";
   return `${said}${filed}.${shown}`;

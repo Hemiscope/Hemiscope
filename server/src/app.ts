@@ -1233,7 +1233,7 @@ export async function createApp(config: AppConfig) {
       const analytics = openAnalytics(config.analyticsPath);
       const lastmod = analytics?.meta.lastDate || "";
       const paths = kind === "budget"
-        ? budgetSitemapPaths(analytics ? analytics.missions().filter((mission) => analytics.missionPage(mission.slug)?.indexable).map((mission) => mission.slug) : null)
+        ? budgetSitemapPaths(analytics ? analytics.missions().filter((mission) => analytics.missionPage(mission.slug)?.indexable).map((mission) => mission.slug) : null, Boolean(analytics?.budgetShares()))
         : sitemapPaths(kind, kind === "pages" ? null : analytics?.indexableFiches() || null);
       return textResponse(sitemapPart(kind, config.baseURL, paths.map((path) => ({ path, lastmod }))), "application/xml; charset=utf-8");
     });
