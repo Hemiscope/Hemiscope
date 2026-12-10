@@ -431,13 +431,15 @@ class Builder:
             deputy = amendment.author_kind == "deputy"
             cursor = self.db.execute(
                 "INSERT OR IGNORE INTO amendments (uid, number, dossier_uid, text_ref, author_kind, pid, party,"
-                " article, status, filed_on, summary, state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " article, status, filed_on, summary, state, mission, mission_code, credits_moved)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     amendment.uid, amendment.number, reference.document_to_dossier.get(amendment.text_ref, ""),
                     amendment.text_ref, amendment.author_kind,
                     by_acteur.get(amendment.author_acteur) if deputy else None,
                     party_of(amendment.author_acteur, amendment.filed_on) if deputy else "",
                     amendment.article, amendment.status, amendment.filed_on, amendment.summary, amendment.state,
+                    amendment.mission, amendment.mission_code, amendment.credits_moved,
                 ),
             )
             if cursor.rowcount != 1:
@@ -494,6 +496,12 @@ class Builder:
             ),
             "amendment_group": (
                 "SELECT COUNT(*) FILTER (WHERE party != ''), COUNT(*) FROM amendments WHERE author_kind = 'deputy'"
+            ),
+            # The budget amendments (état B, written "ÉTAT B" or "ETAT B", sometimes followed by a title)
+            # that name the mission they change.
+            "amendment_mission": (
+                "SELECT COUNT(*) FILTER (WHERE mission != ''), COUNT(*) FROM amendments"
+                " WHERE article LIKE 'ÉTAT B%' OR article LIKE 'ETAT B%'"
             ),
             "question_author": "SELECT COUNT(*) FILTER (WHERE pid IS NOT NULL), COUNT(*) FROM questions",
         }

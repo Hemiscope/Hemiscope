@@ -54,7 +54,7 @@ WRITTEN_QUESTION, GOVERNMENT_QUESTION = (
     question_from_json(json.loads((OPEN_DATA_AMENDMENTS / name).read_text(encoding="utf-8"))) for name in QUESTION_FILES
 )
 COVERAGE_KEYS = {
-    "vote_dossier", "speech_dossier", "amendment_dossier", "amendment_author", "amendment_group", "question_author",
+    "vote_dossier", "speech_dossier", "amendment_dossier", "amendment_author", "amendment_group", "amendment_mission", "question_author",
 }
 
 
@@ -125,6 +125,18 @@ class AmendmentTests(unittest.TestCase):
         coverage = self.builder.join_coverage()
         self.assertEqual(coverage["amendment_author"], {"matched": 1, "total": 1})
         self.assertEqual(coverage["amendment_group"], {"matched": 1, "total": 1})
+
+    def test_budget_mission_and_credits_are_stored_and_covered(self) -> None:
+        budget = amendment_from_json(
+            json.loads((Path(__file__).parent / "fixtures" / "amendments" / "etat_b.json").read_text(encoding="utf-8"))
+        )
+        self.builder.add_amendments(
+            [budget, replace(budget, uid="Y", mission="", mission_code=""), replace(budget, uid="Z", article="ETAT B")],
+            self.reference,
+        )
+        row = self.db.execute("SELECT mission, mission_code, credits_moved FROM amendments WHERE uid = ?", (budget.uid,)).fetchone()
+        self.assertEqual(row, ("Recherche et enseignement supérieur", "RA", 19_691_707))
+        self.assertEqual(self.builder.join_coverage()["amendment_mission"], {"matched": 2, "total": 3})
 
     def test_coverage_has_every_join_even_on_an_empty_database(self) -> None:
         coverage = self.builder.join_coverage()

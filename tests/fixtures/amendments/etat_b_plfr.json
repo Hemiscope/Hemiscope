@@ -1,0 +1,198 @@
+{
+ "amendement": {
+  "@xmlns": "http://schemas.assemblee-nationale.fr/referentiel",
+  "uid": "AMANR5L17PO838901BTC3490P0D1N000001",
+  "chronotag": "1795544794463",
+  "legislature": "17",
+  "identification": {
+   "numeroLong": "1",
+   "numeroOrdreDepot": "1",
+   "prefixeOrganeExamen": "AN",
+   "numeroRect": "0"
+  },
+  "examenRef": "EXANR5L17PO838901BTC3490P0D1",
+  "texteLegislatifRef": "PRJLANR5L17BTC3490",
+  "triAmendement": "eaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaae",
+  "cardinaliteAmdtMultiples": "1",
+  "amendementParentRef": {
+   "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+   "@xsi:nil": "true"
+  },
+  "signataires": {
+   "auteur": {
+    "typeAuteur": "Gouvernement",
+    "gouvernementRef": "PO873634",
+    "acteurRef": {
+     "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+     "@xsi:nil": "true"
+    },
+    "groupePolitiqueRef": {
+     "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+     "@xsi:nil": "true"
+    },
+    "auteurRapporteurOrganeRef": {
+     "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+     "@xsi:nil": "true"
+    }
+   },
+   "cosignataires": {
+    "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+    "@xsi:nil": "true"
+   },
+   "suffixe": {
+    "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+    "@xsi:nil": "true"
+   },
+   "libelle": "Auteur"
+  },
+  "pointeurFragmentTexte": {
+   "partieAmendableRef": {
+    "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+    "@xsi:nil": "true"
+   },
+   "division": {
+    "titre": "ÉTAT B",
+    "articleDesignationCourte": "ART. 5",
+    "articleDesignation": "ARTICLE 5",
+    "type": "ANNEXE",
+    "avant_A_Apres": "A",
+    "divisionRattachee": "ARTICLE 5",
+    "articleAdditionnel": "false",
+    "chapitreAdditionnel": "false",
+    "urlDivisionTexteVise": "/17/textes/3490.asp#D_Etat_B"
+   },
+   "missionVisee": {
+    "codeEtat": "B",
+    "codeMissionMinefi": "OA",
+    "libelleMission": "Outre-mer",
+    "missionRef": "4003"
+   }
+  },
+  "corps": {
+   "cartoucheInformatif": {
+    "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+    "@xsi:nil": "true"
+   },
+   "contenuAuteur": {
+    "dispositifAmdtCreditPLFR": {
+     "listeProgrammes": {
+      "programme": [
+       {
+        "libelle": "Emploi outre-mer",
+        "programmeRef": "885593",
+        "autorisationEngagementSupplementaire": "-300000",
+        "creditPaiementSupplementaire": "61000000",
+        "autorisationEngagementAnnule": "0",
+        "creditPaiementAnnule": "0",
+        "action": "modification",
+        "lignesCredits": {
+         "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+         "@xsi:nil": "true"
+        }
+       },
+       {
+        "libelle": "Conditions de vie outre-mer",
+        "programmeRef": "885595",
+        "autorisationEngagementSupplementaire": "0",
+        "creditPaiementSupplementaire": "0",
+        "autorisationEngagementAnnule": "-300000",
+        "creditPaiementAnnule": "0",
+        "action": "modification",
+        "lignesCredits": {
+         "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+         "@xsi:nil": "true"
+        }
+       }
+      ]
+     },
+     "totalAE": {
+      "supplementaire": "-300000",
+      "annule": "-300000",
+      "solde": "0"
+     },
+     "totalCP": {
+      "supplementaire": "61000000",
+      "annule": "0",
+      "solde": "61000000"
+     },
+     "cpEgalAe": "false"
+    },
+    "avantAppel": {
+     "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+     "@xsi:nil": "true"
+    },
+    "exposeSommaire": "<p>Texte réduit pour le test.</p>",
+    "annexeExposeSommaire": {
+     "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+     "@xsi:nil": "true"
+    }
+   }
+  },
+  "cycleDeVie": {
+   "dateDepot": "2026-11-24",
+   "datePublication": "2026-11-24",
+   "soumisArticle40": "false",
+   "etatDesTraitements": {
+    "etat": {
+     "code": "DI",
+     "libelle": "Discuté"
+    },
+    "sousEtat": {
+     "code": "DI",
+     "libelle": "Adopté"
+    }
+   },
+   "dateSort": "2026-11-24T19:26:06+01:00",
+   "sort": "Adopté"
+  },
+  "representations": {
+   "representation": {
+    "nom": "PDF",
+    "typeMime": {
+     "type": "application",
+     "subType": "PDF"
+    },
+    "statutRepresentation": {
+     "verbatim": "true",
+     "canonique": "true",
+     "officielle": "true",
+     "transcription": "false",
+     "enregistrement": "false"
+    },
+    "repSource": {
+     "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+     "@xsi:nil": "true"
+    },
+    "offset": {
+     "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+     "@xsi:nil": "true"
+    },
+    "contenu": {
+     "documentURI": "/base/AMANR5L17PO838901BTC3490P0D1N000001?format=pdf"
+    },
+    "dateDispoRepresentation": {
+     "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+     "@xsi:nil": "true"
+    }
+   }
+  },
+  "seanceDiscussionRef": {
+   "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+   "@xsi:nil": "true"
+  },
+  "article99": "false",
+  "loiReference": {
+   "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+   "@xsi:nil": "true"
+  },
+  "discussionCommune": {
+   "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+   "@xsi:nil": "true"
+  },
+  "discussionIdentique": {
+   "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+   "@xsi:nil": "true"
+  },
+  "accordGouvernementDepotHorsDelai": "Sans objet"
+ }
+}

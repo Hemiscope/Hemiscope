@@ -172,7 +172,9 @@ CREATE TABLE amendments (
   aid INTEGER PRIMARY KEY, uid TEXT UNIQUE NOT NULL, number TEXT NOT NULL, dossier_uid TEXT NOT NULL,
   text_ref TEXT NOT NULL, author_kind TEXT NOT NULL, pid INTEGER, party TEXT NOT NULL,
   article TEXT NOT NULL, status TEXT NOT NULL, filed_on TEXT NOT NULL, summary TEXT NOT NULL,
-  state TEXT NOT NULL
+  state TEXT NOT NULL,
+  -- Budget amendments: the mission aimed at (missionVisee) and the euros moved (sum of positive CP).
+  mission TEXT NOT NULL DEFAULT '', mission_code TEXT NOT NULL DEFAULT '', credits_moved INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX amendments_dossier ON amendments (dossier_uid);
 CREATE INDEX amendments_pid ON amendments (pid);
