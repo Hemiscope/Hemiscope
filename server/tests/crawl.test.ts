@@ -157,6 +157,8 @@ test("llms.txt names no model and links the method", async () => {
     assert.ok(body.includes(`${ORIGIN}${template}`), template);
     assert.ok(body.includes(`${ORIGIN}${template}.md`), `${template}.md`);
   }
+  assert.ok(body.includes(`${ORIGIN}/budget`), "the budget index is listed");
+  assert.ok(body.includes(`${ORIGIN}/budget/<mission>`), "the mission pages are listed");
   assert.match(body, /CC BY-SA 4\.0/);
   assert.match(body, /Licence Ouverte 2\.0/);
   assert.doesNotMatch(body, /deepseek|mistral|openrouter|typesafe|jev|gpt|openai|claude|anthropic|gemini|llama/i);

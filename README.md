@@ -263,12 +263,22 @@ Open http://127.0.0.1:8000.
   the home page's latest vote and the agenda's texts link to them; the older
   `/hemicycle?scrutin=N` and `/hemicycle?depute=<id>` addresses keep working
   and name the fiche as their canonical address when it exists.
+- Budget pages, also rendered from `analytics.sqlite`, free and kept a day at the edge: `/budget` (« Où vont
+  1 000 € de dépenses de l'État »: the general budget's payment credits of the latest finance law or bill, one
+  line per mission, rounded by largest remainder to exactly 1 000 €) and `/budget/<mission>` (one page per
+  mission code: what it funds, credits proposed, voted and spent, accounting charges kept apart, performance
+  indicators as the administration publishes them, the Cour des comptes notes and recommendations, and the
+  état B amendments filed on the mission, identical ones shown once). The « Budget » link of the menu appears
+  only when the database holds missions. A mission page is indexed when the mission is in the general budget or
+  has amendments or notes, otherwise `noindex, follow`; the recommendations stay hidden until
+  `COURT_RECOMMENDATIONS_PUBLISHED=1` (see the variable table below). The method, with the three automatic methods and their
+  measured precision, is on `/methode#budget`.
 - Robots: `/robots.txt` (everything allowed but `/api/`, `/admin` and
   `/desabonnement`, no rule of its own for AI crawlers), `/sitemap.xml` (an
-  index of `/sitemap-pages.xml`, `-deputes`, `-textes` and `-scrutins`, which
+  index of `/sitemap-pages.xml`, `-deputes`, `-textes`, `-scrutins` and `-budget`, which
   list only the indexed fiches, from `Analytics.indexableFiches()`, the same
   rule as each fiche's `meta robots`) and `/llms.txt` (what the site is, the
-  fiche address templates, the method page and the licences: contents
+  fiche and budget address templates, the method page and the licences: contents
   CC BY-SA 4.0, data Licence Ouverte 2.0). All three are kept a day at the
   edge; the purge after each data refresh updates the sitemap. Declare
   `https://hemiscope.fr/sitemap.xml` in Google Search Console and Bing

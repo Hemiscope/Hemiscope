@@ -85,6 +85,8 @@ Les fiches sont servies en HTML complet, sans JavaScript, et chacune a une varia
 - Scrutin : ${origin}/scrutin/<numéro> (Markdown : ${origin}/scrutin/<numéro>.md) : le décompte, la position de chaque groupe et le vote de chaque député·e.
 - Texte : ${origin}/texte/<identifiant> (Markdown : ${origin}/texte/<identifiant>.md) : le parcours d'un dossier législatif, ses débats et ses scrutins. L'identifiant est celui du dossier à l'Assemblée (DLR5L17N...).
 - Député·e : ${origin}/depute/<identifiant> (Markdown : ${origin}/depute/<identifiant>.md) : prises de parole, votes publics et votes sur l'ensemble d'un texte.
+- [Budget](${origin}/budget) : où vont 1 000 € de dépenses de l'État, mission par mission (budget général, crédits de paiement).
+- Mission : ${origin}/budget/<mission> : ce que l'État prévoit et dépense pour la mission, les notes de la Cour des comptes et les amendements déposés sur elle. La Cour constate, Hemiscope relie : aucun classement.
 - [Plan du site](${origin}/sitemap.xml) : toutes les fiches indexées.
 - [Agenda](${origin}/agenda) : les séances et auditions à venir.
 
@@ -92,5 +94,6 @@ Les fiches sont servies en HTML complet, sans JavaScript, et chacune a une varia
 
 - Contenus de Hemiscope : Creative Commons CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/deed.fr). Citez Hemiscope et l'adresse de la fiche.
 - Données de l'Assemblée nationale : Licence Ouverte 2.0 (https://www.etalab.gouv.fr/licence-ouverte-open-licence/).
+- Données de l'État (data.economie.gouv.fr) : Licence Ouverte 2.0. Notes de la Cour des comptes (ccomptes.fr) : source nommée, document identifié, sens inchangé.
 `;
 }

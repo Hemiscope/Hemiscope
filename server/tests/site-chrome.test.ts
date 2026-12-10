@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
+import { copyFileSync, mkdtempSync } from "node:fs";
+import os from "node:os";
+import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { siteFooter, siteHeader, sitePageOf } from "../src/site-chrome.ts";
-import { startTestApp } from "./helpers.ts";
+import { analyticsFixturePath, startTestApp } from "./helpers.ts";
 
 const DASHBOARD = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "dashboard");
 
@@ -190,4 +193,23 @@ test("the footer follows the header: full width on the tool, centred elsewhere",
   assert.doesNotMatch(siteFooter("votes", true), wide);
   const css = readFileSync(path.join(DASHBOARD, "styles.css"), "utf8");
   assert.match(css, /\.site-foot--app \.site-foot-in[^{]*\{[^}]*width:\s*calc\(100% - 2 \* var\(--app-gutter\)\)/);
+});
+
+test("the Budget link is in the menu only when the data holds missions", async () => {
+  const withBudget = mainNav(await (await (await startTestApp()).request("/methode")).text());
+  assert.match(withBudget, /<a href="\/budget"[^>]*data-nav="budget">Budget<\/a>/);
+  assert.equal((await (await startTestApp()).request("/budget")).status, 200);
+
+  const copy = path.join(mkdtempSync(path.join(os.tmpdir(), "polititia-nobudget-")), "analytics.sqlite");
+  copyFileSync(analyticsFixturePath(), copy);
+  const db = new DatabaseSync(copy);
+  db.exec("DELETE FROM missions");
+  db.close();
+  const { request } = await startTestApp({ analyticsPath: copy });
+  for (const url of ["/", "/methode", "/hemicycle"]) {
+    assert.doesNotMatch(mainNav(await (await request(url)).text()), /Budget/, url);
+  }
+  // Pure header function: no link unless asked.
+  assert.doesNotMatch(siteHeader("methode"), /href="\/budget"/);
+  assert.match(siteHeader("budget", false, true), /<a href="\/budget" aria-current="page" data-nav="budget">Budget<\/a>/);
 });

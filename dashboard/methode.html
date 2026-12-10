@@ -33,6 +33,7 @@
             <li><a href="#positions">Les positions estimées</a></li>
             <li><a href="#agenda">L’agenda</a></li>
             <li><a href="#auditions">Les auditions</a></li>
+            <li><a href="#budget">Budget et Cour des comptes</a></li>
             <li><a href="#limites">Les limites</a></li>
           </ol>
         </nav>
@@ -337,8 +338,106 @@
         </ul>
       </section>
 
+      <section class="page-card" id="budget">
+        <h2>10. Budget et Cour des comptes</h2>
+        <p>
+          La page <a href="/budget">Où vont 1 000 € de dépenses de l’État</a> et une page par mission budgétaire relient
+          trois choses : ce que l’État prévoit et dépense, ce que la Cour des comptes constate, et ce que les député·es
+          proposent par amendement. La Cour constate, Hemiscope relie : aucun texte d’Hemiscope ne qualifie un constat, et
+          aucun classement n’est fait entre missions, groupes ou député·es.
+        </p>
+        <h3>Les sources</h3>
+        <ul>
+          <li><strong>Amendements :</strong> la mission visée et les crédits déplacés viennent des amendements
+            eux-mêmes, publiés par l’Assemblée nationale en données ouvertes
+            (<a href="https://data.assemblee-nationale.fr" rel="noopener">data.assemblee-nationale.fr</a>). Chaque
+            amendement renvoie à sa page sur le site de l’Assemblée.</li>
+          <li><strong>Interventions :</strong> les passages où un·e député·e cite la Cour des comptes viennent des comptes
+            rendus officiels de séance, et renvoient à l’intervention.</li>
+          <li><strong>Dépenses de l’État et objectifs :</strong> les charges comptables de chaque mission (balances des
+            comptes de l’État) et les indicateurs de performance viennent de
+            <a href="https://data.economie.gouv.fr" rel="noopener">data.economie.gouv.fr</a>, sous
+            <a href="https://www.etalab.gouv.fr/licence-ouverte-open-licence/" rel="noopener">Licence Ouverte 2.0</a>,
+            mis à jour chaque semaine.</li>
+          <li><strong>Crédits proposés, votés et dépensés :</strong> ils viennent des fichiers publiés par
+            <a href="https://www.budget.gouv.fr" rel="noopener">budget.gouv.fr</a>. Ce site refuse les téléchargements
+            automatiques : le mainteneur les télécharge à la main, deux fois par an, en octobre pour le projet de loi de
+            finances et en avril pour la loi relative aux résultats de la gestion. Les fichiers actuellement en place sont
+            ceux du projet de loi de finances pour 2026 (octobre 2025) et de la loi relative aux résultats de la gestion
+            2025 (avril 2026). Chaque montant renvoie à la page du fichier dont il vient. Tant qu’un fichier plus récent n’a
+            pas été déposé, c’est celui-ci qui sert.</li>
+          <li><strong>Notes de la Cour des comptes :</strong> les notes d’exécution budgétaire et leurs recommandations sont
+            collectées sur <a href="https://www.ccomptes.fr" rel="noopener">ccomptes.fr</a>. Les conditions de réutilisation
+            sont respectées : la source est nommée, le document est identifié (titre, exercice, lien vers le PDF) et son
+            sens n’est pas altéré. La date affichée pour une note est celle où la Cour a mis la page en ligne, pas
+            forcément celle de sa rédaction : une note porte sur un exercice passé, jamais sur le budget en discussion.</li>
+        </ul>
+        <h3>Comment « 1 000 € » est calculé</h3>
+        <ul>
+          <li><strong>Le périmètre :</strong> le budget général de l’État seulement, en crédits de paiement, ceux que
+            l’État peut effectivement payer dans l’année. Ce sont les crédits de la loi de finances la plus récente, ou,
+            à défaut, du projet de loi déposé par le Gouvernement ; la page dit lequel, et quelle année. Les budgets
+            annexes et les comptes spéciaux sont écartés : ils ont leurs propres recettes et ne se comparent pas.</li>
+          <li><strong>L’arrondi :</strong> la part de chaque mission est arrondie à l’euro selon la méthode du plus grand
+            reste : on arrondit chaque part à l’euro inférieur, puis on ajoute un euro aux parts qui avaient le plus
+            fort reste jusqu’à ce que le total fasse exactement 1 000 €.</li>
+          <li><strong>Ce qui n’est pas un service :</strong> « Remboursements et dégrèvements » (impôts rendus aux
+            contribuables) et « Engagements financiers de l’État » (dont les intérêts de la dette) figurent dans la liste
+            parce qu’ils sont des missions du budget général et qu’ils pèsent sur le total, mais ils ne financent pas un
+            service public. La page l’explique avant la liste, pour que la somme des 1 000 € reste complète.</li>
+        </ul>
+        <h3>Charges et crédits : deux choses différentes</h3>
+        <p>
+          Les <strong>crédits</strong> sont ce que le Parlement autorise, puis ce que l’État engage et paie. Les
+          <strong>charges</strong> sont ce que la comptabilité de l’État enregistre sur l’exercice, selon les règles
+          des comptes de l’État. Les deux ne se superposent pas : ils ne sont jamais mis dans un même tableau
+          ni soustraits l’un de l’autre, et chaque tableau dit de quoi il parle.
+        </p>
+        <h3>Les indicateurs de performance</h3>
+        <p>
+          Chaque mission publie des objectifs chiffrés. Le statut affiché (atteint, amélioré, non amélioré, donnée non
+          renseignée) est celui de l’administration, relayé tel qu’elle l’a publié : Hemiscope ne le recalcule pas. Quand un
+          statut est publié sans résultat chiffré, la page écrit « résultat non chiffré » plutôt que de laisser croire à un
+          zéro.
+        </p>
+        <h3>Les trois méthodes automatiques et leur mesure</h3>
+        <p>
+          Trois étapes sont automatiques, sans IA dans leur fonctionnement : ce sont des règles écrites, lisibles dans le
+          code. Chacune ne sort que si sa précision atteint 85 % sur au moins 100 résultats tirés au hasard. Un juge IA
+          note l’échantillon entier ; une personne relit seulement les cas où le juge et la méthode ne sont pas d’accord.
+          L’échantillon, le juge et le taux sont publiés ici.
+        </p>
+        <ul>
+          <li><strong>Amendement vers mission :</strong> la mission est celle que l’amendement déclare lui-même (champ
+            « mission visée » de l’Assemblée), reliée à la mission des comptes de l’État par son code. Seuls les
+            amendements sur l’état B (répartition des crédits par mission) comptent sur une page mission. <em>Mesure en
+            cours, publiée ici avant l’affichage.</em></li>
+          <li><strong>Citations de la Cour dans les débats :</strong> une phrase est retenue quand elle nomme la Cour des
+            comptes française ; la Cour des comptes européenne n’est pas comptée, une chambre régionale ou territoriale
+            l’est et est indiquée comme telle. <em>Mesure en cours, publiée ici avant l’affichage.</em></li>
+          <li><strong>Recommandations de la Cour :</strong> le texte de chaque recommandation est extrait du PDF de la note.
+            <em>Mesure en cours : tant qu’elle n’est pas publiée ici avec un taux d’au moins 85 %, les recommandations ne
+            sont pas affichées.</em> Les notes elles-mêmes (titre, exercice, lien vers le PDF) le sont.</li>
+        </ul>
+        <p>Limites connues du texte extrait des PDF :</p>
+        <ul>
+          <li>Un mot coupé en fin de ligne est recollé selon une règle simple : le trait d’union est gardé devant une
+            majuscule, un chiffre ou un préfixe connu (« sous- », « non- », « contre- »…), sinon il est supprimé. Une
+            erreur est possible sur un mot rare.</li>
+          <li>Certains PDF espacent les lettres d’un mot ; le texte est cité tel qu’extrait, sans correction, pour rester
+            mot pour mot. Chaque recommandation renvoie à la page exacte du PDF, où l’on peut vérifier la citation.</li>
+        </ul>
+        <h3>Les amendements sans mission</h3>
+        <p>
+          Un amendement dont la mission n’est pas renseignée (champ vide, amendement de crédits hors état B) reste sans
+          mission : il n’est compté sur aucune page mission, et Hemiscope ne devine pas la mission d’après son texte. Le
+          nombre d’amendements concernés est donné dans le tableau de couverture ci-dessous (§ 11), ligne « Amendements de
+          l’état B reliés à une mission ».
+        </p>
+      </section>
+
       <section class="page-card" id="limites">
-        <h2>10. Les limites</h2>
+        <h2>11. Les limites</h2>
         <ul>
           <li>Seule la parole en séance publique est analysée : les travaux en commission ne sont pas pris en compte.
             Les amendements et les questions (écrites, orales, au gouvernement) entrent dans le périmètre des données
@@ -374,6 +473,6 @@
     </main>
 
     <!-- site-footer -->
-    <script src="pages.js?v=pages-3"></script>
+    <script src="pages.js?v=pages-4"></script>
   </body>
 </html>

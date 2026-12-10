@@ -65,6 +65,9 @@
     ["amendment_dossier", "Amendements reliés à leur dossier"],
     ["amendment_author", "Amendements de député reliés à leur auteur"],
     ["amendment_group", "Amendements de député reliés à un groupe"],
+    ["amendment_mission", "Amendements de l’état B reliés à une mission"],
+    ["court_citations", "Mentions de « Cour des comptes » retenues comme citations de la Cour française"],
+    ["court_notes", "Notes de la Cour reliées à une mission"],
     ["question_author", "Questions reliées à leur auteur"],
   ];
   const nf = new Intl.NumberFormat("fr-FR");
