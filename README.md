@@ -479,6 +479,7 @@ Environment (`server/.env`):
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Optional captcha on the email form (both or neither) |
 | `ANALYTICS_DB_PATH` | Defaults to `analysis_outputs/analytics.sqlite` |
 | `DASHBOARD_DATA_PATH`, `DATA_DIR` | First-load bundle and server data directory |
+| `COURT_RECOMMENDATIONS_PUBLISHED` | Shows the Cour des comptes recommendations on mission pages. Hidden by default; set to `1` only once the Méthode page publishes a precision of at least 85 % |
 | `COMMUNES_PATH` | Commune table for « Trouver mon député » (default `dashboard/data/communes.json`) |
 | `AGENDA_DB_URL` | Where the server downloads `agenda.sqlite.gz` (https). Production defaults to the `data` release of this repository; `off` disables the download. Unset elsewhere |
 | `AGENDA_DB_PATH` | The agenda database (default `DATA_DIR/agenda.sqlite` when downloading, else `analysis_outputs/agenda.sqlite`) |

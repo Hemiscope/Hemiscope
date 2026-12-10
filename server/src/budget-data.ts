@@ -103,7 +103,7 @@ export type BudgetShares = {
   items: Array<{ slug: string; label: string; plain: string; cp: number; per1000: number }>;
 };
 
-type MissionRow = { code: string; label: string; slug: string; purpose: string; purposeYear: number; plain: string };
+type MissionRow = { code: string; label: string; slug: string; purpose: string; purposeYear: number; plain: string; generalBudget: number };
 type AmendmentRow = {
   aid: number;
   uid: string;
@@ -118,6 +118,16 @@ type AmendmentRow = {
   creditsMoved: number;
   name: string | null;
 };
+
+// Lower case, accents removed: the order of the finance bill's list.
+function foldLabel(label: string): string {
+  return label.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+}
+
+// The amendments table holds no author name: a deputy who never spoke has no politicians row.
+function authorLabel(kind: string): string {
+  return kind === "government" ? "Gouvernement" : kind === "committee" ? "Commission" : "Député·e";
+}
 
 export class BudgetData {
   private readonly db: DatabaseSync;
@@ -194,11 +204,11 @@ export class BudgetData {
     if (rows.length === 0 || totalCp <= 0) {
       return null;
     }
-    const exact = rows.map((row) => (row.cp * 1000) / totalCp);
-    const per1000 = exact.map((value) => Math.floor(value));
+    // Integer math (cp * 1000 stays far below 2^53): no floating-point rounding in the remainders.
+    const per1000 = rows.map((row) => Math.floor((row.cp * 1000) / totalCp));
     let missing = 1000 - per1000.reduce((sum, value) => sum + value, 0);
-    const byRemainder = exact
-      .map((value, index) => ({ index, remainder: value - Math.floor(value) }))
+    const byRemainder = rows
+      .map((row, index) => ({ index, remainder: (row.cp * 1000) % totalCp }))
       .sort((a, b) => b.remainder - a.remainder || a.index - b.index);
     for (const { index } of byRemainder) {
       if (missing <= 0) {
@@ -218,8 +228,8 @@ export class BudgetData {
 
   // -- missions -------------------------------------------------------------
 
-  // The missions of the general budget with what each carries. Order: ascending mission code, the
-  // order of the State's accounts (the data holds no other order); never by count.
+  // The missions of the general budget with what each carries. Order: alphabetical by label, accents
+  // folded (the finance bill's état B lists missions alphabetically); never by count.
   missions(): Array<{ slug: string; label: string; amendments: number; notes: number }> {
     if (!this.hasMissions) {
       return [];
@@ -240,7 +250,9 @@ export class BudgetData {
         notes.set(row.slug, row.n);
       }
     }
-    return this.rows<{ slug: string; label: string }>("SELECT slug, label FROM missions WHERE general_budget = 1 ORDER BY code").map((row) => ({
+    return this.rows<{ slug: string; label: string }>("SELECT slug, label FROM missions WHERE general_budget = 1 ORDER BY code")
+      .sort((a, b) => foldLabel(a.label).localeCompare(foldLabel(b.label), "fr") || a.slug.localeCompare(b.slug))
+      .map((row) => ({
       slug: row.slug,
       label: row.label,
       amendments: amendments.get(row.slug) || 0,
@@ -253,7 +265,7 @@ export class BudgetData {
       return null;
     }
     const mission = this.rows<MissionRow>(
-      "SELECT code, label, slug, purpose, purpose_year AS purposeYear, plain FROM missions WHERE slug = ?",
+      "SELECT code, label, slug, purpose, purpose_year AS purposeYear, plain, general_budget AS generalBudget FROM missions WHERE slug = ?",
       slug,
     )[0];
     if (!mission) {
@@ -275,8 +287,8 @@ export class BudgetData {
       slug: mission.slug,
       code: mission.code,
       label: mission.label,
-      // A page carries Hemiscope's own counts (amendments) or the Cour's notes: indexed with either, else noindex.
-      indexable: budgets.length > 0 || notes.length > 0,
+      // A general-budget mission carries our own aggregates (credits, share per 1,000, charges); any other page needs amendments or notes, else noindex.
+      indexable: mission.generalBudget === 1 || budgets.length > 0 || notes.length > 0,
       purpose: mission.purpose ? { text: mission.purpose, year: mission.purposeYear } : null,
       charges,
       credits,
@@ -401,7 +413,7 @@ export class BudgetData {
             }
           };
           for (const filing of same) {
-            add({ name: filing.name || (filing.authorKind === "committee" ? "Commission" : "Gouvernement"), party: filing.party });
+            add({ name: filing.name || authorLabel(filing.authorKind), party: filing.party });
           }
           for (const filing of same) {
             (cosigners.get(filing.aid) || []).forEach(add);

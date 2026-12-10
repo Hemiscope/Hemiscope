@@ -153,8 +153,50 @@ test("mission with notes only is indexable, with nothing is not", () => {
   assert.deepEqual(empty.notes, []);
   assert.deepEqual(empty.budgets, []);
   assert.equal(empty.purpose, null);
-  const noNote = modified((db) => db.exec("DELETE FROM court_notes WHERE mission_slug = 'culture'")).missionPage(BUDGET_SLUGS.culture);
-  assert.equal(noNote?.indexable, false);
+});
+
+test("a general-budget mission with no amendment and no note is indexable, a special account with nothing is not", () => {
+  const bare = modified((db) => db.exec("DELETE FROM court_notes WHERE mission_slug = 'culture'"));
+  const culture = bare.missionPage(BUDGET_SLUGS.culture);
+  assert.deepEqual([culture?.notes, culture?.budgets], [[], []]);
+  assert.equal(culture?.indexable, true);
+  assert.equal(bare.missionPage(BUDGET_SLUGS.special)?.indexable, false);
+});
+
+test("an amendment author who never spoke is not shown as the Government", () => {
+  const page = modified((db) =>
+    db.exec(`INSERT INTO amendments (aid, uid, number, dossier_uid, text_ref, author_kind, pid, party, article, status, filed_on, summary, state,
+      mission, mission_code, credits_moved, mission_slug) VALUES (90, 'AMANR5L17PO1N090', '1090', '${PLF_DOSSIER}', '', 'deputy', NULL, '', 'ÉTAT B',
+      'Rejeté', '2025-11-06', 'Un député muet.', 'DI', 'Écologie', 'EC', 0, '${BUDGET_SLUGS.ecologie}'),
+      (91, 'AMANR5L17PO1N091', '1091', '${PLF_DOSSIER}', '', 'government', NULL, '', 'ÉTAT B',
+      'Adopté', '2025-11-06', 'Le Gouvernement.', 'DI', 'Écologie', 'EC', 0, '${BUDGET_SLUGS.ecologie}'),
+      (92, 'AMANR5L17PO1N092', '1092', '${PLF_DOSSIER}', '', 'committee', NULL, '', 'ÉTAT B',
+      'Adopté', '2025-11-06', 'La commission.', 'DI', 'Écologie', 'EC', 0, '${BUDGET_SLUGS.ecologie}')`),
+  ).missionPage(BUDGET_SLUGS.ecologie);
+  const authorOf = (summary: string) => page?.budgets[0].amendments.find((a) => a.summary === summary)?.authors[0].name;
+  assert.equal(authorOf("Un député muet."), "Député·e");
+  assert.equal(authorOf("Le Gouvernement."), "Gouvernement");
+  assert.equal(authorOf("La commission."), "Commission");
+});
+
+test("missions are listed alphabetically, accents folded", () => {
+  const renamed = modified((db) => {
+    db.exec("UPDATE missions SET label = 'Défense' WHERE code = 'MJU'");
+    db.exec("UPDATE missions SET label = 'Enseignement scolaire' WHERE code = 'MCU'");
+  });
+  assert.deepEqual(renamed.missions().map((row) => row.label), ["Défense", "Écologie, développement et mobilité durables", "Enseignement scolaire"]);
+});
+
+test("equal credits share 1000 as 334, 333, 333 in code order, and a zero credit is left out", () => {
+  const equal = modified((db) => db.exec("UPDATE mission_credits SET cp = 3000000000 WHERE stage = 'lfi' AND year = 2026 AND code IN ('MEC', 'MJU', 'MCU')"));
+  assert.deepEqual(equal.budgetShares()?.items.map((item) => [item.slug, item.per1000]), [
+    [BUDGET_SLUGS.culture, 334],
+    [BUDGET_SLUGS.ecologie, 333],
+    [BUDGET_SLUGS.justice, 333],
+  ]);
+  const zero = modified((db) => db.exec("UPDATE mission_credits SET cp = 0 WHERE stage = 'lfi' AND year = 2026 AND code = 'MCU'")).budgetShares();
+  assert.deepEqual(zero?.items.map((item) => item.slug), [BUDGET_SLUGS.ecologie, BUDGET_SLUGS.justice]);
+  assert.equal(zero?.items.reduce((sum, item) => sum + item.per1000, 0), 1000);
 });
 
 test("notes come newest first with their recommendations word for word", () => {
