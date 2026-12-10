@@ -1,0 +1,429 @@
+import type { BudgetShares, MissionPage } from "./budget-data.ts";
+import type { DashboardBundle } from "./data.ts";
+import { breadcrumbLd, frenchDate, icon, iconSprite, notFoundPage, pageHead, sourcesSection } from "./fiche-parts.ts";
+import { escapeHtml } from "./mailer.ts";
+import { groupDot, partiesOf, partyOf, type Party } from "./vote-page.ts";
+
+// Server-rendered budget pages: /budget, where 1,000 euros of the State's spending go, and
+// /budget/<slug>, one page per mission of the budget (what Parliament voted, what the State
+// spent, the objectives it set itself, what the Cour des comptes found, what deputies
+// proposed). Everything is read, counted or quoted: no score, no ranking, no gap shown as a
+// fault. A section without data is not rendered. Class names match dashboard/budget.css.
+
+export const BUDGET_PAGE = "budget.html";
+const HEAD_SLOT = "<!-- head -->";
+const FICHE_SLOT = "<!-- fiche -->";
+const ICONS = ["chev", "ext", "arrow", "down", "doc", "quote"];
+const SUMMARY_MAX = 420;
+const LICENSE = "https://creativecommons.org/licenses/by-sa/4.0/";
+
+// Mission share as the route finds it in budgetShares(): absent for a mission outside the general budget.
+export type MissionShare = { per1000: number; plain: string; year: number; stage: "plf" | "lfi" };
+
+// Two missions are not spending on a public service: the index says so in one sentence each.
+const NOT_SERVICES: Array<[string, string]> = [
+  ["Remboursements et dégrèvements", "des impôts rendus ou annulés (trop-perçus, crédits d'impôt, dégrèvements)"],
+  ["Engagements financiers de l'État", "surtout les intérêts de la dette de l'État"],
+];
+
+const STAGE_LABEL: Record<"plf" | "lfi" | "executed", string> = {
+  plf: "Proposé par le Gouvernement",
+  lfi: "Voté par le Parlement",
+  executed: "Dépensé",
+};
+
+// Official performance statuses (projets et rapports annuels de performances), with their agreement.
+const STATUS_LABEL: Record<string, [string, string]> = {
+  reached: ["cible atteinte", "cibles atteintes"],
+  improved: ["en amélioration", "en amélioration"],
+  not_improved: ["sans amélioration", "sans amélioration"],
+  missing: ["non renseigné", "non renseignés"],
+};
+
+// ---------- Numbers in French ----------
+
+const NUMBER = new Intl.NumberFormat("fr-FR");
+
+// French grouping uses a narrow no-break space (U+202F), the unit follows a no-break space.
+export function euros(value: number): string {
+  const amount = Math.abs(value);
+  const sign = value < 0 ? "−" : "";
+  const decimal = (scaled: number) => scaled.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
+  if (amount >= 1e9) return `${sign}${decimal(amount / 1e9)} Md€`;
+  if (amount >= 1e6) return `${sign}${decimal(amount / 1e6)} M€`;
+  return `${sign}${NUMBER.format(Math.round(amount))} €`;
+}
+
+function wholeEuros(value: number): string {
+  return `${NUMBER.format(value)} €`;
+}
+
+const THOUSAND = wholeEuros(1000);
+
+function figure(value: number, unit: string): string {
+  const shown = value.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
+  if (!unit || unit === "nombre") return shown;
+  if (unit === "%") return `${shown} %`;
+  return `${shown} ${unit}`;
+}
+
+function time(day: string): string {
+  return /^\d{4}-\d{2}-\d{2}$/.test(day) ? `<time datetime="${day}">${escapeHtml(frenchDate(day))}</time>` : "";
+}
+
+function link(url: string, label: string): string {
+  return /^https?:\/\//.test(url) ? `<a href="${escapeHtml(url)}">${label}</a>` : label;
+}
+
+function capitalise(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function shorten(text: string): string {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (clean.length <= SUMMARY_MAX) return clean;
+  const cut = clean.slice(0, SUMMARY_MAX);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), SUMMARY_MAX - 40))}…`;
+}
+
+function stageText(stage: "plf" | "lfi", year: number): string {
+  return stage === "lfi"
+    ? `crédits votés par le Parlement dans la loi de finances initiale pour ${year}`
+    : `crédits proposés par le Gouvernement dans le projet de loi de finances pour ${year}, pas encore votés`;
+}
+
+// ---------- /budget ----------
+
+// Bar widths: proportional, the largest amount filling the row. Drawn by attributes, since the
+// site's security policy forbids style attributes.
+function shareBar(per1000: number, largest: number): string {
+  const width = largest > 0 ? Math.round((per1000 / largest) * 1000) / 10 : 0;
+  return `<svg class="bshare__bar" aria-hidden="true" focusable="false"><rect width="${width}%" height="100%" rx="4"/></svg>`;
+}
+
+export function renderMissionsIndex(shares: BudgetShares): string {
+  const largest = Math.max(0, ...shares.items.map((item) => item.per1000));
+  const rows = shares.items.map((item) => {
+    const plain = item.plain.trim();
+    const what = plain
+      ? `<span class="bshare__plain">${escapeHtml(plain)}</span><span class="bshare__label">${escapeHtml(item.label)}</span>`
+      : `<span class="bshare__plain">${escapeHtml(item.label)}</span>`;
+    return `<li><a class="bshare" href="/budget/${encodeURIComponent(item.slug)}">`
+      + `<span class="bshare__n">${wholeEuros(item.per1000)}</span><span class="bshare__what">${what}</span>`
+      + `${shareBar(item.per1000, largest)}${icon("chev")}</a></li>`;
+  });
+  const present = NOT_SERVICES.filter(([label]) => shares.items.some((item) => item.label === label));
+  const notes = present.map(([label, sentence]) => `<li>« ${escapeHtml(label)} » : ${escapeHtml(sentence)}.</li>`);
+  const year = shares.year;
+  const source = link(shares.sourceUrl, "fichier publié sur budget.gouv.fr");
+  return [
+    iconSprite(ICONS),
+    `<section class="bhero" aria-labelledby="h-budget">
+    <div class="wrap">
+      <nav class="crumb" aria-label="Fil d'Ariane"><a href="/">Accueil</a>${icon("chev")}<span aria-current="page">Budget de l'État</span></nav>
+      <h1 id="h-budget" class="bhero__t">Où vont ${THOUSAND} de <span class="hl">dépenses de l'État</span></h1>
+      <p class="lead">Sur ${THOUSAND} que l'État prévoit de dépenser en ${year}, voici où ils vont.</p>
+      <p class="bhero__meta">Montants arrondis à l'euro : ${escapeHtml(stageText(shares.stage, year))}. Chaque ligne mène à la page de la mission.</p>
+    </div>
+  </section>`,
+    `<section class="fsec bsec" aria-labelledby="h-shares">
+    <div class="wrap">
+      <h2 class="visually-hidden" id="h-shares">Les missions du budget général, du plus gros montant au plus petit</h2>
+      <ol class="bshares">${rows.join("")}</ol>
+      <div class="bnote u-mt-6">
+        ${notes.length ? `<p><b>${notes.length > 1 ? "Deux lignes ne financent pas un service public" : "Une ligne ne finance pas un service public"} :</b></p><ul>${notes.join("")}</ul>` : ""}
+        <p>Ces montants ne suivent pas l'argent de chaque contribuable : l'impôt d'une personne ne finance pas une mission en particulier, il va au budget de l'État dans son ensemble.</p>
+      </div>
+      <div class="bfoot u-mt-6">
+        <p>Total : ${euros(shares.totalCp)} de crédits de paiement. Source : ${source}, ${shares.stage === "lfi" ? `loi de finances initiale pour ${year}` : `projet de loi de finances pour ${year}`}.</p>
+        <p>Budget général seulement, hors budgets annexes et comptes spéciaux.</p>
+        <p>Une erreur ? <button type="button" class="linklike" data-report-subject="budget">Signalez-la</button>, nous corrigeons et datons chaque correction.</p>
+      </div>
+    </div>
+  </section>`,
+  ].join("\n");
+}
+
+// ---------- /budget/<slug> ----------
+
+function hero(page: MissionPage, share: MissionShare | null): string {
+  const lede = share
+    ? `<p class="lead"><b class="bhero__n">${wholeEuros(share.per1000)}</b> sur ${THOUSAND} de dépenses de l'État vont à ${share.plain.trim() ? escapeHtml(share.plain.trim()) : "cette mission"}, en ${share.year}.</p>`
+    : "";
+  return `<section class="bhero" aria-labelledby="h-mission">
+    <div class="wrap">
+      <nav class="crumb" aria-label="Fil d'Ariane"><a href="/">Accueil</a>${icon("chev")}<a href="/budget">Budget de l'État</a>${icon("chev")}<span aria-current="page">${escapeHtml(page.label)}</span></nav>
+      <div class="fhero__tags"><span class="tag tag-lavande">Mission du budget</span></div>
+      <h1 id="h-mission" class="bhero__t u-mt-4">${escapeHtml(page.label)}</h1>
+      ${lede}
+    </div>
+  </section>`;
+}
+
+function section(id: string, title: string, lead: string, body: string): string {
+  return `<section class="fsec bsec" aria-labelledby="${id}">
+    <div class="wrap">
+      <div class="fsec__head">
+        <h2 class="h2" id="${id}">${title}</h2>
+        ${lead ? `<p class="lead">${lead}</p>` : ""}
+      </div>
+      ${body}
+    </div>
+  </section>`;
+}
+
+function purposeSection(page: MissionPage): string {
+  if (!page.purpose?.text.trim()) return "";
+  return section("h-but", "À quoi sert cette mission", "", `<figure class="cite panel u-mt-6"><blockquote>${escapeHtml(page.purpose.text.trim())}</blockquote>`
+    + `<figcaption>Présentation de la mission dans le compte général de l'État, ${page.purpose.year}.</figcaption></figure>`);
+}
+
+// Proposed, voted and spent payment credits by year, each linked to its file. No difference is computed.
+function creditsSection(page: MissionPage): string {
+  if (!page.credits.length) return "";
+  const years = [...new Set(page.credits.map((row) => row.year))].sort((a, b) => b - a);
+  const cell = (year: number, stage: "plf" | "lfi" | "executed") => {
+    const row = page.credits.find((item) => item.year === year && item.stage === stage);
+    if (!row) return '<td><span aria-hidden="true">—</span><span class="visually-hidden">non disponible</span></td>';
+    return `<td>${link(row.sourceUrl, euros(row.cp))}</td>`;
+  };
+  const rows = years.map((year) => `<tr><th scope="row">${year}</th>${cell(year, "plf")}${cell(year, "lfi")}${cell(year, "executed")}</tr>`);
+  const body = `<div class="btable-wrap u-mt-6"><table class="btable">
+        <caption class="visually-hidden">Crédits de paiement de la mission, par année</caption>
+        <thead><tr><th scope="col">Année</th>${(["plf", "lfi", "executed"] as const).map((stage) => `<th scope="col">${STAGE_LABEL[stage]}</th>`).join("")}</tr></thead>
+        <tbody>${rows.join("")}</tbody>
+      </table></div>
+      <p class="src u-mt-4">${icon("ext")}<span>Crédits de paiement, en euros courants. Chaque montant renvoie à son fichier sur budget.gouv.fr.</span></p>`;
+  return section("h-vote", "Ce que le Parlement a voté", "Pour chaque année : ce que le Gouvernement a proposé, ce que le Parlement a voté, puis ce que l'État a réellement payé.", body);
+}
+
+// General-accounting charges: a small bar chart (decorative) and the table that carries the numbers.
+function chargesSection(page: MissionPage): string {
+  if (!page.charges.length) return "";
+  const rows = [...page.charges].sort((a, b) => a.year - b.year);
+  const largest = Math.max(...rows.map((row) => row.amount), 0);
+  const width = 100 / rows.length;
+  const bars = rows.map((row, index) => {
+    const height = largest > 0 ? Math.max(0, (row.amount / largest) * 100) : 0;
+    const x = (index * width + width * 0.15).toFixed(2);
+    return `<rect x="${x}%" y="${(100 - height).toFixed(2)}%" width="${(width * 0.7).toFixed(2)}%" height="${height.toFixed(2)}%" rx="3"/>`;
+  });
+  const body = `<div class="bcharges u-mt-6">
+        <svg class="bchart" aria-hidden="true" focusable="false">${bars.join("")}</svg>
+        <table class="btable btable--two">
+          <caption class="visually-hidden">Charges de la mission dans les comptes de l'État, par année</caption>
+          <thead><tr><th scope="col">Année</th><th scope="col">Charges</th></tr></thead>
+          <tbody>${rows.map((row) => `<tr><th scope="row">${row.year}</th><td>${euros(row.amount)}</td></tr>`).join("")}</tbody>
+        </table>
+      </div>
+      <p class="src u-mt-4">${icon("doc")}<span>Comptes de l'État, certifiés par la Cour des comptes. Ce sont des charges en comptabilité générale, ce que l'État a consommé dans l'année : elles ne se comparent pas directement aux crédits votés. <a href="/methode">Notre méthode</a></span></p>`;
+  return section("h-comptes", "Ce que l'État a dépensé", "", body);
+}
+
+function statusCounts(counts: MissionPage["indicators"][number]["counts"]): string {
+  return (["reached", "improved", "not_improved", "missing"] as const).map((status) => {
+    const [one, many] = STATUS_LABEL[status];
+    return `<li><b>${counts[status]}</b> ${counts[status] > 1 ? many : one}</li>`;
+  }).join("");
+}
+
+function indicatorResult(item: MissionPage["indicators"][number]["items"][number]): string {
+  if (item.actual !== null) return figure(item.actual, item.unit);
+  return item.status === "missing" ? "non renseigné" : "résultat non chiffré";
+}
+
+function indicatorsSection(page: MissionPage): string {
+  const latest = page.indicators[0];
+  if (!latest || !latest.items.length) return "";
+  const items = latest.items.map((item) => {
+    const name = item.subIndicator ? `${item.indicator}, ${item.subIndicator}` : item.indicator;
+    const [label] = STATUS_LABEL[item.status] || STATUS_LABEL.missing;
+    const target = item.target !== null ? figure(item.target, item.unit) : "non fixée";
+    return `<li class="bind"><p class="bind__o">${escapeHtml(item.objective)}${item.programme ? ` <small>programme ${escapeHtml(item.programme)}</small>` : ""}</p>`
+      + `<p class="bind__i">${escapeHtml(name)}</p>`
+      + `<p class="bind__m"><span>Cible : <b>${escapeHtml(target)}</b></span><span>Résultat : <b>${escapeHtml(indicatorResult(item))}</b></span><span class="tag tag--line">${escapeHtml(label)}</span></p></li>`;
+  });
+  const total = latest.items.length;
+  const body = `<div class="panel u-mt-6">
+        <h3 class="h3">Résultats ${latest.year}</h3>
+        <ul class="bcounts u-mt-4">${statusCounts(latest.counts)}</ul>
+        <details class="acc u-mt-4">
+          <summary><span>Voir les ${total} indicateurs</span>${icon("down")}</summary>
+          <ul class="acc__body binds">${items.join("")}</ul>
+        </details>
+      </div>
+      <p class="src u-mt-4">${icon("ext")}<span>Statuts tels que l'administration les déclare dans ses rapports annuels de performances. Hemiscope ne les note pas et ne compare pas les missions entre elles.</span></p>`;
+  return section("h-objectifs", "Les objectifs que l'État s'est fixés",
+    "Ce sont les indicateurs choisis par l'administration dans ses projets annuels de performance, et les résultats qu'elle déclare.", body);
+}
+
+function noteHeading(note: MissionPage["notes"][number]): string {
+  return note.kind === "note_execution" ? `Note sur l'exécution ${note.exercise}` : `${note.title || "Publication de la Cour des comptes"} (exercice ${note.exercise})`;
+}
+
+function recommendation(note: MissionPage["notes"][number], item: MissionPage["notes"][number]["recommendations"][number]): string {
+  const url = note.pdfUrl ? `${note.pdfUrl}#page=${item.page}` : "";
+  const labels = [item.status, item.addressee].filter((value): value is string => Boolean(value && value.trim()))
+    .map((value) => `<span class="tag tag--line">${escapeHtml(value.trim())}</span>`).join("");
+  const where = `Recommandation n° ${item.number}, page ${item.page}`;
+  return `<li><figure class="cite"><blockquote${url ? ` cite="${escapeHtml(url)}"` : ""}>${escapeHtml(item.text)}</blockquote>`
+    + `<figcaption>${url ? link(url, where) : where}${labels ? ` <span class="brec__tags">${labels}</span>` : ""}</figcaption></figure></li>`;
+}
+
+function noteBlock(note: MissionPage["notes"][number]): string {
+  const online = note.publishedOn ? `, mise en ligne le ${time(note.publishedOn)}` : "";
+  const recommendations = note.recommendations.length
+    ? `<h4 class="bcourt__k u-mt-4">Ses recommandations</h4><ol class="brecs u-mt-4">${note.recommendations.map((item) => recommendation(note, item)).join("")}</ol>`
+    : "";
+  const full = note.pdfUrl ? `<p class="u-mt-4"><a class="more" href="${escapeHtml(note.pdfUrl)}">Lire la note complète (PDF)${icon("arrow")}</a></p>` : "";
+  return `<article class="panel bcourt">
+        <h3 class="h3">${escapeHtml(noteHeading(note))}</h3>
+        <p class="bcourt__when">${note.title ? `« ${escapeHtml(note.title)} », ` : ""}Cour des comptes${online}. Elle porte sur le budget de ${note.exercise} tel qu'il a été exécuté, pas sur le budget en discussion.</p>
+        ${recommendations}
+        ${full}
+      </article>`;
+}
+
+function courtSection(page: MissionPage): string {
+  if (!page.notes.length) return "";
+  const [latest, ...older] = page.notes;
+  const rest = older.length
+    ? `<details class="acc u-mt-6"><summary><span>Les notes des années précédentes (${older.length})</span>${icon("down")}</summary><div class="acc__body">${older.map(noteBlock).join("")}</div></details>`
+    : "";
+  return section("h-cour", "Ce que la Cour des comptes a constaté",
+    `Chaque année, la Cour des comptes analyse l'exécution du budget de chaque mission.${page.notes.some((note) => note.recommendations.length) ? " Ses recommandations sont citées mot pour mot." : ""}`,
+    `<div class="u-mt-6">${noteBlock(latest)}</div>${rest}`);
+}
+
+function groupTable(budget: MissionPage["budgets"][number], parties: Map<string, Party>): string {
+  if (!budget.byGroup.length) return "";
+  const rows = budget.byGroup.map((row) => `<tr><th scope="row">${groupDot(partyOf(parties, row.party))}</th><td>${row.filed}</td><td>${row.adopted}</td><td>${euros(row.creditsMoved)}</td></tr>`);
+  const items = budget.byGroup.map((row) => `<li>${groupDot(partyOf(parties, row.party))}<span>${row.filed} ${row.filed > 1 ? "déposés" : "déposé"}, ${row.adopted} ${row.adopted > 1 ? "adoptés" : "adopté"}, ${euros(row.creditsMoved)} déplacés</span></li>`);
+  return `<table class="bgroups btable u-mt-4">
+          <caption class="visually-hidden">Amendements par groupe</caption>
+          <thead><tr><th scope="col">Groupe</th><th scope="col">Déposés</th><th scope="col">Adoptés</th><th scope="col">Euros déplacés</th></tr></thead>
+          <tbody>${rows.join("")}</tbody>
+        </table>
+        <ul class="bgroups-list u-mt-4">${items.join("")}</ul>`;
+}
+
+function amendmentRow(amendment: MissionPage["budgets"][number]["amendments"][number], scale: number | null, parties: Map<string, Party>): string {
+  const authors = amendment.authors.map((author) => {
+    const name = escapeHtml(author.name.replace(/^(m\.|mme|mlle)\s+/i, ""));
+    return author.party ? `${name} ${groupDot(partyOf(parties, author.party))}` : name;
+  }).join(", ");
+  const moved = amendment.creditsMoved
+    ? `<p class="bam__scale">${scale ? `Cet amendement déplace ${euros(amendment.creditsMoved)} sur les ${euros(scale)} de crédits de la mission dans le projet.` : `Cet amendement déplace ${euros(amendment.creditsMoved)}.`}</p>`
+    : "";
+  return `<li class="bam">
+            <p class="bam__t"><a href="${escapeHtml(amendment.url)}">Amendement n° ${escapeHtml(amendment.number)}</a>${amendment.status ? ` <span class="issue issue--sm">${escapeHtml(capitalise(amendment.status))}</span>` : ""}</p>
+            ${amendment.summary.trim() ? `<p class="bam__s">${escapeHtml(shorten(amendment.summary))}</p>` : ""}
+            ${moved}
+            ${authors ? `<p class="bam__a">${authors}</p>` : ""}
+          </li>`;
+}
+
+function amendmentsSection(page: MissionPage, parties: Map<string, Party>): string {
+  if (!page.budgets.length) return "";
+  const blocks = page.budgets.map((budget, index) => {
+    const scale = page.credits.find((row) => row.year === budget.year && row.stage === "plf")?.cp || null;
+    const title = budget.title || `Budget ${budget.year}`;
+    const count = budget.amendments.length;
+    return `<article class="panel${index ? " u-mt-6" : ""}">
+        <h3 class="h3"><a href="/texte/${encodeURIComponent(budget.dossierUid)}">${escapeHtml(title)}</a></h3>
+        ${groupTable(budget, parties)}
+        <details class="acc u-mt-4"${index === 0 ? " open" : ""}>
+          <summary><span>${count > 1 ? `Les ${count} amendements` : "L'amendement"}</span>${icon("down")}</summary>
+          <ol class="acc__body bams">${budget.amendments.map((amendment) => amendmentRow(amendment, scale, parties)).join("")}</ol>
+        </details>
+      </article>`;
+  });
+  return section("h-amendements", "Ce que les député·es ont proposé",
+    "Les amendements qui modifient les crédits de cette mission (état B du projet de loi de finances), le budget le plus récent d'abord. Les groupes sont rangés par sigle, les amendements identiques sont montrés une fois avec tous leurs auteur·rices.",
+    `<div class="u-mt-6">${blocks.join("")}</div>`);
+}
+
+function sources(page: MissionPage): string {
+  const lines = ["Crédits : fichiers des projets et lois de finances et de leur exécution, publiés sur budget.gouv.fr (chaque montant renvoie à son fichier)."];
+  if (page.charges.length || page.purpose) lines.push("Charges et présentation de la mission : compte général de l'État, certifié par la Cour des comptes.");
+  if (page.indicators.length) lines.push("Objectifs et résultats : projets et rapports annuels de performances.");
+  if (page.notes.length) lines.push('Notes et recommandations : <a href="https://www.ccomptes.fr">Cour des comptes</a>.');
+  if (page.budgets.length) lines.push("Amendements : Assemblée nationale (chaque amendement renvoie à sa page officielle).");
+  return sourcesSection(lines, `budget:${page.slug}`);
+}
+
+export function renderMissionPage(page: MissionPage, options: { share?: MissionShare | null; bundle?: DashboardBundle | null } = {}): string {
+  const parties = partiesOf(options.bundle || null);
+  return [
+    iconSprite(ICONS),
+    hero(page, options.share || null),
+    purposeSection(page),
+    creditsSection(page),
+    chargesSection(page),
+    indicatorsSection(page),
+    courtSection(page),
+    amendmentsSection(page, parties),
+    sources(page),
+  ].filter(Boolean).join("\n");
+}
+
+// ---------- Pages ----------
+
+function notFound(html: string): string {
+  const head = '<title>Fiche introuvable · Hemiscope</title>\n    <meta name="robots" content="noindex" />';
+  return html.replace(HEAD_SLOT, head).replace(FICHE_SLOT, notFoundPage());
+}
+
+export function withMissionsIndex(html: string, shares: BudgetShares | null, baseURL: string): string {
+  if (!shares) return notFound(html);
+  const canonical = `${baseURL}/budget`;
+  const head = pageHead({
+    title: "Où vont 1 000 € de dépenses de l'État",
+    description: `Sur 1 000 € que l'État prévoit de dépenser en ${shares.year}, la part de chaque mission du budget général, d'après les fichiers officiels de budget.gouv.fr.`,
+    canonical,
+    index: true,
+    jsonLd: [breadcrumbLd([["Accueil", `${baseURL}/`], ["Budget de l'État", canonical]])],
+  });
+  return html.replace(HEAD_SLOT, head).replace(FICHE_SLOT, renderMissionsIndex(shares));
+}
+
+export function withMissionPage(
+  html: string, page: MissionPage | null, baseURL: string, options: { share?: MissionShare | null; bundle?: DashboardBundle | null } = {},
+): string {
+  if (!page) return notFound(html);
+  const canonical = `${baseURL}/budget/${encodeURIComponent(page.slug)}`;
+  const description = `${page.label} : ce que le Parlement a voté, ce que l'État a dépensé, les objectifs fixés, les constats de la Cour des comptes et les amendements des député·es.`;
+  const years = [...page.credits.map((row) => row.year), ...page.charges.map((row) => row.year)];
+  const dataset: Record<string, unknown> = {
+    "@context": "https://schema.org",
+    "@type": "Dataset",
+    name: `Budget de la mission ${page.label}`,
+    description,
+    url: canonical,
+    inLanguage: "fr",
+    license: LICENSE,
+    creator: { "@type": "Organization", name: "Hemiscope" },
+    isBasedOn: [
+      ...new Set(page.credits.map((row) => row.sourceUrl).filter((url) => /^https?:\/\//.test(url))),
+      ...page.notes.map((note) => note.pdfUrl).filter((url) => /^https?:\/\//.test(url)),
+    ],
+  };
+  if (years.length) dataset.temporalCoverage = `${Math.min(...years)}/${Math.max(...years)}`;
+  const head = pageHead({
+    title: page.label,
+    description,
+    canonical,
+    index: page.indexable,
+    jsonLd: [
+      breadcrumbLd([["Accueil", `${baseURL}/`], ["Budget de l'État", `${baseURL}/budget`], [page.label, canonical]]),
+      dataset,
+    ],
+  });
+  return html.replace(HEAD_SLOT, head).replace(FICHE_SLOT, renderMissionPage(page, options));
+}
+
+// The share of a mission among the 1,000 euros, when it is part of the general budget.
+export function missionShare(shares: BudgetShares | null, slug: string): MissionShare | null {
+  const item = shares?.items.find((entry) => entry.slug === slug);
+  return shares && item ? { per1000: item.per1000, plain: item.plain, year: shares.year, stage: shares.stage } : null;
+}

@@ -5,14 +5,16 @@
 // Every link is absolute; every value that comes from data is escaped so it
 // cannot open a heading, a list, a link or a table cell.
 import type { DeputyPage, DeputyVote, DossierPage, VotePage } from "./analytics.ts";
+import type { CourtMention } from "./budget-data.ts";
 import type { DashboardBundle } from "./data.ts";
 import {
-  ACTIVITY_LEAD, activityTexts, bundled, DEPUTY_QUESTIONS, deviationsLead, displayName, groupPosition, officialUrl, percent, seatLayout,
+  ACTIVITY_LEAD, activityTexts, bundled, DEPUTY_COURT_TITLE, DEPUTY_QUESTIONS, deputyCourtLead, deviationsLead, hasDeputyCourt, type DeputyCourt, displayName, groupPosition, officialUrl, percent, seatLayout,
   talkTexts, voiceOf,
 } from "./deputy-page.ts";
 import { agree, frenchDate, type VotePosition } from "./fiche-parts.ts";
 import {
-  chamberGroups, cosignersLine, debateLead, debateQuestions, debateTitle, finalReading, GOVERNMENT_AUTHOR, laneLabel, nextLane, PATH_LEAD,
+  chamberGroups, COURT_METHOD, COURT_TITLE, courtLead, cosignersLine, debateLead, hasCourtSection, hasMissionsSection, MISSIONS_INDEX,
+  MISSIONS_LEAD, MISSIONS_TITLE, type TextExtras, debateQuestions, debateTitle, finalReading, GOVERNMENT_AUTHOR, laneLabel, nextLane, PATH_LEAD,
   PATH_TITLE, personName, providesLead, quotedDays, statusNote, textFigures, textLede, textType, votesLead,
 } from "./text-page.ts";
 import {
@@ -340,7 +342,30 @@ function debateMarkdown(page: DossierPage, baseURL: string, parties: Map<string,
   return [`## ${debateTitle(questions.length)}`, ...blocks, aiQuotesNotice(baseURL)].join("\n\n");
 }
 
-export function textMarkdown(page: DossierPage, context: MarkdownContext & { finalVote?: VotePage | null }): string {
+// One sentence naming the Cour, as a quote with its speaker and sitting.
+function courtQuoteMarkdown(item: CourtMention, withAuthor: boolean): string {
+  const chamber = item.body === "crtc" ? "Chambre régionale des comptes · " : "";
+  const who = withAuthor && item.author ? `${markdownText(personName(item.author))}, ` : "";
+  const sitting = isDay(item.date) ? `séance du ${frenchDate(item.date)}` : "séance";
+  return `> ${markdownText(item.quote)}\n>\n> ${chamber}${who}${item.url ? link(sitting, item.url) : sitting}`;
+}
+
+function missionsMarkdown(page: DossierPage, missions: TextExtras["missions"], baseURL: string): string {
+  if (!hasMissionsSection(page, missions)) return "";
+  return [
+    `## ${MISSIONS_TITLE}`,
+    MISSIONS_LEAD,
+    missions.map((mission) => `- ${link(mission.label, `${baseURL}/budget/${encodeURIComponent(mission.slug)}`)}`).join("\n"),
+    link(MISSIONS_INDEX, `${baseURL}/budget`),
+  ].join("\n\n");
+}
+
+function courtMarkdown(court: TextExtras["court"], baseURL: string): string {
+  if (!hasCourtSection(court)) return "";
+  return [`## ${COURT_TITLE}`, courtLead(court), `${COURT_METHOD} [Notre méthode](${baseURL}/methode)`, ...court.items.map((item) => courtQuoteMarkdown(item, true))].join("\n\n");
+}
+
+export function textMarkdown(page: DossierPage, context: MarkdownContext & { finalVote?: VotePage | null; extras?: TextExtras }): string {
   const { baseURL, bundle } = context;
   const parties = partiesOf(bundle);
   const canonical = `${baseURL}/texte/${encodeURIComponent(page.uid)}`;
@@ -361,8 +386,10 @@ export function textMarkdown(page: DossierPage, context: MarkdownContext & { fin
     pathMarkdown(page, baseURL),
     providesMarkdown(page, baseURL),
     votesMarkdown(page, baseURL),
+    missionsMarkdown(page, context.extras?.missions, baseURL),
     groupsMarkdown(page, context, parties, context.finalVote || null),
     debateMarkdown(page, baseURL, parties),
+    courtMarkdown(context.extras?.court, baseURL),
     sources(lines, canonical),
   ]);
 }
@@ -375,7 +402,7 @@ function deputyVoteLine(baseURL: string, vote: DeputyVote & { adopted?: boolean 
   return `- ${link(vote.label, `${baseURL}/scrutin/${vote.number}`)} : ${label} ; groupe : ${groupPosition(vote.group)} ; ${isDay(vote.date) ? frenchDate(vote.date) : ""}${outcomeText}`;
 }
 
-export function deputyMarkdown(page: DeputyPage, context: MarkdownContext & { firstDate?: string }): string {
+export function deputyMarkdown(page: DeputyPage, context: MarkdownContext & { firstDate?: string; court?: DeputyCourt }): string {
   const { baseURL, bundle } = context;
   const parties = partiesOf(bundle);
   const voice = voiceOf(page.name);
@@ -460,6 +487,10 @@ export function deputyMarkdown(page: DeputyPage, context: MarkdownContext & { fi
     topics,
     blocks.join("\n\n"),
     talks,
+    hasDeputyCourt(context.court || null)
+      ? [`## ${DEPUTY_COURT_TITLE}`, deputyCourtLead(context.court!), `${COURT_METHOD} [Notre méthode](${baseURL}/methode)`,
+        ...context.court!.items.map((item) => courtQuoteMarkdown(item, false))].join("\n\n")
+      : "",
     ["## Lire ces chiffres sans se tromper", ...DEPUTY_QUESTIONS.map(([question, answer]) => `### ${question}\n\n${answer}`)].join("\n\n"),
     sources(lines, canonical),
   ]);

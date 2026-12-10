@@ -35,7 +35,7 @@ test("the sitemap lists only indexable fiches", async () => {
   assert.equal(index.headers.get("Cloudflare-CDN-Cache-Control"), DAY);
   const indexXml = await index.text();
   assert.match(indexXml, /<sitemapindex xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/);
-  assert.deepEqual(locs(indexXml), ["pages", "deputes", "textes", "scrutins"].map((kind) => `${ORIGIN}/sitemap-${kind}.xml`));
+  assert.deepEqual(locs(indexXml), ["pages", "deputes", "textes", "scrutins", "budget"].map((kind) => `${ORIGIN}/sitemap-${kind}.xml`));
   assert.match(indexXml, /<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/);
 
   const part = async (kind: string) => {
@@ -111,7 +111,7 @@ test("every sitemap URL answers 200", async () => {
       const response = await request(new URL(url).pathname);
       assert.equal(response.status, 200, url);
       const html = await response.text();
-      if (/\/(?:depute|texte|scrutin)\//.test(url)) {
+      if (/\/(?:depute|texte|scrutin|budget)\//.test(url)) {
         assert.match(html, /<meta name="robots" content="index, follow" \/>/, url);
         assert.ok(html.includes(`<link rel="canonical" href="${url}" />`), url);
       }

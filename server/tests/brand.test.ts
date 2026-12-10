@@ -19,6 +19,18 @@ test("every color of the site stylesheets comes from the Hemiscope tokens", () =
   }
 });
 
+test("budget.css uses only token variables", () => {
+  const css = readFileSync(path.join(DASHBOARD, "budget.css"), "utf8");
+  assert.deepEqual(css.match(/#[0-9a-fA-F]{3,8}\b/g) || [], [], "hex colors belong in tokens.css");
+  assert.deepEqual(css.match(/rgba?\(|hsla?\(/g) || [], [], "rgb() colors belong in tokens.css");
+  // Every colour property reads a variable or a keyword.
+  for (const match of css.matchAll(/(?:^|[;{\s])(color|background(?:-color)?|fill|stroke|border(?:-[a-z]+)?-color|outline-color)\s*:\s*([^;}]+)/g)) {
+    assert.match(match[2].trim(), /^(?:var\(--|transparent|currentColor|inherit|none)/, `${match[1]}: ${match[2]}`);
+  }
+  const html = readFileSync(path.join(DASHBOARD, "budget.html"), "utf8");
+  assert.match(html, /<link rel="stylesheet" href="\/budget\.css\?v=[\w-]+" \/>/);
+});
+
 test("the glace theme can be set explicitly", () => {
   const tokens = readFileSync(path.join(DASHBOARD, "tokens.css"), "utf8");
   assert.match(tokens, /\[data-theme="glace"\]/);

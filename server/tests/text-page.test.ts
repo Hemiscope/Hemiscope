@@ -222,3 +222,30 @@ test("a text rejected on its latest vote promises no adoption", async () => {
   const markdown = await (await request(`/texte/${REJECTED.uid}.md`)).text();
   assert.doesNotMatch(markdown, /doivent l\\?'adopter|pas encore une loi|à venir|promulgation/i);
 });
+
+test("text page shows court mentions only when there are some", async () => {
+  const { html } = await page("DLR5L17N10");
+  const court = sectionOf(html, "h-cour");
+  assert.match(court, /<h2[^>]*>La Cour des comptes dans ce débat<\/h2>/);
+  assert.match(court, /La Cour des comptes l(?:'|&#39;)a écrit : ces crédits ne sont pas tenus\./);
+  assert.match(court, /Chambre régionale des comptes/);
+  assert.match(court, /href="https:\/\/www\.assemblee-nationale\.fr\/dyn\/17\/comptes-rendus\/seance\/CRSANR5L17S2025O1N117"/);
+  // Newest first, a mechanical order.
+  assert.ok(court.indexOf("Les chambres régionales") < court.indexOf("La Cour des comptes l"));
+  assert.match(court, /3 amendements/);
+  assert.match(court, /href="\/methode"/);
+  assertSemantic(html);
+  const none = await page("DLR5L17N1");
+  assert.doesNotMatch(none.html, /La Cour des comptes dans ce débat|id="h-cour"/);
+});
+
+test("finance bill page lists its missions with links", async () => {
+  const { html } = await page("DLR5L17N10");
+  const missions = sectionOf(html, "h-missions");
+  assert.match(missions, /<h2[^>]*>Les missions de ce budget<\/h2>/);
+  const links = [...missions.matchAll(/href="\/budget\/([a-z0-9-]+)"/g)].map((match) => match[1]);
+  assert.deepEqual(links, ["culture", "ecologie-developpement-et-mobilite-durables", "justice"]);
+  assert.match(missions, /href="\/budget"/);
+  const other = await page("DLR5L17N1");
+  assert.doesNotMatch(other.html, /Les missions de ce budget/);
+});

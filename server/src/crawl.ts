@@ -5,7 +5,7 @@ import { escapeHtml } from "./mailer.ts";
 // each page's `meta robots`) are listed; a fiche that copies its official
 // source stays out of the sitemap.
 
-export const SITEMAP_KINDS = ["pages", "deputes", "textes", "scrutins"] as const;
+export const SITEMAP_KINDS = ["pages", "deputes", "textes", "scrutins", "budget"] as const;
 export type SitemapKind = (typeof SITEMAP_KINDS)[number];
 
 // The site's own pages that are indexed, besides the fiches.
@@ -15,6 +15,7 @@ export const SITEMAP_PAGES = ["/", "/agenda", "/methode", "/a-propos"];
 export const DEPUTY_ID = /^[a-z0-9-]{3,80}$/;
 export const DOSSIER_UID = /^DL[A-Z0-9]{2,30}$/;
 export const VOTE_NUMBER = /^[0-9]{1,6}$/;
+export const MISSION_SLUG = /^[a-z0-9-]{2,80}$/;
 
 const SITEMAP_NS = "http://www.sitemaps.org/schemas/sitemap/0.9";
 
@@ -55,6 +56,14 @@ export function sitemapPaths(kind: SitemapKind, fiches: { deputes: string[]; tex
     return fiches.textes.filter((uid) => DOSSIER_UID.test(uid)).map((uid) => `/texte/${uid}`);
   }
   return fiches.scrutins.filter((number) => VOTE_NUMBER.test(String(number))).map((number) => `/scrutin/${number}`);
+}
+
+// The budget part: the index, then each indexable mission page (slugs in the order given).
+export function budgetSitemapPaths(slugs: string[] | null): string[] {
+  if (!slugs) {
+    return [];
+  }
+  return ["/budget", ...slugs.filter((slug) => MISSION_SLUG.test(slug)).map((slug) => `/budget/${slug}`)];
 }
 
 // For language models: what the site is, how to read it and under which licence.

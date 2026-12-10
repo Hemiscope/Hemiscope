@@ -231,3 +231,22 @@ test("a signed-out follow goes to the dashboard's follow dialog, which comes bac
   const app = await (await request("/app.js")).text();
   assert.match(app, /if \(pendingFollow && !Gate\.state\.session && politiciansById\.has\(pendingFollow\)\) \{\s*askToFollow\(pendingFollow\);/);
 });
+
+test("deputy page shows mentions without any rank", async () => {
+  const { html } = await page("m-bob--rn");
+  const start = html.lastIndexOf("<section", html.indexOf('id="h-cour"'));
+  assert.ok(start > 0, "court section");
+  const section = html.slice(start, html.indexOf("</section>", start));
+  assert.match(section, /<h2[^>]*>Ses références à la Cour des comptes<\/h2>/);
+  assert.match(section, /3 phrases/);
+  const quotes = ["Je cite la Cour des comptes une seconde fois", "Et encore la Cour des comptes", "La Cour des comptes l"];
+  const positions = quotes.map((quote) => section.indexOf(quote));
+  positions.forEach((position, index) => assert.ok(position > 0, quotes[index]));
+  assert.deepEqual([...positions].sort((a, b) => a - b), positions, "newest first");
+  assert.match(section, /<time datetime="2025-06-02">/);
+  assert.match(section, /href="https:\/\/www\.assemblee-nationale\.fr\/dyn\/17\/comptes-rendus\/seance\/CRSANR5L17S2025O1N118"/);
+  assert.doesNotMatch(section, /classement|rang|le plus|la plus|meilleur|pire|record/i);
+  assertSemantic(html);
+  const alice = await page(ALICE);
+  assert.doesNotMatch(alice.html, /Ses références à la Cour des comptes/);
+});

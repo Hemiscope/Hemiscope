@@ -1,0 +1,97 @@
+/* Hemiscope, budget pages (/budget and /budget/<mission>). Built on fiches.css (sections,
+   panels, accordions, quotes, tags); colours only through tokens.css variables. Theme Glace,
+   one highlighter on the index title only. Mobile first, one breakpoint at 720px.
+   Bars are SVG rects sized by attributes: the security policy forbids style attributes. */
+
+/* Hero: a light band, the page's single highlighted title on the index */
+.bhero { padding-block: 20px 8px; }
+.bhero__t { margin-top: 20px; font-size: clamp(32px, 4.6vw, 56px); line-height: 1.12; font-weight: 800; letter-spacing: -.025em; text-wrap: balance; max-width: 22ch; }
+.bhero__t:has(.hl) { line-height: 1.22; }
+.bhero .lead { color: var(--text-primary); }
+.bhero__n { font-size: 1.3em; font-weight: 800; }
+.bhero__meta { margin-top: 12px; font-size: 15px; color: var(--text-muted); max-width: 62ch; }
+.bsec { padding-block: 40px; }
+.bsec + .bsec { padding-top: 0; }
+
+/* The 1,000 euros: one line per mission, the largest first */
+.bshares { display: grid; gap: 0; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 24px; box-shadow: var(--shadow-card); padding: 4px 16px; }
+.bshares li + li { border-top: 1px solid var(--border-subtle); }
+.bshare { display: grid; grid-template-columns: 5.2em 1fr 22px; grid-template-areas: "n what go" "bar bar bar"; gap: 6px 12px; align-items: center; padding: 14px 0; min-height: 48px; color: var(--text-primary); text-decoration: none; }
+.bshare:hover .bshare__plain { text-decoration: underline; text-decoration-color: var(--brand-indigo); }
+.bshare:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 8px; }
+.bshare__n { grid-area: n; font-size: 24px; font-weight: 800; letter-spacing: -.01em; white-space: nowrap; }
+.bshare__what { grid-area: what; display: grid; gap: 2px; min-width: 0; }
+.bshare__plain { font-weight: 700; line-height: 1.35; }
+.bshare__plain::first-letter { text-transform: uppercase; }
+.bshare__label { font-size: 14px; color: var(--text-muted); line-height: 1.4; }
+.bshare .icon { grid-area: go; width: 20px; height: 20px; color: var(--text-muted); }
+.bshare__bar { grid-area: bar; display: block; width: 100%; height: 10px; border-radius: 999px; background: var(--bg-soft); }
+.bshare__bar rect { fill: var(--brand-indigo); }
+
+.bnote, .bfoot { display: grid; gap: 8px; font-size: 15px; line-height: 1.55; color: var(--text-muted); max-width: 70ch; }
+.bnote { padding: 16px 18px; border-radius: 16px; background: var(--bg-soft); color: var(--text-primary); }
+.bnote ul { display: grid; gap: 6px; }
+.bfoot a { font-weight: 700; }
+
+/* Tables: credits, charges, groups. Numbers right-aligned, the year or group as row header. */
+.btable-wrap { overflow-x: auto; }
+.btable { width: 100%; border-collapse: collapse; font-size: 15px; background: var(--bg-surface); border-radius: 16px; }
+.btable th, .btable td { padding: 12px 10px; border-bottom: 1px solid var(--border-subtle); text-align: right; vertical-align: top; }
+.btable th:first-child { text-align: left; }
+.btable thead th { font-size: 13px; font-weight: 700; color: var(--text-muted); }
+.btable tbody th { font-weight: 800; }
+.btable a { font-weight: 700; white-space: nowrap; }
+.btable--two { max-width: 420px; }
+
+/* Charges: a small column chart above its table (the table carries the numbers) */
+.bcharges { display: grid; gap: 16px; }
+.bchart { display: block; width: 100%; max-width: 420px; height: 96px; }
+.bchart rect { fill: var(--brand-lavande); }
+
+/* Objectives */
+.bcounts { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.bcounts li { font-size: 15px; color: var(--text-muted); }
+.bcounts b { font-size: 22px; font-weight: 800; color: var(--text-primary); margin-right: 4px; }
+.binds { gap: 0; }
+.bind { display: grid; gap: 4px; padding: 14px 0; border-top: 1px solid var(--border-subtle); }
+.bind:first-child { border-top: 0; }
+.bind__o { font-size: 14px; color: var(--text-muted); font-weight: 700; }
+.bind__i { font-weight: 700; }
+.bind__m { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; font-size: 14px; color: var(--text-muted); }
+.bind__m b { color: var(--text-primary); }
+
+/* Cour des comptes */
+.bcourt { display: grid; gap: 8px; }
+.bcourt__when { font-size: 15px; color: var(--text-muted); }
+.bcourt__k { font-size: 17px; font-weight: 800; }
+.brecs { display: grid; gap: 16px; }
+.brec__tags { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: 6px; vertical-align: middle; }
+.brec__tags .tag { min-height: 24px; font-size: 12px; }
+
+/* Amendments */
+.bgroups { display: none; }
+.bgroups-list { display: grid; gap: 8px; font-size: 15px; }
+.bgroups-list li { display: grid; gap: 2px; padding: 10px 0; border-top: 1px solid var(--border-subtle); }
+.bgroups-list li:first-child { border-top: 0; }
+.bgroups-list span:not(.grp) { color: var(--text-muted); }
+.bams { gap: 0; }
+.bam { display: grid; gap: 6px; padding: 16px 0; border-top: 1px solid var(--border-subtle); }
+.bam:first-child { border-top: 0; }
+.bam__t { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-weight: 700; }
+.bam__s { line-height: 1.55; }
+.bam__scale { font-size: 15px; font-weight: 700; }
+.bam__a { font-size: 14px; color: var(--text-muted); }
+.bam__a .grp { font-size: 13px; }
+
+@media (min-width: 720px) {
+  .bshares { padding: 4px 24px; }
+  .bshare { grid-template-columns: 5.5em minmax(0, 1fr) minmax(0, 1.1fr) 22px; grid-template-areas: "n what bar go"; padding: 16px 0; }
+  .bshare__n { font-size: 28px; }
+  .bcharges { grid-template-columns: minmax(0, 420px) minmax(0, 420px); align-items: end; gap: 32px; }
+  .bgroups { display: table; }
+  .bgroups-list { display: none; }
+}
+
+/* A source note under a table: the icon stays beside its text */
+.bsec .src { flex-wrap: nowrap; align-items: start; max-width: 70ch; }
+.bsec .src .icon { margin-top: 3px; }
