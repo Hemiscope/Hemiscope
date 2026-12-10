@@ -31,6 +31,7 @@ from pathlib import Path
 from amendments import Amendment, iter_amendments
 from analyze_project_ngrams import surface_content_tokens
 from asides import STYLE_FIELDS, find_mentions, mention_index, other_camps, split_name, style_counts
+from court_citations import BIGRAM_RE, find_citations
 from dossier_steps import dossier_flags
 from lexical_stats import DEFAULT_ALPHA0
 from ngram_distribution import ngrams
@@ -124,6 +125,8 @@ class Builder:
         self.min_ngram_count = min_ngram_count
         self.pids: dict[str, int] = {}
         self.sids: dict[str, int] = {}
+        # Every spelling of "cour des comptes" met in the kept speeches (the coverage total).
+        self.court_bigrams = 0
         # (pid, party, month, sitting, content tokens)
         self.speech_rows: list[tuple[int, str, str, str, list[str]]] = []
         self.speech_pid: dict[str, int] = {}
@@ -261,6 +264,19 @@ class Builder:
             for target, quote in find_mentions(raw.get("text") or "", index, pid):
                 rows.append((pid, target, raw["date"], raw.get("session_uid") or "", quote))
         self.db.executemany("INSERT INTO mentions VALUES (?, ?, ?, ?, ?)", rows)
+
+    def add_court_citations(self, raw_speeches: list[dict]) -> int:
+        """One row per sentence naming the Cour des comptes or a regional chamber, read in the kept speeches."""
+        rows = []
+        for raw in raw_speeches:
+            sid = self.sids.get(raw.get("speech_id"))
+            if sid is None:
+                continue
+            text = raw.get("text") or ""
+            self.court_bigrams += len(BIGRAM_RE.findall(text))
+            rows.extend((sid, order, body, quote) for order, (quote, body) in enumerate(find_citations(text)))
+        self.db.executemany("INSERT INTO court_citations VALUES (?, ?, ?, ?)", rows)
+        return len(rows)
 
     def add_ngrams(self) -> dict[int, int]:
         """One pass per n-gram size keeps memory bounded on the full corpus."""
@@ -509,6 +525,10 @@ class Builder:
         for key, query in queries.items():
             matched, total = self.db.execute(query).fetchone()
             coverage[key] = {"matched": matched, "total": total}
+        # Citations of the French Cour (one per sentence) out of every "cour des comptes" met,
+        # the European court and repeats in a sentence included: the gap is what the rules leave out.
+        cour = self.db.execute("SELECT COUNT(*) FROM court_citations WHERE body = 'cour'").fetchone()[0]
+        coverage["court_citations"] = {"matched": cour, "total": self.court_bigrams}
         return coverage
 
     def add_texts(
@@ -672,6 +692,7 @@ def build(
     builder.add_speeches(raw_speeches, resolver)
     builder.add_asides(asides or [], resolver)
     builder.add_mentions(raw_speeches, resolver)
+    builder.add_court_citations(raw_speeches)
     corpus_totals = builder.add_ngrams()
     builder.add_themes(attributions)
     vote_count = builder.add_votes(reference, vote_theme_matcher())

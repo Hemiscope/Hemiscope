@@ -55,6 +55,7 @@ WRITTEN_QUESTION, GOVERNMENT_QUESTION = (
 )
 COVERAGE_KEYS = {
     "vote_dossier", "speech_dossier", "amendment_dossier", "amendment_author", "amendment_group", "amendment_mission", "question_author",
+    "court_citations",
 }
 
 
@@ -137,6 +138,22 @@ class AmendmentTests(unittest.TestCase):
         row = self.db.execute("SELECT mission, mission_code, credits_moved FROM amendments WHERE uid = ?", (budget.uid,)).fetchone()
         self.assertEqual(row, ("Recherche et enseignement supérieur", "RA", 19_691_707))
         self.assertEqual(self.builder.join_coverage()["amendment_mission"], {"matched": 2, "total": 3})
+
+    def test_court_citations_are_stored_per_speech_and_covered(self) -> None:
+        raw = [
+            {
+                "speech_id": "S1", "date": "2025-10-20", "text": "Bonjour. La Cour des comptes a alerté ; la Cour des comptes européenne aussi.\nFin.",
+                "speaker": "Jean Dupont",
+            },
+            {"speech_id": "S2", "date": "2025-10-21", "text": "Rien ici.", "speaker": "Jean Dupont"},
+        ]
+        self.builder.sids = {"S1": 1, "S2": 2}
+        self.builder.add_court_citations(raw)
+        self.assertEqual(
+            self.db.execute("SELECT sid, ord, body, quote FROM court_citations").fetchall(),
+            [(1, 0, "cour", "La Cour des comptes a alerté")],
+        )
+        self.assertEqual(self.builder.join_coverage()["court_citations"], {"matched": 1, "total": 2})
 
     def test_coverage_has_every_join_even_on_an_empty_database(self) -> None:
         coverage = self.builder.join_coverage()

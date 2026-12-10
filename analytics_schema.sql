@@ -125,6 +125,16 @@ CREATE TABLE mentions (
   quote TEXT NOT NULL
 );
 CREATE INDEX mentions_pid_date ON mentions (pid, date);
+-- Sentences of a speech that name the Cour des comptes (body "cour") or a
+-- regional or territorial chamber of accounts (body "crtc"): court_citations.py.
+-- ord numbers the citations of one speech from 0.
+CREATE TABLE court_citations (
+  sid INTEGER NOT NULL,
+  ord INTEGER NOT NULL,
+  body TEXT NOT NULL,
+  quote TEXT NOT NULL,
+  PRIMARY KEY (sid, ord)
+) WITHOUT ROWID;
 -- A text is a legislative dossier debated in the chamber (texts.py): a bill, a
 -- resolution, a budget. uid is the dossier uid, or "N<bill number>" when the
 -- open data cannot place the number. A joint discussion counts for each of its
