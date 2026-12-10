@@ -340,16 +340,33 @@ LEADING_LABEL = re.compile(r"^(?:\(?([^()]*)\)|([^():]{3,60}?)\s*:)\s*(.*)$")
 LEADING_ADDRESSEE = re.compile(r"^\(([^)]*)\)\s*:\s*(\S.*)$")
 TRAILING_PARENTHESIS = re.compile(r"^(.*?)[\s,]*\(([^)]*)\)\s*[.;]?\s*$")
 HYPHEN_BREAK = re.compile(r"(?<=[a-zà-ÿ])-$")
+HYPHEN_END = re.compile(r"(?<=[a-zà-ÿ0-9])-$")
+FRAGMENT_BEFORE_HYPHEN = re.compile(r"([^\s-]+)-$")
+# Prefixes whose hyphen stays when the compound goes on in the next line ("des sous-indicateur", "non-lucratif").
+COMPOUND_PREFIXES = frozenset(
+    "sous non auto quasi semi demi ex post pré anti contre inter intra extra vice néo mi arrière avant après "
+    "au grand petit haut bas nord sud est ouest plus moins ci là".split()
+)
 MAX_LINES = 12
 
 
+def _keeps_hyphen(text: str, line: str) -> bool:
+    """Whether a hyphen at the end of `text` is a real one: the next line opens a proper noun, a figure or a compound prefix."""
+    head = line[:1]
+    fragment = FRAGMENT_BEFORE_HYPHEN.search(text).group(1).lower()
+    return head.isupper() or head.isdigit() or fragment in COMPOUND_PREFIXES
+
+
 def join_lines(lines: list[str]) -> str:
-    """Printed lines as one line: a hyphenated line end is closed up (jus-/tice), the rest is joined by a space."""
+    """Printed lines as one line: a hyphen at a line end is kept before a capital, a figure or a compound prefix
+    (sous-/indicateur, Île-de-/France), otherwise closed up (jus-/tice); the rest is joined by a space."""
     text = ""
     for line in lines:
         line = " ".join(line.split())
         if not text:
             text = line
+        elif HYPHEN_END.search(text) and _keeps_hyphen(text, line):
+            text = text + line
         elif HYPHEN_BREAK.search(text) and line[:1].islower():
             text = text[:-1] + line
         else:

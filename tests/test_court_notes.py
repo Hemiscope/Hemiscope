@@ -14,6 +14,7 @@ from build_analytics_db import SCHEMA, Builder
 from court_notes import (
     Recommendation,
     extract_recommendations,
+    join_lines,
     legal_terms,
     load_label_codes,
     mission_key,
@@ -300,6 +301,20 @@ class RecommendationTests(unittest.TestCase):
         pages = read_pdf_pages((FIXTURES / "neb-court.pdf").read_bytes())
         self.assertEqual(len(pages), 3)
         self.assertEqual(extract_recommendations(pages), extract_recommendations(fixture_pages()))
+
+
+class JoinLinesTests(unittest.TestCase):
+    def test_hyphen_kept_before_a_compound_prefix(self) -> None:
+        self.assertEqual(join_lines(["des sous-", "indicateur"]), "des sous-indicateur")
+
+    def test_hyphen_kept_before_an_uppercase_word(self) -> None:
+        self.assertEqual(join_lines(["en Île-de-", "France"]), "en Île-de-France")
+
+    def test_soft_hyphen_closed_up(self) -> None:
+        self.assertEqual(join_lines(["frais de jus-", "tice"]), "frais de justice")
+
+    def test_hyphen_kept_before_a_digit(self) -> None:
+        self.assertEqual(join_lines(["l'année 2024-", "2025"]), "l'année 2024-2025")
 
 
 class MissionTests(unittest.TestCase):
