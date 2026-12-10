@@ -39,6 +39,11 @@ class Amendment:
     state: str
     filed_on: str
     summary: str
+    # pointeurFragmentTexte.missionVisee: budget mission label and two-letter code ("" outside a budget text).
+    mission: str = ""
+    mission_code: str = ""
+    # Euros moved, in payment credits (CP): the sum of the positive amounts over the programmes.
+    credits_moved: int = 0
 
 
 def text_of(value: object) -> str:
@@ -89,6 +94,56 @@ def cosigners_of(value: object) -> tuple[str, ...]:
     return tuple(ref for ref in (text_of(item) for item in refs) if ref)
 
 
+def euros(value: object) -> int:
+    """A signed amount published as a string ("-19691707"); anything else is 0."""
+    try:
+        return int(text_of(value))
+    except ValueError:
+        return 0
+
+
+def programmes_of(body: dict) -> tuple[list[dict], bool]:
+    """The programme rows of a budget amendment and whether they use the PLFR (end of year) shape.
+
+    A single programme is an object, not a list.
+    """
+    content = child(body, "corps", "contenuAuteur")
+    for key, supplementary in (("dispositifAmdtCreditPLF", False), ("dispositifAmdtCreditPLFR", True)):
+        rows = child(content, key, "listeProgrammes", "programme")
+        if rows:
+            return [row for row in (rows if isinstance(rows, list) else [rows]) if isinstance(row, dict)], supplementary
+    return [], False
+
+
+def programme_moves(body: dict) -> list[tuple[str, int, int]]:
+    """(label, AE, CP) in euros for each programme the amendment touches.
+
+    PLFR amendments give an added and a cancelled amount (the latter already
+    negative); the move is their sum.
+    """
+    rows, supplementary = programmes_of(body)
+    if supplementary:
+        return [
+            (
+                text_of(row.get("libelle")),
+                euros(row.get("autorisationEngagementSupplementaire")) + euros(row.get("autorisationEngagementAnnule")),
+                euros(row.get("creditPaiementSupplementaire")) + euros(row.get("creditPaiementAnnule")),
+            )
+            for row in rows
+        ]
+    return [
+        (text_of(row.get("libelle")), euros(row.get("autorisationEngagement")), euros(row.get("creditPaiement")))
+        for row in rows
+    ]
+
+
+def credits_moved(body: dict) -> int:
+    """The money an amendment moves: the sum of its positive payment-credit amounts."""
+    rows, supplementary = programmes_of(body)
+    field = "creditPaiementSupplementaire" if supplementary else "creditPaiement"
+    return sum(amount for amount in (euros(row.get(field)) for row in rows) if amount > 0)
+
+
 def amendment_from_json(raw: dict) -> Amendment:
     body = raw["amendement"]
     author = child(body, "signataires", "auteur") or {}
@@ -107,6 +162,9 @@ def amendment_from_json(raw: dict) -> Amendment:
         state=text_of(child(body, "cycleDeVie", "etatDesTraitements", "etat", "code")),
         filed_on=text_of(child(body, "cycleDeVie", "dateDepot")),
         summary=summary_paragraph(text_of(child(body, "corps", "contenuAuteur", "exposeSommaire"))),
+        mission=text_of(child(body, "pointeurFragmentTexte", "missionVisee", "libelleMission")),
+        mission_code=text_of(child(body, "pointeurFragmentTexte", "missionVisee", "codeMissionMinefi")),
+        credits_moved=credits_moved(body),
     )
 
 

@@ -1,0 +1,163 @@
+{
+ "amendement": {
+  "@xmlns": "http://schemas.assemblee-nationale.fr/referentiel",
+  "uid": "AMANR5L17PO838901B0324P2D1N000193",
+  "chronotag": "1740392269318",
+  "legislature": "17",
+  "identification": {
+   "numeroLong": "II-193",
+   "numeroOrdreDepot": "193",
+   "prefixeOrganeExamen": "AN",
+   "numeroRect": "0"
+  },
+  "examenRef": "EXANR5L17PO838901B0324P2D1",
+  "texteLegislatifRef": "PRJLANR5L17B0324",
+  "triAmendement": "adsaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaap",
+  "cardinaliteAmdtMultiples": "1",
+  "amendementParentRef": {
+   "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+   "@xsi:nil": "true"
+  },
+  "signataires": {
+   "auteur": {
+    "typeAuteur": "Député",
+    "gouvernementRef": {
+     "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+     "@xsi:nil": "true"
+    },
+    "acteurRef": "PA721932",
+    "groupePolitiqueRef": "PO845401",
+    "auteurRapporteurOrganeRef": {
+     "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+     "@xsi:nil": "true"
+    }
+   },
+   "cosignataires": {
+    "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+    "@xsi:nil": "true"
+   },
+   "suffixe": {
+    "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+    "@xsi:nil": "true"
+   },
+   "libelle": "Auteur"
+  },
+  "pointeurFragmentTexte": {
+   "partieAmendableRef": {
+    "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+    "@xsi:nil": "true"
+   },
+   "division": {
+    "titre": "ÉTAT G - LISTE DES OBJECTIFS ET DES INDICATEURS DE PERFORMANCE",
+    "articleDesignationCourte": "ART. 45",
+    "articleDesignation": "ARTICLE 45",
+    "type": "ANNEXE",
+    "avant_A_Apres": "A",
+    "divisionRattachee": "ARTICLE 45",
+    "articleAdditionnel": "false",
+    "chapitreAdditionnel": "false",
+    "urlDivisionTexteVise": "/17/textes/0324C.asp#D_Etat_G__Liste_des_objectifs_et_des_ind"
+   },
+   "missionVisee": {
+    "codeEtat": "B",
+    "codeMissionMinefi": "AB",
+    "libelleMission": "Administration générale et territoriale de l'État",
+    "missionRef": "2840"
+   },
+   "amendementStandard": {
+    "alinea": {
+     "avant_A_Apres": "Apres",
+     "numero": "48",
+     "alineaDesignation": "Après l'alinéa 48"
+    }
+   }
+  },
+  "corps": {
+   "cartoucheInformatif": "Sous réserve de son traitement par les services de l'Assemblée nationale et de sa recevabilité",
+   "contenuAuteur": {
+    "dispositif": "<p>Texte réduit pour le test.</p>",
+    "avantAppel": {
+     "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+     "@xsi:nil": "true"
+    },
+    "exposeSommaire": "<p>Texte réduit pour le test.</p>",
+    "annexeExposeSommaire": {
+     "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+     "@xsi:nil": "true"
+    }
+   }
+  },
+  "cycleDeVie": {
+   "dateDepot": "2024-10-25",
+   "datePublication": "2025-02-18",
+   "soumisArticle40": "true",
+   "etatDesTraitements": {
+    "etat": {
+     "code": "ET",
+     "libelle": "En traitement"
+    },
+    "sousEtat": {
+     "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+     "@xsi:nil": "true"
+    }
+   },
+   "dateSort": {
+    "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+    "@xsi:nil": "true"
+   },
+   "sort": {
+    "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+    "@xsi:nil": "true"
+   }
+  },
+  "representations": {
+   "representation": {
+    "nom": "PDF",
+    "typeMime": {
+     "type": "application",
+     "subType": "PDF"
+    },
+    "statutRepresentation": {
+     "verbatim": "true",
+     "canonique": "true",
+     "officielle": "true",
+     "transcription": "false",
+     "enregistrement": "false"
+    },
+    "repSource": {
+     "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+     "@xsi:nil": "true"
+    },
+    "offset": {
+     "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+     "@xsi:nil": "true"
+    },
+    "contenu": {
+     "documentURI": "/base/AMANR5L17PO838901B0324P2D1N000193?format=pdf"
+    },
+    "dateDispoRepresentation": {
+     "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+     "@xsi:nil": "true"
+    }
+   }
+  },
+  "seanceDiscussionRef": {
+   "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+   "@xsi:nil": "true"
+  },
+  "article99": "false",
+  "loiReference": {
+   "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+   "@xsi:nil": "true"
+  },
+  "discussionCommune": {
+   "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+   "@xsi:nil": "true"
+  },
+  "discussionIdentique": {
+   "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+   "@xsi:nil": "true"
+  },
+  "accordGouvernementDepotHorsDelai": "Sans objet"
+ }
+}

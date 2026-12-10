@@ -10,3 +10,5 @@ dependencies = []
 [project.optional-dependencies]
 lemma = ["spacy"]
 topics = ["scikit-learn"]
+# Cour des comptes notes (PDF) and the PLF budget file (.xls): imported only where they are read.
+court = ["pypdf", "xlrd"]

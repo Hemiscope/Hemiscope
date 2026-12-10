@@ -5,7 +5,7 @@ import { escapeHtml } from "./mailer.ts";
 // each page's `meta robots`) are listed; a fiche that copies its official
 // source stays out of the sitemap.
 
-export const SITEMAP_KINDS = ["pages", "deputes", "textes", "scrutins"] as const;
+export const SITEMAP_KINDS = ["pages", "deputes", "textes", "scrutins", "budget"] as const;
 export type SitemapKind = (typeof SITEMAP_KINDS)[number];
 
 // The site's own pages that are indexed, besides the fiches.
@@ -15,6 +15,7 @@ export const SITEMAP_PAGES = ["/", "/agenda", "/methode", "/a-propos"];
 export const DEPUTY_ID = /^[a-z0-9-]{3,80}$/;
 export const DOSSIER_UID = /^DL[A-Z0-9]{2,30}$/;
 export const VOTE_NUMBER = /^[0-9]{1,6}$/;
+export const MISSION_SLUG = /^[a-z0-9-]{2,80}$/;
 
 const SITEMAP_NS = "http://www.sitemaps.org/schemas/sitemap/0.9";
 
@@ -57,9 +58,18 @@ export function sitemapPaths(kind: SitemapKind, fiches: { deputes: string[]; tex
   return fiches.scrutins.filter((number) => VOTE_NUMBER.test(String(number))).map((number) => `/scrutin/${number}`);
 }
 
+// The budget part: the index, then each indexable mission page (slugs in the order given).
+export function budgetSitemapPaths(slugs: string[] | null, hasIndex = true): string[] {
+  if (!slugs) {
+    return [];
+  }
+  return [...(hasIndex ? ["/budget"] : []), ...slugs.filter((slug) => MISSION_SLUG.test(slug)).map((slug) => `/budget/${slug}`)];
+}
+
 // For language models: what the site is, how to read it and under which licence.
-// It never names a model or a provider: the method page says how AI is used.
-export function llmsTxt(origin: string): string {
+// It never names a model or a provider: the method page says how AI is used. /budget is listed only
+// when it has something to show (budget shares, like the menu link).
+export function llmsTxt(origin: string, budget = true): string {
   return `# Hemiscope
 
 > Hemiscope est un site gratuit et sans but lucratif qui rend lisible l'activité de l'Assemblée nationale : qui a dit quoi, qui a voté quoi, sur quel texte. Tout vient des données officielles de l'Assemblée nationale, et chaque chiffre renvoie à sa source.
@@ -76,6 +86,7 @@ Les fiches sont servies en HTML complet, sans JavaScript, et chacune a une varia
 - Scrutin : ${origin}/scrutin/<numéro> (Markdown : ${origin}/scrutin/<numéro>.md) : le décompte, la position de chaque groupe et le vote de chaque député·e.
 - Texte : ${origin}/texte/<identifiant> (Markdown : ${origin}/texte/<identifiant>.md) : le parcours d'un dossier législatif, ses débats et ses scrutins. L'identifiant est celui du dossier à l'Assemblée (DLR5L17N...).
 - Député·e : ${origin}/depute/<identifiant> (Markdown : ${origin}/depute/<identifiant>.md) : prises de parole, votes publics et votes sur l'ensemble d'un texte.
+${budget ? `- [Budget](${origin}/budget) : où vont 1 000 € de dépenses de l'État, mission par mission (budget général, crédits de paiement).\n` : ""}- Mission : ${origin}/budget/<mission> : les crédits de la mission et ce que les comptes de l'État enregistrent, les notes de la Cour des comptes et les amendements déposés sur elle. La Cour constate, Hemiscope relie : aucun classement.
 - [Plan du site](${origin}/sitemap.xml) : toutes les fiches indexées.
 - [Agenda](${origin}/agenda) : les séances et auditions à venir.
 
@@ -83,5 +94,6 @@ Les fiches sont servies en HTML complet, sans JavaScript, et chacune a une varia
 
 - Contenus de Hemiscope : Creative Commons CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/deed.fr). Citez Hemiscope et l'adresse de la fiche.
 - Données de l'Assemblée nationale : Licence Ouverte 2.0 (https://www.etalab.gouv.fr/licence-ouverte-open-licence/).
+- Données de l'État (data.economie.gouv.fr) : Licence Ouverte 2.0. Notes de la Cour des comptes (ccomptes.fr) : source nommée, document identifié, sens inchangé.
 `;
 }

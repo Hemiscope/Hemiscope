@@ -17,6 +17,7 @@ const FICHES = [
   "/texte/DLR5L17N1",
   "/texte/DLR5L17N2",
   "/texte/DLR5L17N3",
+  "/texte/DLR5L17N10",
   "/depute/m-alice-0--lfi-nfp",
   "/depute/m-bob--rn",
 ];
