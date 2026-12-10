@@ -148,7 +148,7 @@ export function renderMissionsIndex(shares: BudgetShares): string {
 
 function hero(page: MissionPage, share: MissionShare | null): string {
   const lede = share
-    ? `<p class="lead">Sur ${THOUSAND} de dépenses de l'État, ${share.stage === "lfi" ? "le Parlement a voté" : "le Gouvernement prévoit"} d'en consacrer <b class="bhero__n">${wholeEuros(share.per1000)}</b> à ${share.plain.trim() ? escapeHtml(share.plain.trim()) : "cette mission"}, en ${share.year}.</p>`
+    ? `<p class="lead">Sur ${THOUSAND} de dépenses de l'État, ${share.stage === "lfi" ? "le budget voté par le Parlement prévoit" : "le projet du Gouvernement prévoit"} d'en consacrer <b class="bhero__n">${wholeEuros(share.per1000)}</b> à ${share.plain.trim() ? escapeHtml(share.plain.trim()) : "cette mission"}, en ${share.year}.</p>`
     : "";
   return `<section class="bhero" aria-labelledby="h-mission">
     <div class="wrap">

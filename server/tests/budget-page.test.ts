@@ -107,7 +107,7 @@ test("mission page renders notes then amendments", async () => {
   positions.forEach((position, index) => assert.ok(position > 0, titles[index]));
   assert.deepEqual([...positions].sort((a, b) => a - b), positions);
   assert.match(html, /<h1[^>]*>Écologie, développement et mobilité durables<\/h1>/);
-  assert.match(plain, /Sur 1 000 € de dépenses de l'État, le Parlement a voté d'en consacrer 571 € à la transition écologique, en 2026\./);
+  assert.match(plain, /Sur 1 000 € de dépenses de l'État, le budget voté par le Parlement prévoit d'en consacrer 571 € à la transition écologique, en 2026\./);
   assert.match(html, /<link rel="canonical" href="[^"]*\/budget\/ecologie-developpement-et-mobilite-durables" \/>/);
   assert.match(html, /<meta name="robots" content="index, follow" \/>/);
   const blocks = [...html.matchAll(/<script type="application\/ld\+json">([^]*?)<\/script>/g)].map((match) => JSON.parse(match[1]));
@@ -321,8 +321,8 @@ test("mission hero uses the stage wording of the index", () => {
   const mission = analytics.missionPage(ECOLOGIE);
   assert.ok(mission);
   const share = (stage: "plf" | "lfi") => ({ per1000: 571, plain: "la transition écologique", year: 2026, stage });
-  assert.match(text(renderMissionPage(mission, { share: share("plf") })), /le Gouvernement prévoit d'en consacrer 571 €/);
-  assert.match(text(renderMissionPage(mission, { share: share("lfi") })), /le Parlement a voté d'en consacrer 571 €/);
+  assert.match(text(renderMissionPage(mission, { share: share("plf") })), /le projet du Gouvernement prévoit d'en consacrer 571 €/);
+  assert.match(text(renderMissionPage(mission, { share: share("lfi") })), /le budget voté par le Parlement prévoit d'en consacrer 571 €/);
 });
 
 test("the sitemap lists /budget only when the shares exist", () => {
