@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 import unittest
 
 from court_citations import AMENDMENT_SQL_PREFILTER, find_citations, mentions_court
@@ -63,6 +64,40 @@ class FindCitationsTests(unittest.TestCase):
     def test_short_sentence_is_kept_whole_without_ellipsis(self) -> None:
         ((quote, _),) = find_citations("La Cour des comptes   a  parlé")
         self.assertEqual(quote, "La Cour des comptes a parlé")
+
+    def test_overseas_financial_courts_are_marked_crtc(self) -> None:
+        for text in (
+            "La cour des comptes de la Polynésie française a rendu son avis.",
+            "La Cour des comptes de Polynésie a rendu son avis.",
+            "La cour des comptes de Nouvelle-Calédonie a rendu son avis.",
+            "La chambre territoriale des comptes de la Nouvelle-Calédonie a rendu son avis.",
+            "La chambre territoriale des comptes de Polynésie française a rendu son avis.",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(find_citations(text), [(text, "crtc")])
+                self.assertTrue(mentions_court(text))
+
+    def test_sentence_with_cour_and_overseas_court_is_marked_cour(self) -> None:
+        text = "La Cour des comptes et la cour des comptes de la Polynésie française divergent."
+        self.assertEqual(find_citations(text), [(text, "cour")])
+
+    def test_long_speech_is_processed_fast_and_still_cited(self) -> None:
+        filler = "M. le président, voyez l'art. 3 et le point A. Une phrase ordinaire sans rien. "
+        text = filler * (500_000 // len(filler)) + "La Cour des comptes a alerté. " + filler * 3
+        self.assertGreaterEqual(len(text), 500_000)
+        start = time.perf_counter()
+        citations = find_citations(text)
+        mentioned = mentions_court(text)
+        elapsed = time.perf_counter() - start
+        self.assertEqual(citations, [("La Cour des comptes a alerté.", "cour")])
+        self.assertTrue(mentioned)
+        self.assertLess(elapsed, 2.0)
+
+    def test_long_speech_without_mention_gives_nothing_fast(self) -> None:
+        text = "M. le président, voyez l'art. 3. Une phrase. " * 20_000
+        start = time.perf_counter()
+        self.assertEqual(find_citations(text), [])
+        self.assertLess(time.perf_counter() - start, 2.0)
 
     def test_no_mention_gives_nothing(self) -> None:
         self.assertEqual(find_citations(""), [])

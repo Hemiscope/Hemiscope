@@ -10,7 +10,10 @@ Rules:
   des comptes de l'Union européenne" are the European court: not counted.
 - A regional or territorial chamber of accounts ("chambre régionale des
   comptes", "chambres régionales et territoriales des comptes", "CRTC") is
-  counted and marked body "crtc". A sentence naming both is marked "cour".
+  counted and marked body "crtc", and so are the overseas financial courts
+  ("cour des comptes de la Polynésie française", "... de Nouvelle-Calédonie",
+  "chambre territoriale des comptes de la Polynésie"). A sentence naming both
+  the French Cour and one of these is marked "cour".
 - One citation per sentence, however many times it names the body. Sentences
   end on . ! ? ; or a line break, but not on "M.", "Mme", "art." and the like.
 - A quote is at most 400 characters. A longer sentence is cut around the first
@@ -35,13 +38,16 @@ ELLIPSIS = "…"
 
 # Accented letters are optional where French writes them, so "regionale" matches too.
 _E = "[eéèêë]"
+# Overseas financial courts, counted with the regional chambers (body "crtc").
+_OVERSEAS_PLACE = rf"\s+de\s+(?:la\s+)?(?:polyn{_E}sie|nouvelle[\s-]+cal{_E}donie)\b"
 COUR_RE = re.compile(
-    r"\bcour\s+des\s+comptes\b(?!\s+europ[eéèêë]enne|\s+de\s+l['’]\s*(?:union|ue)\b)",
+    rf"\bcour\s+des\s+comptes\b(?!\s+europ[eéèêë]enne|\s+de\s+l['’]\s*(?:union|ue)\b|{_OVERSEAS_PLACE})",
     re.IGNORECASE,
 )
 CRTC_RE = re.compile(
     rf"\bchambres?\s+(?:r{_E}gionales?|territoriales?)(?:\s+et\s+(?:r{_E}gionales?|territoriales?))?\s+des\s+comptes\b"
-    r"|\bCRTC\b",
+    r"|\bCRTC\b"
+    rf"|\bcour\s+des\s+comptes{_OVERSEAS_PLACE}",
     re.IGNORECASE,
 )
 # Every spelling of the bigram, European court included: what the coverage compares to.
@@ -52,7 +58,9 @@ AMENDMENT_SQL_PREFILTER = "(summary LIKE '%cour%des%comptes%' OR summary LIKE '%
 _BOUNDARY_RE = re.compile(r"[.!?;]+(?=\s|$)|\n+")
 # Words whose full stop does not end a sentence.
 _ABBREVIATIONS = {"m", "mm", "mme", "mmes", "mlle", "mlles", "me", "dr", "pr", "art", "arts", "no", "nos", "cf", "p", "pp", "vol", "min", "sec"}
-_LAST_WORD_RE = re.compile(r"([^\W\d_]+)\.$")
+# Looked for in a short tail only: the cost of a full stop must not grow with the speech.
+_LAST_WORD_RE = re.compile(r"(?<![^\W\d_])([^\W\d_]+)\.$")
+_TAIL_CHARS = 20
 
 
 def _ends_sentence(text: str, match: re.Match[str]) -> bool:
@@ -60,7 +68,7 @@ def _ends_sentence(text: str, match: re.Match[str]) -> bool:
     mark = match.group()
     if mark != ".":
         return True
-    word = _LAST_WORD_RE.search(text[: match.end()])
+    word = _LAST_WORD_RE.search(text, max(0, match.start() - _TAIL_CHARS), match.end())
     if word is None:
         return True
     token = word.group(1)
@@ -110,6 +118,8 @@ def _window(sentence: str, mention: tuple[int, int]) -> str:
 
 def find_citations(text: str) -> list[Citation]:
     """One (quote, body) per sentence that names the Cour des comptes or a regional chamber."""
+    if not mentions_court(text):
+        return []
     citations: list[Citation] = []
     for raw in _sentences(text or ""):
         cour = COUR_RE.search(raw)
