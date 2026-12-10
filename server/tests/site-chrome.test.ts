@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { siteHeader, sitePageOf } from "../src/site-chrome.ts";
+import { siteFooter, siteHeader, sitePageOf } from "../src/site-chrome.ts";
 import { startTestApp } from "./helpers.ts";
 
 const DASHBOARD = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "dashboard");
@@ -46,7 +46,7 @@ test("every public page gets the same header and footer from the server", async 
     const html = await response.text();
     assert.doesNotMatch(html, /<!-- site-(header|footer) -->/, url);
     assert.equal(count(html, /<header class="site-top[" ]/g), 1, url);
-    assert.equal(count(html, /<footer class="site-foot"/g), 1, url);
+    assert.equal(count(html, /<footer class="site-foot[" ]/g), 1, url);
 
     const nav = mainNav(html);
     for (const [href, label] of NAV_LINKS) {
@@ -118,7 +118,7 @@ test("simple server pages get the site header and footer", async () => {
   const { request } = await startTestApp();
   const html = await (await request("/desabonnement")).text();
   assert.match(html, /<header class="site-top[" ]/);
-  assert.match(html, /<footer class="site-foot"/);
+  assert.match(html, /<footer class="site-foot[" ]/);
   assert.match(html, /<a class="skip-link" href="#contenu">/);
   assert.match(html, /id="contenu"/);
   assert.doesNotMatch(html, /Retour à l’hémicycle/);
@@ -174,6 +174,20 @@ test("the header spans the full width on the tool and stays centred on editorial
 
 test("the full-width header shares the tool's side margins", () => {
   const css = readFileSync(path.join(DASHBOARD, "styles.css"), "utf8");
-  assert.match(css, /\.site-top--app \.site-top-in\s*\{[^}]*width:\s*calc\(100% - 2 \* var\(--app-gutter\)\)/);
+  assert.match(css, /\.site-top--app \.site-top-in[^{]*\{[^}]*width:\s*calc\(100% - 2 \* var\(--app-gutter\)\)/);
   assert.match(css, /\.app-shell\s*\{[^}]*padding:[^;]*var\(--app-gutter\)/);
+});
+
+test("the footer follows the header: full width on the tool, centred elsewhere", async () => {
+  const { request } = await startTestApp();
+  const wide = /<footer class="site-foot site-foot--app"/;
+  for (const url of ["/hemicycle", "/hemicycle?onglet=votes"]) {
+    assert.match(await (await request(url)).text(), wide, url);
+  }
+  for (const url of ["/", "/agenda", "/methode", "/a-propos", "/conditions"]) {
+    assert.doesNotMatch(await (await request(url)).text(), wide, url);
+  }
+  assert.doesNotMatch(siteFooter("votes", true), wide);
+  const css = readFileSync(path.join(DASHBOARD, "styles.css"), "utf8");
+  assert.match(css, /\.site-foot--app \.site-foot-in[^{]*\{[^}]*width:\s*calc\(100% - 2 \* var\(--app-gutter\)\)/);
 });
