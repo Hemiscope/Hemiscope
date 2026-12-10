@@ -1,0 +1,246 @@
+{
+ "amendement": {
+  "@xmlns": "http://schemas.assemblee-nationale.fr/referentiel",
+  "uid": "AMANR5L17PO59048B0324P2D1N001974",
+  "chronotag": "1739874546392",
+  "legislature": "17",
+  "identification": {
+   "numeroLong": "II-CF1974",
+   "numeroOrdreDepot": "1974",
+   "prefixeOrganeExamen": "CION_FIN",
+   "numeroRect": "0"
+  },
+  "examenRef": "EXANR5L17PO59048B0324P2D1",
+  "texteLegislatifRef": "PRJLANR5L17B0324",
+  "triAmendement": "bjoaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaazzzc",
+  "cardinaliteAmdtMultiples": "1",
+  "amendementParentRef": {
+   "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+   "@xsi:nil": "true"
+  },
+  "signataires": {
+   "auteur": {
+    "typeAuteur": "Rapporteur",
+    "gouvernementRef": {
+     "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+     "@xsi:nil": "true"
+    },
+    "acteurRef": "PA608826",
+    "groupePolitiqueRef": "PO845425",
+    "auteurRapporteurOrganeRef": "PO419604"
+   },
+   "cosignataires": {
+    "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+    "@xsi:nil": "true"
+   },
+   "suffixe": {
+    "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+    "@xsi:nil": "true"
+   },
+   "libelle": "Auteur"
+  },
+  "pointeurFragmentTexte": {
+   "partieAmendableRef": {
+    "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+    "@xsi:nil": "true"
+   },
+   "division": {
+    "titre": "ÉTAT B",
+    "articleDesignationCourte": "ART. 42",
+    "articleDesignation": "ARTICLE 42",
+    "type": "ANNEXE",
+    "avant_A_Apres": "A",
+    "divisionRattachee": "ARTICLE 42",
+    "articleAdditionnel": "false",
+    "chapitreAdditionnel": "false",
+    "urlDivisionTexteVise": "/17/textes/0324C.asp#D_Etat_B"
+   },
+   "missionVisee": {
+    "codeEtat": "B",
+    "codeMissionMinefi": "RA",
+    "libelleMission": "Recherche et enseignement supérieur",
+    "missionRef": "2886"
+   }
+  },
+  "corps": {
+   "cartoucheInformatif": {
+    "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+    "@xsi:nil": "true"
+   },
+   "contenuAuteur": {
+    "dispositifAmdtCreditPLF": {
+     "listeProgrammes": {
+      "programme": [
+       {
+        "libelle": "Formations supérieures et recherche universitaire",
+        "programmeRef": "442820",
+        "autorisationEngagement": "0",
+        "creditPaiement": "0",
+        "action": "modification",
+        "lignesCredits": {
+         "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+         "@xsi:nil": "true"
+        }
+       },
+       {
+        "libelle": "Vie étudiante",
+        "programmeRef": "442822",
+        "autorisationEngagement": "19691707",
+        "creditPaiement": "19691707",
+        "action": "modification",
+        "lignesCredits": {
+         "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+         "@xsi:nil": "true"
+        }
+       },
+       {
+        "libelle": "Recherches scientifiques et technologiques pluridisciplinaires",
+        "programmeRef": "442824",
+        "autorisationEngagement": "-19691707",
+        "creditPaiement": "-19691707",
+        "action": "modification",
+        "lignesCredits": {
+         "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+         "@xsi:nil": "true"
+        }
+       },
+       {
+        "libelle": "Recherche spatiale",
+        "programmeRef": "442826",
+        "autorisationEngagement": "0",
+        "creditPaiement": "0",
+        "action": "modification",
+        "lignesCredits": {
+         "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+         "@xsi:nil": "true"
+        }
+       },
+       {
+        "libelle": "Recherche dans les domaines de l'énergie, du développement et de la mobilité durables",
+        "programmeRef": "442828",
+        "autorisationEngagement": "0",
+        "creditPaiement": "0",
+        "action": "modification",
+        "lignesCredits": {
+         "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+         "@xsi:nil": "true"
+        }
+       },
+       {
+        "libelle": "Recherche et enseignement supérieur en matière économique et industrielle",
+        "programmeRef": "442830",
+        "autorisationEngagement": "0",
+        "creditPaiement": "0",
+        "action": "modification",
+        "lignesCredits": {
+         "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+         "@xsi:nil": "true"
+        }
+       },
+       {
+        "libelle": "Recherche duale (civile et militaire)",
+        "programmeRef": "442832",
+        "autorisationEngagement": "0",
+        "creditPaiement": "0",
+        "action": "modification",
+        "lignesCredits": {
+         "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+         "@xsi:nil": "true"
+        }
+       },
+       {
+        "libelle": "Enseignement supérieur et recherche agricoles",
+        "programmeRef": "442834",
+        "autorisationEngagement": "0",
+        "creditPaiement": "0",
+        "action": "modification",
+        "lignesCredits": {
+         "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+         "@xsi:nil": "true"
+        }
+       }
+      ]
+     },
+     "soldeAE": "0",
+     "soldeCP": "0",
+     "cpEgalAe": "true"
+    },
+    "avantAppel": {
+     "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+     "@xsi:nil": "true"
+    },
+    "exposeSommaire": "<p>Texte réduit pour le test.</p>",
+    "annexeExposeSommaire": {
+     "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+     "@xsi:nil": "true"
+    }
+   }
+  },
+  "cycleDeVie": {
+   "dateDepot": "2024-10-25",
+   "datePublication": "2024-11-15",
+   "soumisArticle40": "false",
+   "etatDesTraitements": {
+    "etat": {
+     "code": "DI",
+     "libelle": "Discuté"
+    },
+    "sousEtat": {
+     "code": "DI",
+     "libelle": "Rejeté"
+    }
+   },
+   "dateSort": "2024-10-29T22:57:41+01:00",
+   "sort": "Rejeté"
+  },
+  "representations": {
+   "representation": {
+    "nom": "PDF",
+    "typeMime": {
+     "type": "application",
+     "subType": "PDF"
+    },
+    "statutRepresentation": {
+     "verbatim": "true",
+     "canonique": "true",
+     "officielle": "true",
+     "transcription": "false",
+     "enregistrement": "false"
+    },
+    "repSource": {
+     "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+     "@xsi:nil": "true"
+    },
+    "offset": {
+     "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+     "@xsi:nil": "true"
+    },
+    "contenu": {
+     "documentURI": "/base/AMANR5L17PO59048B0324P2D1N001974?format=pdf"
+    },
+    "dateDispoRepresentation": {
+     "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+     "@xsi:nil": "true"
+    }
+   }
+  },
+  "seanceDiscussionRef": {
+   "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+   "@xsi:nil": "true"
+  },
+  "article99": "false",
+  "loiReference": {
+   "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+   "@xsi:nil": "true"
+  },
+  "discussionCommune": {
+   "@xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+   "@xsi:nil": "true"
+  },
+  "discussionIdentique": {
+   "idDiscussion": "73538",
+   "typePosition": "Premier"
+  },
+  "accordGouvernementDepotHorsDelai": "Sans objet"
+ }
+}

@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
+import { copyFileSync, mkdtempSync } from "node:fs";
+import os from "node:os";
+import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
-import { siteHeader, sitePageOf } from "../src/site-chrome.ts";
-import { startTestApp } from "./helpers.ts";
+import { siteFooter, siteHeader, sitePageOf } from "../src/site-chrome.ts";
+import { analyticsFixturePath, ORIGIN, startTestApp } from "./helpers.ts";
 
 const DASHBOARD = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "dashboard");
 
@@ -46,7 +49,7 @@ test("every public page gets the same header and footer from the server", async 
     const html = await response.text();
     assert.doesNotMatch(html, /<!-- site-(header|footer) -->/, url);
     assert.equal(count(html, /<header class="site-top[" ]/g), 1, url);
-    assert.equal(count(html, /<footer class="site-foot"/g), 1, url);
+    assert.equal(count(html, /<footer class="site-foot[" ]/g), 1, url);
 
     const nav = mainNav(html);
     for (const [href, label] of NAV_LINKS) {
@@ -118,7 +121,7 @@ test("simple server pages get the site header and footer", async () => {
   const { request } = await startTestApp();
   const html = await (await request("/desabonnement")).text();
   assert.match(html, /<header class="site-top[" ]/);
-  assert.match(html, /<footer class="site-foot"/);
+  assert.match(html, /<footer class="site-foot[" ]/);
   assert.match(html, /<a class="skip-link" href="#contenu">/);
   assert.match(html, /id="contenu"/);
   assert.doesNotMatch(html, /Retour à l’hémicycle/);
@@ -174,6 +177,52 @@ test("the header spans the full width on the tool and stays centred on editorial
 
 test("the full-width header shares the tool's side margins", () => {
   const css = readFileSync(path.join(DASHBOARD, "styles.css"), "utf8");
-  assert.match(css, /\.site-top--app \.site-top-in\s*\{[^}]*width:\s*calc\(100% - 2 \* var\(--app-gutter\)\)/);
+  assert.match(css, /\.site-top--app \.site-top-in[^{]*\{[^}]*width:\s*calc\(100% - 2 \* var\(--app-gutter\)\)/);
   assert.match(css, /\.app-shell\s*\{[^}]*padding:[^;]*var\(--app-gutter\)/);
+});
+
+test("the footer follows the header: full width on the tool, centred elsewhere", async () => {
+  const { request } = await startTestApp();
+  const wide = /<footer class="site-foot site-foot--app"/;
+  for (const url of ["/hemicycle", "/hemicycle?onglet=votes"]) {
+    assert.match(await (await request(url)).text(), wide, url);
+  }
+  for (const url of ["/", "/agenda", "/methode", "/a-propos", "/conditions"]) {
+    assert.doesNotMatch(await (await request(url)).text(), wide, url);
+  }
+  assert.doesNotMatch(siteFooter("votes", true), wide);
+  const css = readFileSync(path.join(DASHBOARD, "styles.css"), "utf8");
+  assert.match(css, /\.site-foot--app \.site-foot-in[^{]*\{[^}]*width:\s*calc\(100% - 2 \* var\(--app-gutter\)\)/);
+});
+
+test("the Budget link is in the menu only when the data holds missions", async () => {
+  const withBudget = mainNav(await (await (await startTestApp()).request("/methode")).text());
+  assert.match(withBudget, /<a href="\/budget"[^>]*data-nav="budget">Budget<\/a>/);
+  assert.equal((await (await startTestApp()).request("/budget")).status, 200);
+
+  const copy = path.join(mkdtempSync(path.join(os.tmpdir(), "hemiscope-nobudget-")), "analytics.sqlite");
+  copyFileSync(analyticsFixturePath(), copy);
+  const db = new DatabaseSync(copy);
+  db.exec("DELETE FROM missions");
+  db.close();
+  const { request } = await startTestApp({ analyticsPath: copy });
+  for (const url of ["/", "/methode", "/hemicycle"]) {
+    assert.doesNotMatch(mainNav(await (await request(url)).text()), /Budget/, url);
+  }
+  // Missions but no budget shares (no credits file yet): /budget is a 404, so no link to it either.
+  const noShares = path.join(mkdtempSync(path.join(os.tmpdir(), "hemiscope-noshares-")), "analytics.sqlite");
+  copyFileSync(analyticsFixturePath(), noShares);
+  const sharesDb = new DatabaseSync(noShares);
+  sharesDb.exec("DELETE FROM mission_credits");
+  sharesDb.close();
+  const withoutShares = await startTestApp({ analyticsPath: noShares });
+  assert.equal((await withoutShares.request("/budget")).status, 404);
+  for (const url of ["/", "/methode"]) {
+    assert.doesNotMatch(mainNav(await (await withoutShares.request(url)).text()), /Budget/, url);
+  }
+  const llms = await (await withoutShares.request("/llms.txt")).text();
+  assert.ok(!llms.includes(`${ORIGIN}/budget)`), "llms.txt does not list /budget without shares");
+  // Pure header function: no link unless asked.
+  assert.doesNotMatch(siteHeader("methode"), /href="\/budget"/);
+  assert.match(siteHeader("budget", false, true), /<a href="\/budget" aria-current="page" data-nav="budget">Budget<\/a>/);
 });

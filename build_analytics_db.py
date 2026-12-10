@@ -21,6 +21,7 @@ dropped: they can never be distinctive, and they would triple the size.
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import sqlite3
 from collections import Counter, defaultdict
@@ -31,12 +32,17 @@ from pathlib import Path
 from amendments import Amendment, iter_amendments
 from analyze_project_ngrams import surface_content_tokens
 from asides import STYLE_FIELDS, find_mentions, mention_index, other_camps, split_name, style_counts
+from court_citations import BIGRAM_RE, find_citations
+from court_notes import KINDS as COURT_NOTE_KINDS, load_label_codes, resolve_mission_slugs
 from dossier_steps import dossier_flags
 from lexical_stats import DEFAULT_ALPHA0
 from ngram_distribution import ngrams
 from questions import Question, iter_questions
 from reference_data import DEFAULT_OPEN_DATA_DIR, ReferenceData, fold
 from speakers import SpeakerResolver
+from state_accounts import aggregate, amendment_slugs, load_aliases, load_plain, mission_code, read_dump
+from state_credits import BudgetSources, credits, general_budget_labels, load_budget_sources, source_url, unmapped_programmes
+from state_performance import indicators, unmatched_labels
 from texts import DOSSIER_URL, group_speeches, texts_of_speech
 
 
@@ -50,6 +56,10 @@ DEFAULT_DESCRIPTIONS = Path("analysis_outputs/texts/published.jsonl")
 DEFAULT_OUTPUT = Path("analysis_outputs/analytics.sqlite")
 # Written by scripts/download_open_data.py.
 DEFAULT_AMENDMENTS = DEFAULT_OPEN_DATA_DIR / "amendements.json.zip"
+# Written by scripts/collect_state_accounts.py (data.economie.gouv.fr); skipped when missing.
+DEFAULT_STATE_ACCOUNTS = Path("data/raw/state/state-accounts.jsonl.gz")
+# Written by scripts/collect_court_notes.py (www.ccomptes.fr); skipped when missing.
+DEFAULT_COURT_NOTES = Path("data/raw/court/court-notes.jsonl.gz")
 DEFAULT_QUESTIONS = tuple(
     DEFAULT_OPEN_DATA_DIR / f"questions_{kind}.json.zip" for kind in ("ecrites", "gouvernement", "orales")
 )
@@ -75,6 +85,18 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--min-ngram-count", type=int, default=MIN_NGRAM_COUNT)
     parser.add_argument("--amendments", type=Path, default=DEFAULT_AMENDMENTS, help="skipped when missing")
     parser.add_argument(
+        "--state-accounts", type=Path, default=DEFAULT_STATE_ACCOUNTS,
+        help="accounts, performance indicators and mission texts of the State (collect_state_accounts.py); skipped when missing",
+    )
+    parser.add_argument(
+        "--court-notes", type=Path, default=DEFAULT_COURT_NOTES,
+        help="budget notes of the Cour des comptes and their recommendations (collect_court_notes.py); skipped when missing",
+    )
+    parser.add_argument(
+        "--budget-sources", type=Path, default=None,
+        help="folder of the budget.gouv.fr files (results bill ZIP, PLF .xls) for the credits; none by default",
+    )
+    parser.add_argument(
         "--questions", type=Path, nargs="*", default=list(DEFAULT_QUESTIONS), help="skipped when missing"
     )
     return parser.parse_args()
@@ -98,7 +120,8 @@ def latest_seats(votes, by_acteur: dict[str, int]) -> list[tuple[int, int, str]]
 def load_jsonl(path: Path) -> list[dict]:
     if not path.is_file():
         return []
-    with path.open(encoding="utf-8") as handle:
+    opener = gzip.open if path.suffix == ".gz" else open
+    with opener(path, "rt", encoding="utf-8") as handle:
         return [json.loads(line) for line in handle if line.strip()]
 
 
@@ -122,8 +145,14 @@ class Builder:
     def __init__(self, db: sqlite3.Connection, min_ngram_count: int = MIN_NGRAM_COUNT) -> None:
         self.db = db
         self.min_ngram_count = min_ngram_count
+        # Set by add_budget: what the budget data could not be tied to (kept in meta.budgetCoverage).
+        self.budget_report: dict | None = None
+        # Set by add_court_notes (kept in meta.courtNotes).
+        self.court_report: dict | None = None
         self.pids: dict[str, int] = {}
         self.sids: dict[str, int] = {}
+        # Every spelling of "cour des comptes" met in the kept speeches (the coverage total).
+        self.court_bigrams = 0
         # (pid, party, month, sitting, content tokens)
         self.speech_rows: list[tuple[int, str, str, str, list[str]]] = []
         self.speech_pid: dict[str, int] = {}
@@ -261,6 +290,19 @@ class Builder:
             for target, quote in find_mentions(raw.get("text") or "", index, pid):
                 rows.append((pid, target, raw["date"], raw.get("session_uid") or "", quote))
         self.db.executemany("INSERT INTO mentions VALUES (?, ?, ?, ?, ?)", rows)
+
+    def add_court_citations(self, raw_speeches: list[dict]) -> int:
+        """One row per sentence naming the Cour des comptes or a regional chamber, read in the kept speeches."""
+        rows = []
+        for raw in raw_speeches:
+            sid = self.sids.get(raw.get("speech_id"))
+            if sid is None:
+                continue
+            text = raw.get("text") or ""
+            self.court_bigrams += len(BIGRAM_RE.findall(text))
+            rows.extend((sid, order, body, quote) for order, (quote, body) in enumerate(find_citations(text)))
+        self.db.executemany("INSERT INTO court_citations VALUES (?, ?, ?, ?)", rows)
+        return len(rows)
 
     def add_ngrams(self) -> dict[int, int]:
         """One pass per n-gram size keeps memory bounded on the full corpus."""
@@ -431,13 +473,15 @@ class Builder:
             deputy = amendment.author_kind == "deputy"
             cursor = self.db.execute(
                 "INSERT OR IGNORE INTO amendments (uid, number, dossier_uid, text_ref, author_kind, pid, party,"
-                " article, status, filed_on, summary, state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " article, status, filed_on, summary, state, mission, mission_code, credits_moved)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     amendment.uid, amendment.number, reference.document_to_dossier.get(amendment.text_ref, ""),
                     amendment.text_ref, amendment.author_kind,
                     by_acteur.get(amendment.author_acteur) if deputy else None,
                     party_of(amendment.author_acteur, amendment.filed_on) if deputy else "",
                     amendment.article, amendment.status, amendment.filed_on, amendment.summary, amendment.state,
+                    amendment.mission, amendment.mission_code, amendment.credits_moved,
                 ),
             )
             if cursor.rowcount != 1:
@@ -479,6 +523,93 @@ class Builder:
             inserted += cursor.rowcount == 1
         return inserted
 
+    def add_budget(self, dump: dict[str, list[dict]], sources: BudgetSources | None = None) -> dict:
+        """Missions, accounting charges, credits and performance indicators of the State, and the missions of the amendments.
+
+        `dump` is what scripts/collect_state_accounts.py wrote (see state_accounts.read_dump), `sources` the
+        budget.gouv.fr files the maintainer downloaded. Either may be empty: the matching tables stay empty.
+        Whatever could not be tied to a mission is left out and listed in the returned report, which add_meta
+        keeps under `budgetCoverage`.
+        """
+        aliases = load_aliases()
+        exec_rows = sources.exec_rows if sources else []
+        plf_rows = sources.plf_rows if sources else []
+        plain = load_plain()
+        missions, charges = aggregate(
+            dump.get("balances", []) + dump.get("purposes", []), aliases, general_budget_labels(plf_rows), plain
+        )
+        self.db.executemany("INSERT INTO missions VALUES (?, ?, ?, ?, ?, ?, ?)", missions)
+        self.db.executemany("INSERT INTO mission_charges VALUES (?, ?, ?)", charges)
+        performance = dump.get("performance", [])
+        found = indicators(performance, missions, aliases)
+        self.db.executemany("INSERT INTO mission_indicators VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", found)
+        credit_rows = credits(exec_rows, plf_rows, aliases)
+        self.db.executemany(
+            "INSERT INTO mission_credits VALUES (?, ?, ?, ?, ?, ?)",
+            [(*row, source_url(row.year, row.stage)) for row in credit_rows],
+        )
+        slugs, unknown = amendment_slugs(
+            (code for (code,) in self.db.execute("SELECT DISTINCT mission_code FROM amendments")), missions, aliases
+        )
+        self.db.executemany(
+            "UPDATE amendments SET mission_slug = ? WHERE mission_code = ?", [(slug, code) for code, slug in slugs.items()]
+        )
+        known = {mission.code for mission in missions}
+        latest_plf = max((row["year"] for row in plf_rows), default=0)
+        codes = {str(row["Code Mission"]) for row in plf_rows if row["year"] == latest_plf}
+        self.budget_report = {
+            "missions": len(missions), "charges": len(charges), "credits": len(credit_rows), "indicators": len(found),
+            "unmappedProgrammes": [list(row) for row in unmapped_programmes(exec_rows, plf_rows)],
+            "unmatchedIndicatorLabels": unmatched_labels(performance, missions, aliases),
+            "amendmentCodesWithoutMission": unknown,
+            "missionsWithoutPlainPhrase": sorted(codes - set(plain)),
+            "plainWithoutMission": sorted(code for code in plain if aliases.get(mission_code(code), mission_code(code)) not in known),
+            "creditCodesWithoutMission": sorted({row.code for row in credit_rows} - known),
+        }
+        return self.budget_report
+
+    def add_court_notes(self, notes: list[dict]) -> dict:
+        """The Cour des comptes' notes (scripts/collect_court_notes.py) and their recommendations.
+
+        The collector writes each mission as the Cour prints it; the slug comes from the missions table, so
+        this runs after add_budget. A label that matches no mission leaves the note without a slug and is
+        listed in the returned report (meta.courtNotes). A line with an unknown kind or without its fields is
+        left out and counted; a recommendation number is kept once per note, the first one.
+        """
+        kept: dict[str, dict] = {}
+        for item in notes:
+            try:
+                int(item["exercise"])
+                fields = (item["id"], item["title"], item["published_on"], item["page_url"], item["pdf_url"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if item.get("kind") in COURT_NOTE_KINDS and all(isinstance(field, str) for field in fields):
+                kept.setdefault(item["id"], item)
+        missions = self.db.execute("SELECT label, slug, code FROM missions").fetchall()
+        labels = [item.get("mission_label", "") for item in kept.values() if item["kind"] == "note_execution"]
+        slugs, non_missions, unmatched = resolve_mission_slugs(
+            (label for label in labels if label), missions, load_label_codes(), load_aliases()
+        )
+        note_rows, recommendation_rows = [], []
+        for item in kept.values():
+            slug = slugs.get(item.get("mission_label", ""), "") if item["kind"] == "note_execution" else ""
+            note_rows.append(
+                (item["id"], item["title"], item["kind"], int(item["exercise"]), item["published_on"], slug, item["page_url"], item["pdf_url"])
+            )
+            recommendation_rows += [
+                (item["id"], int(found["number"]), found["text"], int(found["page"]), found.get("status"), found.get("addressee"))
+                for found in item.get("recommendations", [])
+            ]
+        self.db.executemany("INSERT INTO court_notes VALUES (?, ?, ?, ?, ?, ?, ?, ?)", note_rows)
+        self.db.executemany("INSERT OR IGNORE INTO court_recommendations VALUES (?, ?, ?, ?, ?, ?)", recommendation_rows)
+        stored = self.db.execute("SELECT COUNT(*) FROM court_recommendations").fetchone()[0]
+        self.court_report = {
+            "notes": len(note_rows), "recommendations": stored, "skipped": len(notes) - len(kept),
+            "unmatchedMissionLabels": unmatched, "nonMissionLabels": non_missions,
+            "nonMissionNotes": sum(item.get("mission_label", "") in non_missions for item in kept.values() if item["kind"] == "note_execution"),
+        }
+        return self.court_report
+
     def join_coverage(self) -> dict[str, dict[str, int]]:
         """For each join to a dossier, an author or a group: rows matched and rows that could be."""
         queries = {
@@ -495,12 +626,31 @@ class Builder:
             "amendment_group": (
                 "SELECT COUNT(*) FILTER (WHERE party != ''), COUNT(*) FROM amendments WHERE author_kind = 'deputy'"
             ),
+            # The budget amendments (état B, written "ÉTAT B" or "ETAT B", sometimes followed by a title)
+            # linked to a mission page: their declared mission (missionVisee) found among the missions.
+            # Amendments outside état B are on no mission page, so they are not part of the total.
+            "amendment_mission": (
+                "SELECT COUNT(*) FILTER (WHERE mission_slug != ''), COUNT(*) FROM amendments"
+                " WHERE article LIKE 'ÉTAT B%' OR article LIKE 'ETAT B%'"
+            ),
             "question_author": "SELECT COUNT(*) FILTER (WHERE pid IS NOT NULL), COUNT(*) FROM questions",
         }
         coverage = {}
         for key, query in queries.items():
             matched, total = self.db.execute(query).fetchone()
             coverage[key] = {"matched": matched, "total": total}
+        # Sentences citing the French Cour (one per sentence) next to every "cour des comptes" bigram met
+        # (the European court and repeats in a sentence included). Two units: not a precision, and the
+        # method page shows no rate for this row.
+        cour = self.db.execute("SELECT COUNT(*) FROM court_citations WHERE body = 'cour'").fetchone()[0]
+        coverage["court_citations"] = {"matched": cour, "total": self.court_bigrams}
+        # The notes of the missions out of those the Cour wrote, tied to a mission page by their label.
+        matched, total = self.db.execute(
+            "SELECT COUNT(*) FILTER (WHERE mission_slug != ''), COUNT(*) FROM court_notes WHERE kind = 'note_execution'"
+        ).fetchone()
+        # Revenue and levies (meta.courtNotes.nonMissionLabels) are no mission: they are not part of what could match.
+        non_missions = self.court_report["nonMissionNotes"] if self.court_report else 0
+        coverage["court_notes"] = {"matched": matched, "total": total - non_missions}
         return coverage
 
     def add_texts(
@@ -620,6 +770,10 @@ class Builder:
             "stanceVoteAgreement": stance_check or {"compared": 0, "agreeing": 0},
             "joinCoverage": self.join_coverage(),
         }
+        if self.budget_report is not None:
+            meta["budgetCoverage"] = self.budget_report
+        if self.court_report is not None:
+            meta["courtNotes"] = self.court_report
         self.db.executemany("INSERT INTO meta VALUES (?, ?)", [(key, json.dumps(value)) for key, value in meta.items()])
 
 
@@ -652,6 +806,9 @@ def build(
     descriptions: list[dict] | None = None,
     amendments_archive: Path | None = None,
     question_archives: Sequence[Path] = (),
+    state_accounts: Path | None = None,
+    budget_sources: Path | None = None,
+    court_notes: Path | None = None,
 ) -> dict[str, int]:
     from analyze_votes import title_theme_matcher, vote_theme_matcher
 
@@ -664,6 +821,7 @@ def build(
     builder.add_speeches(raw_speeches, resolver)
     builder.add_asides(asides or [], resolver)
     builder.add_mentions(raw_speeches, resolver)
+    builder.add_court_citations(raw_speeches)
     corpus_totals = builder.add_ngrams()
     builder.add_themes(attributions)
     vote_count = builder.add_votes(reference, vote_theme_matcher())
@@ -673,6 +831,11 @@ def build(
         if amendments_archive is not None and amendments_archive.is_file()
         else 0
     )
+    budget = builder.add_budget(
+        read_dump(state_accounts) if state_accounts is not None else {},
+        load_budget_sources(budget_sources) if budget_sources is not None else None,
+    )
+    court = builder.add_court_notes(load_jsonl(court_notes) if court_notes is not None else [])
     question_count = sum(
         builder.add_questions(iter_questions(archive), reference) for archive in question_archives if archive.is_file()
     )
@@ -686,7 +849,9 @@ def build(
     tmp.replace(out)
     return {
         "politicians": len(builder.pids), "speeches": len(builder.sids), "votes": vote_count, "texts": text_count,
-        "amendments": amendment_count, "questions": question_count,
+        "amendments": amendment_count, "questions": question_count, "missions": budget["missions"],
+        "credits": budget["credits"], "indicators": budget["indicators"],
+        "court_notes": court["notes"], "court_recommendations": court["recommendations"],
     }
 
 
@@ -708,11 +873,16 @@ def main() -> None:
         load_jsonl(args.descriptions),
         args.amendments,
         args.questions,
+        args.state_accounts,
+        args.budget_sources,
+        args.court_notes,
     )
     print(
         f"Wrote {args.out}: {counts['politicians']} politicians, {counts['speeches']} speeches, "
         f"{counts['votes']} votes, {counts['texts']} texts, {counts['amendments']} amendments, "
-        f"{counts['questions']} questions"
+        f"{counts['questions']} questions, {counts['missions']} missions, {counts['credits']} credit rows, "
+        f"{counts['indicators']} indicators, {counts['court_notes']} Cour des comptes notes, "
+        f"{counts['court_recommendations']} recommendations"
     )
 
 

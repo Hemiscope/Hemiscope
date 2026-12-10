@@ -400,6 +400,17 @@ button.linklike { display: inline; padding: 0; border: 0; background: none; font
 .debate__q { font-size: clamp(22px, 2.6vw, 30px); line-height: 1.25; font-weight: 800; letter-spacing: -.01em; max-width: 30ch; }
 .debate__list { display: grid; gap: 12px; }
 .debate__list .cite { background: var(--bg-surface); border-radius: 20px; padding: 18px 20px; border: 1px solid var(--border-subtle); }
+.debate__list .cite figcaption .tag { min-height: 24px; font-size: 12px; margin-right: 6px; }
+
+/* Missions of a finance bill (text page): links to the budget pages, official order */
+.missions { display: grid; gap: 0 32px; }
+.missions li { padding: 10px 0; border-top: 1px solid var(--border-subtle); }
+.missions li:first-child { border-top: 0; }
+.missions a { font-weight: 700; }
+@media (min-width: 720px) {
+  .missions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .missions li:nth-child(2) { border-top: 0; }
+}
 
 /* Who filed it */
 .authors { display: grid; gap: 20px; }

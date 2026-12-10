@@ -65,9 +65,14 @@
     ["amendment_dossier", "Amendements reliés à leur dossier"],
     ["amendment_author", "Amendements de député reliés à leur auteur"],
     ["amendment_group", "Amendements de député reliés à un groupe"],
+    ["amendment_mission", "Amendements de l’état B reliés à une page mission"],
+    ["court_citations", "Phrases citant la Cour des comptes française, à côté des mentions de « cour des comptes » dans les interventions"],
+    ["court_notes", "Notes de la Cour reliées à une mission"],
     ["question_author", "Questions reliées à leur auteur"],
   ];
   const nf = new Intl.NumberFormat("fr-FR");
+  // Rows whose two numbers are not in the same unit: no rate, and each number named.
+  const UNITS = { court_citations: ["phrases", "mentions"] };
 
   function cell(row, text) {
     const td = document.createElement("td");
@@ -105,8 +110,9 @@
         const { matched, total } = coverage[key];
         const row = document.createElement("tr");
         cell(row, label);
-        cell(row, total > 0 ? `${Math.round((matched / total) * 100)} %` : "—");
-        cell(row, `${nf.format(matched)} sur ${nf.format(total)}`);
+        const units = UNITS[key];
+        cell(row, units || total <= 0 ? "—" : `${Math.round((matched / total) * 100)} %`);
+        cell(row, units ? `${nf.format(matched)} ${units[0]}, ${nf.format(total)} ${units[1]}` : `${nf.format(matched)} sur ${nf.format(total)}`);
         return row;
       });
       if (rows.length === 0) {

@@ -43,7 +43,9 @@ uv run python scripts/download_open_data.py  # AMO, votes, dossiers, agenda, ame
 uv run python extract_speeches.py "data/raw/xml/compteRendu/*.xml" "extracted_texts/project_full"
 uv run --extra topics python analyze_themes.py
 uv run python analyze_stances.py
-uv run python build_analytics_db.py
+uv run python scripts/collect_state_accounts.py  # State accounts, mission texts and indicators (optional)
+uv run --extra court python scripts/collect_court_notes.py  # Cour des comptes budget notes and recommendations (optional, slow the first time)
+uv run python build_analytics_db.py  # add --budget-sources DIR for the credits (see below)
 uv run python dashboard/build_dashboard_data.py
 uv run python scripts/build_communes.py
 uv run python build_agenda_db.py
@@ -86,6 +88,61 @@ uv run python build_agenda_db.py
   `data/raw/opendata/` (`--amendments`, `--questions`; a missing zip is skipped),
   and writes in `meta.joinCoverage` how many votes, speeches, amendments and
   questions it could tie to a dossier, a deputy or a group.
+- `scripts/collect_state_accounts.py` asks data.economie.gouv.fr (Licence Ouverte 2.0, standard library
+  only, one `exports/json` request per dataset, retried when the portal drops the connection) for the
+  State's accounting charges per mission and year (`balances_des_comptes_etat`, summed by the API), the
+  official text presenting each mission, and the performance indicators of the annual performance
+  projects and reports (2022 to 2024, then the RAP 2025 dataset). It writes
+  `data/raw/state/state-accounts.jsonl.gz`, one JSON line per row with a `source` (`balances`, `purposes`,
+  `performance`), and leaves the old file alone when a source answers with too few rows. The weekly
+  collection publishes it as the asset `state-accounts.jsonl.gz` of the `data` release; the refresh
+  workflow downloads it when it exists.
+- `scripts/collect_court_notes.py` (needs `uv sync --extra court`, which adds pypdf and xlrd) reads the
+  publication pages of the Cour des comptes' annual report on the State budget (which lists the "notes
+  d'analyse de l'exécution budgétaire", one per mission), of the certification of the State's accounts and of
+  the report on public finances, exercises 2023 and later, and the numbered recommendations of each PDF
+  (`court_notes.py`: the list at the start of a note and the passage of the body count once, the body wording and
+  page win; the follow-up annex about the previous year's recommendations is not read). The pages are found in the
+  site's publications sitemap (`--seed URL` names pages instead); it is polite (one request at a time, `--pause`
+  seconds before each, no address with a query string, which `robots.txt` of ccomptes.fr forbids) and
+  incremental: a note already in the previous file with the same PDF address is not downloaded again, and
+  `--limit N` stops after N PDFs. It writes `data/raw/court/court-notes.jsonl.gz`, one JSON line per note
+  (`id`, `title`, `kind` = `note_execution`, `budget_etat`, `certification` or `finances_publiques`,
+  `exercise`, `published_on`, `mission_label` as the Cour prints it, `page_url`, `pdf_url`, `recommendations`
+  with `number`, `text` (word for word as printed, only line breaks joined), `status`, `addressee` and the PDF `page`), and `--summary FILE` appends the notes per exercise, the missions
+  without a note in the latest exercise and (on a first run, or with `--legal`) the reuse terms of the site's
+  legal notice. `.github/workflows/collect-court-notes.yml` runs it every Monday at 05:00 UTC, on `main` only,
+  next to `collect_state_accounts.py`, and publishes `court-notes.jsonl.gz` and `state-accounts.jsonl.gz` on the
+  `data` release; the refresh workflow downloads them when they exist.
+- `build_analytics_db.py --court-notes PATH` (default `data/raw/court/court-notes.jsonl.gz`, skipped when
+  missing) stores `court_notes` and `court_recommendations`. A mission note is tied to its mission page by its
+  label: the label as the Cour prints it and the labels of the `missions` table (the finance bill's, the
+  accounts') are compared without case, accents, punctuation or the word "Mission"; then `court/court_labels.csv`
+  (`mission_label`, `code`: a mission the Cour called by an older name, tied to its accounts code, which
+  `court/missions_alias.csv` brings to the current one). A label that matches none leaves the note without a slug
+  and is listed in `meta.courtNotes.unmatchedMissionLabels`; "Recettes fiscales", "Dépenses fiscales" and the levies
+  are no mission and are listed apart in `meta.courtNotes.nonMissionLabels`; `meta.joinCoverage.court_notes`
+  counts the notes tied to a mission out of the mission notes (non-missions left out).
+- `build_analytics_db.py --state-accounts PATH` (default `data/raw/state/state-accounts.jsonl.gz`, skipped
+  when missing) stores the missions (`missions`: accounts code `M` + the two letters of an amendment's
+  mission code, label, slug and presentation text of the latest year; `general_budget` tells the general budget from special accounts and annexed budgets, and `plain` holds the phrase of `court/missions_plain.csv`), their charges (`mission_charges`,
+  accounting charges, not voted credits) and their indicators (`mission_indicators`, status `reached`,
+  `improved`, `not_improved` or `missing`; the official label is kept as published, and a row with a status but no figure keeps it with an empty result),
+  and fills `amendments.mission_slug`. A mission whose code changes between budgets goes in
+  `court/missions_alias.csv` (`code_ancien`, `code_nouveau`, two letters) so it keeps one page.
+  `court/missions_plain.csv` holds one plain phrase per general-budget mission (for the mission pages;
+  `meta.budgetCoverage.missionsWithoutPlainPhrase` lists the codes of the latest finance bill without one, `plainWithoutMission` the phrases whose code matches no mission, `creditCodesWithoutMission` the credit codes with no mission).
+- `build_analytics_db.py --budget-sources DIR` reads the budget.gouv.fr files, which block robots: twice a
+  year (October for the finance bill, April for the results bill) the maintainer downloads them and
+  uploads them to the `data` release as assets named `budget-*`. Recognised by name (table `CREDIT_FILES`
+  of `state_credits.py`, one row per file and year): the results bill ZIP `plrg-YYYY-donnees-ouvertes-v2.zip`
+  (`Annexe1-Etat_CP-YYYY.csv` and `Annexe1-Etat_AE-YYYY.csv`) and the finance bill
+  `plf-YYYY-depenses-destination-nature.xls` (or the same table saved as CSV). They fill `mission_credits`:
+  per mission, the credits proposed by the Government (`plf`), voted (`lfi`) and spent (`executed`), each
+  with the budget.gouv.fr page of its file. Executed rows reach their mission through the programme number
+  and the programme map of the finance bill; a closed programme stays out and is listed in
+  `meta.budgetCoverage.unmappedProgrammes`. Reading the `.xls` needs `uv sync --extra court` (xlrd); the
+  core pipeline and the tests stay on the standard library. A new drop needs one new row in `CREDIT_FILES`.
 - `dashboard/build_dashboard_data.py` writes the small first-load bundle
   `dashboard/data/dashboard-data.json` (people, groups, style markers, and
   each deputy's constituency from AMO).
@@ -116,7 +173,8 @@ uv run python build_agenda_db.py
   served by `/api/auditions` to the « Auditions » tab. It only needs
   `download_open_data.py --only amo dossiers agenda`, so it can run on its own.
 
-`uv run --extra topics --with pytest pytest -q` runs the Python tests.
+`uv run --extra topics --with pytest pytest -q` runs the Python tests (add `--extra court` to also run the one
+that reads a PDF with pypdf; CI does).
 
 ### Daily agenda refresh
 
@@ -205,12 +263,25 @@ Open http://127.0.0.1:8000.
   the home page's latest vote and the agenda's texts link to them; the older
   `/hemicycle?scrutin=N` and `/hemicycle?depute=<id>` addresses keep working
   and name the fiche as their canonical address when it exists.
+- Budget pages, also rendered from `analytics.sqlite`, free and kept a day at the edge: `/budget` (« Où vont
+  1 000 € de dépenses de l'État »: the general budget's payment credits of the most recent file, the finance
+  bill as the Government proposed it or the voted finance law when that file is available, the page saying
+  which; one line per mission, rounded by largest remainder to exactly 1 000 €) and `/budget/<mission>` (one
+  page per mission code: what it funds, credits proposed, voted and paid, accounting charges kept apart, performance
+  indicators as the administration publishes them, the Cour des comptes notes and recommendations, and the
+  état B amendments filed on the mission, the 50 most recent per budget, identical ones shown once). The
+  « Budget » link of the menu and the `/budget` line of `/llms.txt` appear only when the database holds the
+  budget shares (a credits file). A mission page is indexed when the mission is in the general budget or
+  has amendments or notes, otherwise `noindex, follow`; the recommendations stay hidden until
+  `COURT_RECOMMENDATIONS_PUBLISHED=1`, and the sentences and amendments citing the Cour on text and deputy
+  pages until `COURT_CITATIONS_PUBLISHED=1` (see the variable table below). The method, with the two automatic
+  methods and their measured precision, is on `/methode#budget`.
 - Robots: `/robots.txt` (everything allowed but `/api/`, `/admin` and
   `/desabonnement`, no rule of its own for AI crawlers), `/sitemap.xml` (an
-  index of `/sitemap-pages.xml`, `-deputes`, `-textes` and `-scrutins`, which
+  index of `/sitemap-pages.xml`, `-deputes`, `-textes`, `-scrutins` and `-budget`, which
   list only the indexed fiches, from `Analytics.indexableFiches()`, the same
   rule as each fiche's `meta robots`) and `/llms.txt` (what the site is, the
-  fiche address templates, the method page and the licences: contents
+  fiche and budget address templates, the method page and the licences: contents
   CC BY-SA 4.0, data Licence Ouverte 2.0). All three are kept a day at the
   edge; the purge after each data refresh updates the sitemap. Declare
   `https://hemiscope.fr/sitemap.xml` in Google Search Console and Bing
@@ -421,6 +492,8 @@ Environment (`server/.env`):
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Optional captcha on the email form (both or neither) |
 | `ANALYTICS_DB_PATH` | Defaults to `analysis_outputs/analytics.sqlite` |
 | `DASHBOARD_DATA_PATH`, `DATA_DIR` | First-load bundle and server data directory |
+| `COURT_RECOMMENDATIONS_PUBLISHED` | Shows the Cour des comptes recommendations on mission pages. Hidden by default; set to `1` only once the Méthode page publishes a precision of at least 85 % |
+| `COURT_CITATIONS_PUBLISHED` | Shows the sentences of the debates and the amendments that cite the Cour des comptes on text and deputy pages (HTML and Markdown). Hidden by default; set to `1` only once the Méthode page publishes a precision of at least 85 % |
 | `COMMUNES_PATH` | Commune table for « Trouver mon député » (default `dashboard/data/communes.json`) |
 | `AGENDA_DB_URL` | Where the server downloads `agenda.sqlite.gz` (https). Production defaults to the `data` release of this repository; `off` disables the download. Unset elsewhere |
 | `AGENDA_DB_PATH` | The agenda database (default `DATA_DIR/agenda.sqlite` when downloading, else `analysis_outputs/agenda.sqlite`) |

@@ -94,7 +94,8 @@ main:focus {
   }
 }
 
-.site-top--app .site-top-in {
+.site-top--app .site-top-in,
+.site-foot--app .site-foot-in {
   width: calc(100% - 2 * var(--app-gutter));
 }
 

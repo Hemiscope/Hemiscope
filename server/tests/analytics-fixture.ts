@@ -443,6 +443,8 @@ export function buildAnalyticsFixture(
   bumpTotal.run(4, "2025-02");
   bumpTotal.run(40, "2025-03");
 
+  addBudgetRows(db);
+
   const meta = {
     firstDate: "2025-01-15",
     lastDate: "2025-06-02",
@@ -470,4 +472,83 @@ export function buildAnalyticsFixture(
   }
   db.close();
   return file;
+}
+
+const MEC_SLUG = "ecologie-developpement-et-mobilite-durables";
+export const BUDGET_SLUGS = { ecologie: MEC_SLUG, justice: "justice", culture: "culture", special: "pret-aux-etats-etrangers" };
+export const PLF_DOSSIER = "DLR5L17N10";
+
+// Budget rows: three missions of the general budget (the codes sort MCU, MEC, MJU, which is neither
+// the order of their amendment counts nor of their labels) and a special account, two years of credits,
+// a Cour note with recommendations, amendments (état B or not, identical ones, ones citing the Cour)
+// and speeches citing the Cour or a regional chamber.
+function addBudgetRows(db: DatabaseSync): void {
+  const insertMission = db.prepare("INSERT INTO missions VALUES (?, ?, ?, ?, ?, ?, ?)");
+  insertMission.run("MEC", "Écologie, développement et mobilité durables", MEC_SLUG, "Cette mission finance la transition écologique.", 2026, 1, "la transition écologique");
+  insertMission.run("MJU", "Justice", "justice", "Cette mission finance la justice.", 2026, 1, "les tribunaux et les prisons");
+  insertMission.run("MCU", "Culture", "culture", "Cette mission finance la culture.", 2026, 1, "");
+  insertMission.run("903", "Prêts à des États étrangers", BUDGET_SLUGS.special, "", 2026, 0, "");
+  const insertCharges = db.prepare("INSERT INTO mission_charges VALUES (?, ?, ?)");
+  insertCharges.run("MEC", 2025, 30_000_000_000);
+  insertCharges.run("MEC", 2024, 28_000_000_000);
+  const insertCredit = db.prepare("INSERT INTO mission_credits VALUES (?, ?, ?, ?, ?, ?)");
+  const PLF_2026 = "https://www.budget.gouv.fr/plf-2026";
+  const LFI_2026 = "https://www.budget.gouv.fr/lfi-2026";
+  // 2026: voted credits exist, and differ from the proposed ones. 20, 10 and 5 billion: 571.43, 285.71, 142.86 per 1,000.
+  for (const [code, plf, lfi] of [["MEC", 21e9, 20e9], ["MJU", 9e9, 10e9], ["MCU", 5e9, 5e9], ["903", 70e9, 99e9]] as const) {
+    insertCredit.run(code, 2026, "plf", plf + 1, plf, PLF_2026);
+    insertCredit.run(code, 2026, "lfi", lfi + 1, lfi, LFI_2026);
+  }
+  insertCredit.run("MEC", 2025, "plf", 19e9, 18e9, "https://www.budget.gouv.fr/plf-2025");
+  insertCredit.run("MEC", 2025, "executed", 19e9, 17.5e9, "https://www.budget.gouv.fr/execution-2025");
+  const insertIndicator = db.prepare("INSERT INTO mission_indicators VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+  insertIndicator.run("MEC", 2025, "113", "Protéger la biodiversité", "Surface des aires protégées", "", "%", 30, 31, "reached");
+  insertIndicator.run("MEC", 2025, "113", "Protéger la biodiversité", "Espèces suivies", "", "nombre", 100, 90, "not_improved");
+  insertIndicator.run("MEC", 2025, "174", "Rénover les logements", "Logements rénovés", "dont aidés", "nombre", 200, null, "improved");
+  insertIndicator.run("MEC", 2025, "", "Mission", "Indicateur sans donnée", "", "", null, null, "missing");
+  insertIndicator.run("MEC", 2024, "113", "Protéger la biodiversité", "Surface des aires protégées", "", "%", 29, 29, "reached");
+
+  const insertNote = db.prepare("INSERT INTO court_notes VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+  insertNote.run("note-mec-2024", "Analyse de l'exécution budgétaire 2024. Écologie", "note_execution", 2024, "2025-04-15", MEC_SLUG,
+    "https://www.ccomptes.fr/fr/publications/mec-2024", "https://www.ccomptes.fr/sites/default/files/mec-2024.pdf");
+  insertNote.run("note-mec-2023", "Analyse de l'exécution budgétaire 2023. Écologie", "note_execution", 2023, "2024-04-12", MEC_SLUG,
+    "https://www.ccomptes.fr/fr/publications/mec-2023", "https://www.ccomptes.fr/sites/default/files/mec-2023.pdf");
+  insertNote.run("note-mcu-2024", "Analyse de l'exécution budgétaire 2024. Culture", "note_execution", 2024, "2025-04-16", "culture",
+    "https://www.ccomptes.fr/fr/publications/mcu-2024", "https://www.ccomptes.fr/sites/default/files/mcu-2024.pdf");
+  insertNote.run("report-etat-2024", "Le budget de l'État en 2024", "budget_etat", 2024, "2025-04-10", "", null, null);
+  const insertRecommendation = db.prepare("INSERT INTO court_recommendations VALUES (?, ?, ?, ?, ?, ?)");
+  insertRecommendation.run("note-mec-2024", 1, "Réduire le nombre de dispositifs d'aide (ministère de la transition écologique, réitérée).", 12, "réitérée", "ministère de la transition écologique");
+  insertRecommendation.run("note-mec-2024", 2, "Publier chaque année le coût des dépenses fiscales rattachées à la mission.", 14, null, null);
+  insertRecommendation.run("note-mcu-2024", 1, "Évaluer les opérateurs de la mission.", 9, "nouvelle", "direction du budget");
+
+  // The finance bill 2026, and speeches that cite the Cour or a regional chamber.
+  db.prepare("INSERT INTO dossiers VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
+    PLF_DOSSIER, "Projet de loi de finances pour 2026", "projet", "Projet de loi de finances", "CION_FIN",
+    "https://www.assemblee-nationale.fr/dyn/17/dossiers/dlr5l17n10", 0, 0, "", "", "", "",
+  );
+  const insertSpeechDossier = db.prepare("INSERT INTO speech_dossiers VALUES (?, ?)");
+  insertSpeechDossier.run(17, PLF_DOSSIER); // Bob, 2025-02-04
+  insertSpeechDossier.run(19, PLF_DOSSIER); // Carla (Government), 2025-02-05
+  insertSpeechDossier.run(13, "DLR5L17N1"); // Alice 0, no citation
+  const insertCitation = db.prepare("INSERT INTO court_citations VALUES (?, ?, ?, ?)");
+  insertCitation.run(17, 0, "cour", "La Cour des comptes l'a écrit : ces crédits ne sont pas tenus.");
+  insertCitation.run(19, 0, "crtc", "Les chambres régionales des comptes ont fait le même constat.");
+  insertCitation.run(18, 0, "cour", "Je cite la Cour des comptes une seconde fois, sur un autre texte.");
+  insertCitation.run(18, 1, "cour", "Et encore la Cour des comptes dans la même intervention.");
+
+  const insertAmendment = db.prepare(
+    `INSERT INTO amendments (aid, uid, number, dossier_uid, text_ref, author_kind, pid, party, article, status, filed_on, summary, state,
+       mission, mission_code, credits_moved, mission_slug) VALUES (?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, 'DI', ?, ?, ?, ?)`,
+  );
+  const IDENTICAL = "Abonder le programme 113 : la Cour des comptes a relevé son sous-financement.";
+  insertAmendment.run(1, "AMANR5L17PO1N001", "1001", PLF_DOSSIER, "deputy", 1, "LFI_NFP", "ÉTAT B", "Adopté", "2025-11-02", IDENTICAL, "Écologie", "EC", 500_000, MEC_SLUG);
+  insertAmendment.run(2, "AMANR5L17PO1N002", "1002", PLF_DOSSIER, "deputy", 2, "LFI_NFP", "ÉTAT B", "Rejeté", "2025-11-02", IDENTICAL, "Écologie", "EC", 500_000, MEC_SLUG);
+  insertAmendment.run(3, "AMANR5L17PO1N003", "1003", PLF_DOSSIER, "deputy", 13, "RN", "ETAT B", "Rejeté", "2025-11-03", "Réduire les crédits de la mission.", "Écologie", "EC", 200_000, MEC_SLUG);
+  insertAmendment.run(4, "AMANR5L17PO1N004", "1004", PLF_DOSSIER, "deputy", 13, "RN", "ÉTAT B", "Rejeté", "2025-11-03", "Créer des postes de magistrats.", "Justice", "JU", 100_000, "justice");
+  // État G: about a mission, but not on its page.
+  insertAmendment.run(5, "AMANR5L17PO1N005", "1005", PLF_DOSSIER, "deputy", 13, "RN", "ÉTAT G", "Rejeté", "2025-11-04", "Objectifs de performance de la mission.", "Écologie", "EC", 0, MEC_SLUG);
+  // No mission; the European court is not the Cour; a regional chamber is counted.
+  insertAmendment.run(6, "AMANR5L17PO1N006", "1006", PLF_DOSSIER, "deputy", 1, "LFI_NFP", "Article 12", "Rejeté", "2025-11-05", "Demande de rapport, selon la Cour des comptes européenne.", "", "", 0, "");
+  insertAmendment.run(7, "AMANR5L17PO1N007", "1007", PLF_DOSSIER, "deputy", 1, "LFI_NFP", "Article 13", "Rejeté", "2025-11-05", "Demande de rapport de la chambre régionale des comptes.", "", "", 0, "");
+  db.prepare("INSERT INTO amendment_cosigners VALUES (?, ?, ?)").run(1, 3, "LFI_NFP");
 }

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { assertSemantic, REJECTED, rejectedDossierFixture, startTestApp } from "./helpers.ts";
 import type { AppConfig } from "../src/config.ts";
 import type { DossierPage, VoteKind } from "../src/analytics.ts";
-import { votesLead } from "../src/text-page.ts";
+import { courtLead, isFinanceBill, votesLead } from "../src/text-page.ts";
 
 async function page(uid: string, overrides: Partial<AppConfig> = {}) {
   const { request } = await startTestApp(overrides);
@@ -221,4 +221,79 @@ test("a text rejected on its latest vote promises no adoption", async () => {
   assert.doesNotMatch(html, /À venir|promulgation|Retour au Sénat/i);
   const markdown = await (await request(`/texte/${REJECTED.uid}.md`)).text();
   assert.doesNotMatch(markdown, /doivent l\\?'adopter|pas encore une loi|à venir|promulgation/i);
+});
+
+// The citations of the Cour are a measured method (ruling R16): shown only once COURT_CITATIONS_PUBLISHED=1.
+async function withCitations<T>(value: string | undefined, run: () => Promise<T>): Promise<T> {
+  const before = process.env.COURT_CITATIONS_PUBLISHED;
+  if (value === undefined) delete process.env.COURT_CITATIONS_PUBLISHED;
+  else process.env.COURT_CITATIONS_PUBLISHED = value;
+  try {
+    return await run();
+  } finally {
+    if (before === undefined) delete process.env.COURT_CITATIONS_PUBLISHED;
+    else process.env.COURT_CITATIONS_PUBLISHED = before;
+  }
+}
+
+test("text page shows no Cour block while the citations are not published", async () => {
+  await withCitations(undefined, async () => {
+    const { html } = await page("DLR5L17N10");
+    assert.doesNotMatch(html, /La Cour des comptes dans ce débat|id="h-cour"/);
+    const { request } = await startTestApp();
+    const markdown = await (await request("/texte/DLR5L17N10.md")).text();
+    assert.doesNotMatch(markdown, /La Cour des comptes dans ce débat/);
+    // The missions of the finance bill (the Assemblée's own field) stay.
+    assert.match(html, /Les missions de ce budget/);
+  });
+  await withCitations("1", async () => {
+    const { request } = await startTestApp();
+    const markdown = await (await request("/texte/DLR5L17N10.md")).text();
+    assert.match(markdown, /## La Cour des comptes dans ce débat/);
+  });
+});
+
+test("text page shows court mentions only when there are some", () => withCitations("1", async () => {
+  const { html } = await page("DLR5L17N10");
+  const court = sectionOf(html, "h-cour");
+  assert.match(court, /<h2[^>]*>La Cour des comptes dans ce débat<\/h2>/);
+  assert.match(court, /La Cour des comptes l(?:'|&#39;)a écrit : ces crédits ne sont pas tenus\./);
+  assert.match(court, /<span class="tag tag--line">Juridiction financière régionale ou territoriale<\/span>/);
+  assert.match(court, /href="https:\/\/www\.assemblee-nationale\.fr\/dyn\/17\/comptes-rendus\/seance\/CRSANR5L17S2025O1N117"/);
+  // Newest first, a mechanical order.
+  assert.ok(court.indexOf("Les chambres régionales") < court.indexOf("La Cour des comptes l"));
+  assert.match(court, /3 amendements/);
+  assert.match(court, /href="\/methode"/);
+  assertSemantic(html);
+  const none = await page("DLR5L17N1");
+  assert.doesNotMatch(none.html, /La Cour des comptes dans ce débat|id="h-cour"/);
+}));
+
+test("finance bill page lists its missions with links", async () => {
+  const { html } = await page("DLR5L17N10");
+  const missions = sectionOf(html, "h-missions");
+  assert.match(missions, /<h2[^>]*>Les missions de ce budget<\/h2>/);
+  const links = [...missions.matchAll(/href="\/budget\/([a-z0-9-]+)"/g)].map((match) => match[1]);
+  assert.deepEqual(links, ["culture", "ecologie-developpement-et-mobilite-durables", "justice"]);
+  assert.match(missions, /href="\/budget"/);
+  const other = await page("DLR5L17N1");
+  assert.doesNotMatch(other.html, /Les missions de ce budget/);
+});
+
+test("the court lead is a full sentence in every case", () => {
+  assert.equal(courtLead({ total: 0, items: [], amendments: 2 }), "Aucune phrase des débats en séance ne cite la Cour des comptes, mais l'exposé de 2 amendements la cite.");
+  assert.equal(courtLead({ total: 0, items: [], amendments: 1 }), "Aucune phrase des débats en séance ne cite la Cour des comptes, mais l'exposé d'un amendement la cite.");
+  assert.equal(courtLead({ total: 1, items: [1], amendments: 0 }), "1 phrase des débats en séance cite la Cour des comptes ou une chambre régionale des comptes.");
+  assert.match(courtLead({ total: 2, items: [1, 2], amendments: 1 }), /, comme l'exposé d'un amendement\.$/);
+});
+
+test("the missions block is for initial finance bills only", () => {
+  const bill = (title: string) => isFinanceBill({ procedure: "Projet de loi de finances", title } as never);
+  assert.equal(bill("Projet de loi de finances pour 2027"), true);
+  assert.equal(bill("PROJET DE LOI DE FINANCES POUR 2027"), true);
+  assert.equal(bill("Projet de loi de finances rectificative pour 2026"), false);
+  assert.equal(bill("Projet de loi de finances de fin de gestion pour 2026"), false);
+  assert.equal(bill("Projet de loi portant approbation des comptes de l'année 2025"), false);
+  assert.equal(bill("Projet de loi de financement de la sécurité sociale pour 2027"), false);
+  assert.equal(bill("Proposition de loi de finances pour 2027"), false);
 });
