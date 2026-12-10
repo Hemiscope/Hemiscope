@@ -21,6 +21,7 @@ dropped: they can never be distinctive, and they would triple the size.
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import sqlite3
 from collections import Counter, defaultdict
@@ -32,6 +33,7 @@ from amendments import Amendment, iter_amendments
 from analyze_project_ngrams import surface_content_tokens
 from asides import STYLE_FIELDS, find_mentions, mention_index, other_camps, split_name, style_counts
 from court_citations import BIGRAM_RE, find_citations
+from court_notes import KINDS as COURT_NOTE_KINDS, resolve_mission_slugs
 from dossier_steps import dossier_flags
 from lexical_stats import DEFAULT_ALPHA0
 from ngram_distribution import ngrams
@@ -56,6 +58,8 @@ DEFAULT_OUTPUT = Path("analysis_outputs/analytics.sqlite")
 DEFAULT_AMENDMENTS = DEFAULT_OPEN_DATA_DIR / "amendements.json.zip"
 # Written by scripts/collect_state_accounts.py (data.economie.gouv.fr); skipped when missing.
 DEFAULT_STATE_ACCOUNTS = Path("data/raw/state/state-accounts.jsonl.gz")
+# Written by scripts/collect_court_notes.py (www.ccomptes.fr); skipped when missing.
+DEFAULT_COURT_NOTES = Path("data/raw/court/court-notes.jsonl.gz")
 DEFAULT_QUESTIONS = tuple(
     DEFAULT_OPEN_DATA_DIR / f"questions_{kind}.json.zip" for kind in ("ecrites", "gouvernement", "orales")
 )
@@ -85,6 +89,10 @@ def parse_args() -> argparse.Namespace:
         help="accounts, performance indicators and mission texts of the State (collect_state_accounts.py); skipped when missing",
     )
     parser.add_argument(
+        "--court-notes", type=Path, default=DEFAULT_COURT_NOTES,
+        help="budget notes of the Cour des comptes and their recommendations (collect_court_notes.py); skipped when missing",
+    )
+    parser.add_argument(
         "--budget-sources", type=Path, default=None,
         help="folder of the budget.gouv.fr files (results bill ZIP, PLF .xls) for the credits; none by default",
     )
@@ -112,7 +120,8 @@ def latest_seats(votes, by_acteur: dict[str, int]) -> list[tuple[int, int, str]]
 def load_jsonl(path: Path) -> list[dict]:
     if not path.is_file():
         return []
-    with path.open(encoding="utf-8") as handle:
+    opener = gzip.open if path.suffix == ".gz" else open
+    with opener(path, "rt", encoding="utf-8") as handle:
         return [json.loads(line) for line in handle if line.strip()]
 
 
@@ -138,6 +147,8 @@ class Builder:
         self.min_ngram_count = min_ngram_count
         # Set by add_budget: what the budget data could not be tied to (kept in meta.budgetCoverage).
         self.budget_report: dict | None = None
+        # Set by add_court_notes (kept in meta.courtNotes).
+        self.court_report: dict | None = None
         self.pids: dict[str, int] = {}
         self.sids: dict[str, int] = {}
         # Every spelling of "cour des comptes" met in the kept speeches (the coverage total).
@@ -557,6 +568,44 @@ class Builder:
         }
         return self.budget_report
 
+    def add_court_notes(self, notes: list[dict]) -> dict:
+        """The Cour des comptes' notes (scripts/collect_court_notes.py) and their recommendations.
+
+        The collector writes each mission as the Cour prints it; the slug comes from the missions table, so
+        this runs after add_budget. A label that matches no mission leaves the note without a slug and is
+        listed in the returned report (meta.courtNotes). A line with an unknown kind or without its fields is
+        left out and counted; a recommendation number is kept once per note, the first one.
+        """
+        kept: dict[str, dict] = {}
+        for item in notes:
+            try:
+                int(item["exercise"])
+                fields = (item["id"], item["title"], item["published_on"], item["page_url"], item["pdf_url"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if item.get("kind") in COURT_NOTE_KINDS and all(isinstance(field, str) for field in fields):
+                kept.setdefault(item["id"], item)
+        missions = self.db.execute("SELECT label, slug FROM missions").fetchall()
+        labels = [item.get("mission_label", "") for item in kept.values() if item["kind"] == "note_execution"]
+        slugs, unmatched = resolve_mission_slugs((label for label in labels if label), missions)
+        note_rows, recommendation_rows = [], []
+        for item in kept.values():
+            slug = slugs.get(item.get("mission_label", ""), "") if item["kind"] == "note_execution" else ""
+            note_rows.append(
+                (item["id"], item["title"], item["kind"], int(item["exercise"]), item["published_on"], slug, item["page_url"], item["pdf_url"])
+            )
+            recommendation_rows += [
+                (item["id"], int(found["number"]), found["text"], int(found["page"])) for found in item.get("recommendations", [])
+            ]
+        self.db.executemany("INSERT INTO court_notes VALUES (?, ?, ?, ?, ?, ?, ?, ?)", note_rows)
+        self.db.executemany("INSERT OR IGNORE INTO court_recommendations VALUES (?, ?, ?, ?)", recommendation_rows)
+        stored = self.db.execute("SELECT COUNT(*) FROM court_recommendations").fetchone()[0]
+        self.court_report = {
+            "notes": len(note_rows), "recommendations": stored, "skipped": len(notes) - len(kept),
+            "unmatchedMissionLabels": unmatched,
+        }
+        return self.court_report
+
     def join_coverage(self) -> dict[str, dict[str, int]]:
         """For each join to a dossier, an author or a group: rows matched and rows that could be."""
         queries = {
@@ -589,6 +638,11 @@ class Builder:
         # the European court and repeats in a sentence included: the gap is what the rules leave out.
         cour = self.db.execute("SELECT COUNT(*) FROM court_citations WHERE body = 'cour'").fetchone()[0]
         coverage["court_citations"] = {"matched": cour, "total": self.court_bigrams}
+        # The notes of the missions out of those the Cour wrote, tied to a mission page by their label.
+        matched, total = self.db.execute(
+            "SELECT COUNT(*) FILTER (WHERE mission_slug != ''), COUNT(*) FROM court_notes WHERE kind = 'note_execution'"
+        ).fetchone()
+        coverage["court_notes"] = {"matched": matched, "total": total}
         return coverage
 
     def add_texts(
@@ -710,6 +764,8 @@ class Builder:
         }
         if self.budget_report is not None:
             meta["budgetCoverage"] = self.budget_report
+        if self.court_report is not None:
+            meta["courtNotes"] = self.court_report
         self.db.executemany("INSERT INTO meta VALUES (?, ?)", [(key, json.dumps(value)) for key, value in meta.items()])
 
 
@@ -744,6 +800,7 @@ def build(
     question_archives: Sequence[Path] = (),
     state_accounts: Path | None = None,
     budget_sources: Path | None = None,
+    court_notes: Path | None = None,
 ) -> dict[str, int]:
     from analyze_votes import title_theme_matcher, vote_theme_matcher
 
@@ -770,6 +827,7 @@ def build(
         read_dump(state_accounts) if state_accounts is not None else {},
         load_budget_sources(budget_sources) if budget_sources is not None else None,
     )
+    court = builder.add_court_notes(load_jsonl(court_notes) if court_notes is not None else [])
     question_count = sum(
         builder.add_questions(iter_questions(archive), reference) for archive in question_archives if archive.is_file()
     )
@@ -785,6 +843,7 @@ def build(
         "politicians": len(builder.pids), "speeches": len(builder.sids), "votes": vote_count, "texts": text_count,
         "amendments": amendment_count, "questions": question_count, "missions": budget["missions"],
         "credits": budget["credits"], "indicators": budget["indicators"],
+        "court_notes": court["notes"], "court_recommendations": court["recommendations"],
     }
 
 
@@ -808,12 +867,14 @@ def main() -> None:
         args.questions,
         args.state_accounts,
         args.budget_sources,
+        args.court_notes,
     )
     print(
         f"Wrote {args.out}: {counts['politicians']} politicians, {counts['speeches']} speeches, "
         f"{counts['votes']} votes, {counts['texts']} texts, {counts['amendments']} amendments, "
         f"{counts['questions']} questions, {counts['missions']} missions, {counts['credits']} credit rows, "
-        f"{counts['indicators']} indicators"
+        f"{counts['indicators']} indicators, {counts['court_notes']} Cour des comptes notes, "
+        f"{counts['court_recommendations']} recommendations"
     )
 
 

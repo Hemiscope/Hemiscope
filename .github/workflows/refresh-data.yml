@@ -111,16 +111,23 @@ jobs:
       # robot: the maintainer downloads them twice a year (October, April) and uploads them to the "data"
       # release as assets named budget-*. Without any, the database is built without credits.
       # state-accounts.jsonl.gz (accounts, mission texts and performance indicators of data.economie.gouv.fr,
-      # written by scripts/collect_state_accounts.py) is read from the same release when it is there.
+      # written by scripts/collect_state_accounts.py) and court-notes.jsonl.gz (the Cour des comptes' budget
+      # notes and their recommendations, written by scripts/collect_court_notes.py) are read from the same
+      # release when they are there; both are collected weekly by collect-court-notes.yml.
       - name: Budget files of budget.gouv.fr
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          mkdir -p data/raw/budget data/raw/state
+          mkdir -p data/raw/budget data/raw/state data/raw/court
           assets="$(gh release view data --json assets --jq '.assets[].name')"
           if grep -qx 'state-accounts.jsonl.gz' <<< "$assets"; then
             gh release download data --pattern 'state-accounts.jsonl.gz' --dir data/raw/state --clobber
+          fi
+          if grep -qx 'court-notes.jsonl.gz' <<< "$assets"; then
+            gh release download data --pattern 'court-notes.jsonl.gz' --dir data/raw/court --clobber
+          else
+            echo "No court-notes.jsonl.gz asset on the data release: no Cour des comptes notes in this build."
           fi
           if grep -q '^budget-' <<< "$assets"; then
             gh release download data --pattern 'budget-*' --dir data/raw/budget --clobber
@@ -136,6 +143,9 @@ jobs:
           budget_args=()
           if [ -n "$(ls -A data/raw/budget 2>/dev/null)" ]; then
             budget_args=(--budget-sources data/raw/budget)
+          fi
+          if [ -s data/raw/court/court-notes.jsonl.gz ]; then
+            budget_args+=(--court-notes data/raw/court/court-notes.jsonl.gz)
           fi
           uv run python build_analytics_db.py "${budget_args[@]}"
           uv run python dashboard/build_dashboard_data.py

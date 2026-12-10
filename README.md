@@ -44,6 +44,7 @@ uv run python extract_speeches.py "data/raw/xml/compteRendu/*.xml" "extracted_te
 uv run --extra topics python analyze_themes.py
 uv run python analyze_stances.py
 uv run python scripts/collect_state_accounts.py  # State accounts, mission texts and indicators (optional)
+uv run --extra court python scripts/collect_court_notes.py  # Cour des comptes budget notes and recommendations (optional, slow the first time)
 uv run python build_analytics_db.py  # add --budget-sources DIR for the credits (see below)
 uv run python dashboard/build_dashboard_data.py
 uv run python scripts/build_communes.py
@@ -96,6 +97,30 @@ uv run python build_agenda_db.py
   `performance`), and leaves the old file alone when a source answers with too few rows. The weekly
   collection publishes it as the asset `state-accounts.jsonl.gz` of the `data` release; the refresh
   workflow downloads it when it exists.
+- `scripts/collect_court_notes.py` (needs `uv sync --extra court`, which adds pypdf and xlrd) reads the
+  publication pages of the Cour des comptes' annual report on the State budget (which lists the "notes
+  d'analyse de l'exécution budgétaire", one per mission), of the certification of the State's accounts and of
+  the report on public finances, exercises 2023 and later, and the numbered recommendations of each PDF
+  (`court_notes.py`: the list at the start of a note and the passage of the body count once, the body wording and
+  page win; the follow-up annex about the previous year's recommendations is not read). The pages are found in the
+  site's publications sitemap (`--seed URL` names pages instead); it is polite (one request at a time, `--pause`
+  seconds before each, no address with a query string, which `robots.txt` of ccomptes.fr forbids) and
+  incremental: a note already in the previous file with the same PDF address is not downloaded again, and
+  `--limit N` stops after N PDFs. It writes `data/raw/court/court-notes.jsonl.gz`, one JSON line per note
+  (`id`, `title`, `kind` = `note_execution`, `budget_etat`, `certification` or `finances_publiques`,
+  `exercise`, `published_on`, `mission_label` as the Cour prints it, `page_url`, `pdf_url`, `recommendations`
+  with `number`, `text` and the PDF `page`), and `--summary FILE` appends the notes per exercise, the missions
+  without a note in the latest exercise and (on a first run, or with `--legal`) the reuse terms of the site's
+  legal notice. `.github/workflows/collect-court-notes.yml` runs it every Monday at 05:00 UTC, on `main` only,
+  next to `collect_state_accounts.py`, and publishes `court-notes.jsonl.gz` and `state-accounts.jsonl.gz` on the
+  `data` release; the refresh workflow downloads them when they exist.
+- `build_analytics_db.py --court-notes PATH` (default `data/raw/court/court-notes.jsonl.gz`, skipped when
+  missing) stores `court_notes` and `court_recommendations`. A mission note is tied to its mission page by its
+  label: the label as the Cour prints it and the labels of the `missions` table (the finance bill's, the
+  accounts') are compared without case, accents, punctuation or the word "Mission". A label that matches none
+  (a mission renamed since, "Recettes fiscales" and other notes that are not about a mission) leaves the note
+  without a slug and is listed in `meta.courtNotes.unmatchedMissionLabels`; `meta.joinCoverage.court_notes`
+  counts the notes tied to a mission.
 - `build_analytics_db.py --state-accounts PATH` (default `data/raw/state/state-accounts.jsonl.gz`, skipped
   when missing) stores the missions (`missions`: accounts code `M` + the two letters of an amendment's
   mission code, label, slug and presentation text of the latest year; `general_budget` tells the general budget from special accounts and annexed budgets, and `plain` holds the phrase of `court/missions_plain.csv`), their charges (`mission_charges`,
@@ -146,7 +171,8 @@ uv run python build_agenda_db.py
   served by `/api/auditions` to the « Auditions » tab. It only needs
   `download_open_data.py --only amo dossiers agenda`, so it can run on its own.
 
-`uv run --extra topics --with pytest pytest -q` runs the Python tests.
+`uv run --extra topics --with pytest pytest -q` runs the Python tests (add `--extra court` to also run the one
+that reads a PDF with pypdf; CI does).
 
 ### Daily agenda refresh
 

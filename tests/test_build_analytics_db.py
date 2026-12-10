@@ -57,7 +57,7 @@ WRITTEN_QUESTION, GOVERNMENT_QUESTION = (
 )
 COVERAGE_KEYS = {
     "vote_dossier", "speech_dossier", "amendment_dossier", "amendment_author", "amendment_group", "amendment_mission", "question_author",
-    "court_citations",
+    "court_citations", "court_notes",
 }
 
 
