@@ -268,9 +268,11 @@ main:focus {
   line-height: 1.5;
 }
 
+/* Four columns, the last one empty until there is something to put in it:
+   on a wide screen the footer stays compact instead of spreading out. */
 .site-foot-grid {
   display: grid;
-  grid-template-columns: 1.4fr 1fr 1fr;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-12);
 }
 
