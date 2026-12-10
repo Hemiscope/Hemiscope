@@ -6,8 +6,8 @@ import zipfile
 from pathlib import Path
 
 from state_credits import (
-    CREDIT_FILES, MissionCredit, credits, load_budget_sources, read_exec_csv, read_plf, source_url, to_decimal,
-    unmapped_programmes,
+    CREDIT_FILES, MissionCredit, credits, load_budget_sources, read_exec_csv, read_lfi, read_plf, source_url,
+    to_decimal, unmapped_programmes,
 )
 
 
@@ -15,6 +15,7 @@ COURT = Path(__file__).resolve().parent / "fixtures" / "court"
 EXEC_CP = read_exec_csv(COURT / "credits_exec_sample.csv", year=2025, kind="CP")
 EXEC_AE = read_exec_csv(COURT / "credits_exec_ae_sample.csv", year=2025, kind="AE")
 PLF = read_plf(COURT / "credits_plf_sample.csv", year=2026)
+LFI = read_lfi(COURT / "credits_lfi_sample.csv", year=2026)
 
 
 def column(path: str, programme: str, name: str, titles: str | None = None) -> list[str]:
@@ -105,12 +106,40 @@ class CreditsTests(unittest.TestCase):
         self.assertNotIn("MEC", {c.code for c in aliased})
 
 
+class VotedTests(unittest.TestCase):
+    """The LFI file: what Parliament voted for the coming year, per action and title, T2 and other titles together."""
+
+    def test_lfi_keeps_the_general_budget_only(self) -> None:
+        self.assertTrue(LFI)
+        self.assertEqual({row["Type Mission"] for row in LFI}, {"BG"})
+
+    def test_voted_credits_sum_the_total_columns(self) -> None:
+        import csv
+        from decimal import Decimal
+
+        with open(COURT / "credits_lfi_sample.csv", encoding="utf-8", newline="") as handle:
+            rows = [r for r in csv.DictReader(handle, delimiter=";") if r["Code Mission"] == "DA" and r["Type Mission"] == "BG"]
+        found = {(c.code, c.year, c.stage): c for c in credits([], PLF + LFI)}
+        voted = found[("MDA", 2026, "lfi")]
+        self.assertEqual(voted.ae, int(sum(Decimal(r["AE (T2 + Hors T2) LFI  2026"]) for r in rows)))
+        self.assertEqual(voted.cp, int(sum(Decimal(r["CP (T2 + Hors T2) LFI  2026"]) for r in rows)))
+        self.assertIn(("MDA", 2026, "plf"), found)
+        self.assertNotEqual(voted.cp, found[("MDA", 2026, "plf")].cp)
+
+    def test_lfi_without_plf_still_gives_voted_credits_and_labels(self) -> None:
+        from state_credits import general_budget_labels
+
+        found = {(c.code, c.year, c.stage) for c in credits([], LFI)}
+        self.assertEqual(found, {(code, 2026, "lfi") for code in ("MDA", "MEC", "MTA")})
+        self.assertEqual(general_budget_labels(LFI)["MDA"], "Défense")
+
+
 class SourcesTests(unittest.TestCase):
     def test_every_known_file_has_a_year_a_kind_and_an_https_url(self) -> None:
         self.assertGreaterEqual(len(CREDIT_FILES), 2)
         for known in CREDIT_FILES:
             self.assertTrue(known.url.startswith("https://www.budget.gouv.fr/"))
-            self.assertIn(known.kind, {"exec_cp", "exec_ae", "plf"})
+            self.assertIn(known.kind, {"exec_cp", "exec_ae", "plf", "lfi"})
 
     def test_source_url_by_year_and_stage(self) -> None:
         plrg = "https://www.budget.gouv.fr/documentation/documents-budgetaires/exercice-2025/projet-loi-relatif-aux-resultats"
@@ -118,6 +147,10 @@ class SourcesTests(unittest.TestCase):
         self.assertEqual(source_url(2025, "lfi"), plrg)
         self.assertEqual(source_url(2025, "executed"), plrg)
         self.assertEqual(source_url(2026, "plf"), plf)
+        self.assertEqual(
+            source_url(2026, "lfi"),
+            "https://www.budget.gouv.fr/documentation/documents-budgetaires-lois/exercice-2026/loi-finances-initiale-2026-lfi",
+        )
         self.assertEqual(source_url(2031, "plf"), "")
 
     def test_a_folder_of_files_is_read_by_name_inside_a_zip_and_loose(self) -> None:
@@ -130,17 +163,19 @@ class SourcesTests(unittest.TestCase):
             (folder / "budget-plf-2026-depenses-destination-nature.csv").write_bytes(
                 (COURT / "credits_plf_sample.csv").read_bytes()
             )
+            (folder / "budget-lfi-2026-credits-votes.csv").write_bytes((COURT / "credits_lfi_sample.csv").read_bytes())
             (folder / "notes.txt").write_text("not a budget file", encoding="utf-8")
             sources = load_budget_sources(folder)
         self.assertEqual(len(sources.exec_rows), len(EXEC_CP) + len(EXEC_AE))
-        self.assertEqual(len(sources.plf_rows), len(PLF))
+        self.assertEqual(len(sources.plf_rows), len(PLF) + len(LFI))
         self.assertEqual(sorted(sources.recognised), [
-            "Annexe1-Etat_AE-2025.csv", "Annexe1-Etat_CP-2025.csv", "budget-plf-2026-depenses-destination-nature.csv",
+            "Annexe1-Etat_AE-2025.csv", "Annexe1-Etat_CP-2025.csv", "budget-lfi-2026-credits-votes.csv",
+            "budget-plf-2026-depenses-destination-nature.csv",
         ])
         found = credits(sources.exec_rows, sources.plf_rows)
         self.assertEqual({(c.code, c.year, c.stage) for c in found}, {
             (code, year, stage) for code in ("MDA", "MEC", "MTA")
-            for year, stage in ((2025, "lfi"), (2025, "executed"), (2026, "plf"))
+            for year, stage in ((2025, "lfi"), (2025, "executed"), (2026, "plf"), (2026, "lfi"))
         })
 
     def test_an_empty_folder_gives_nothing(self) -> None:

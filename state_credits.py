@@ -3,7 +3,8 @@
 Source: the data files of budget.gouv.fr, which blocks robots. The maintainer downloads them by hand
 twice a year (October for the finance bill, April for the results bill) and puts them in a folder
 (`--budget-sources` of build_analytics_db.py; on the `data` release they are assets named `budget-*`,
-e.g. `budget-plrg-2025-donnees-ouvertes-v2.zip` and `budget-plf-2026-depenses-destination-nature.xls`).
+e.g. `budget-plrg-2025-donnees-ouvertes-v2.zip`, `budget-plf-2026-depenses-destination-nature.xls` and
+`budget-lfi-2026-credits-votes.xls`).
 
 - Results bill (PLRG), "Données chiffrées sous standard ouvert" ZIP: `Annexe1-Etat_CP-YYYY.csv` and
   `Annexe1-Etat_AE-YYYY.csv`, one row per programme and title, UTF-8, `;` separator, decimal comma.
@@ -12,6 +13,9 @@ e.g. `budget-plrg-2025-donnees-ouvertes-v2.zip` and `budget-plf-2026-depenses-de
 - Finance bill (PLF), "Dépenses du BG et des BA selon nomenclatures destination et nature": one row
   per action and title (`.xls`, or the same table saved as CSV). `AE PLF` and `CP PLF` are what the
   Government proposed. Only the general budget (`Type Mission` = `BG`) is read.
+- Initial finance law (LFI), "Crédits AE et CP votés": the same nomenclature, one row per action and title, with
+  the PLF, the amendments and what Parliament voted. Only the totals `AE (T2 + Hors T2) LFI YYYY` and
+  `CP (T2 + Hors T2) LFI YYYY` are read (staff costs, title 2, and the other titles together), general budget only.
 
 Mission. A PLF row carries the two-letter mission code; a results-bill row only has the mission label
 and, at the end of `Programme`, the programme number (`... - 105`). The executed credits attach to a
@@ -42,6 +46,7 @@ from state_accounts import mission_code
 
 
 PLRG_2025 = "https://www.budget.gouv.fr/documentation/documents-budgetaires/exercice-2025/projet-loi-relatif-aux-resultats"
+LFI_2026 = "https://www.budget.gouv.fr/documentation/documents-budgetaires-lois/exercice-2026/loi-finances-initiale-2026-lfi"
 PLF_2026 = (
     "https://www.budget.gouv.fr/documentation/documents-budgetaires-lois/exercice-2026/"
     "projet-loi-finances-les/plf-2026-donnees-chiffrees"
@@ -55,7 +60,7 @@ class CreditFile(NamedTuple):
     """A known file of budget.gouv.fr: its name, what it holds, the year it covers and where it comes from."""
 
     name: str  # regular expression matched against the whole file name
-    kind: str  # exec_cp (results bill, payment credits), exec_ae (commitments) or plf
+    kind: str  # exec_cp (results bill, payment credits), exec_ae (commitments), plf or lfi
     year: int
     url: str
 
@@ -64,8 +69,11 @@ CREDIT_FILES = (
     CreditFile(r"Annexe1-Etat_CP-2025\.csv", "exec_cp", 2025, PLRG_2025),
     CreditFile(r"Annexe1-Etat_AE-2025\.csv", "exec_ae", 2025, PLRG_2025),
     CreditFile(r"plf-2026-depenses-destination-nature\.(?:xls|csv)", "plf", 2026, PLF_2026),
+    CreditFile(r"lfi-2026-credits-votes\.(?:xls|csv)", "lfi", 2026, LFI_2026),
 )
-STAGES_OF_KIND = {"exec_cp": ("lfi", "executed"), "exec_ae": ("lfi", "executed"), "plf": ("plf",)}
+STAGES_OF_KIND = {
+    "exec_cp": ("lfi", "executed"), "exec_ae": ("lfi", "executed"), "plf": ("plf",), "lfi": ("lfi",),
+}
 
 
 class MissionCredit(NamedTuple):
@@ -84,8 +92,11 @@ class BudgetSources(NamedTuple):
 
 
 def source_url(year: int, stage: str) -> str:
-    """The page of budget.gouv.fr of the file that holds this year and stage; "" when none is known."""
-    for known in CREDIT_FILES:
+    """The page of budget.gouv.fr of the file that holds this year and stage; "" when none is known.
+
+    The LFI file comes before the results bill for the year it votes: listed last, it is searched first.
+    """
+    for known in reversed(CREDIT_FILES):
         if known.year == year and stage in STAGES_OF_KIND[known.kind]:
             return known.url
     return ""
@@ -124,8 +135,18 @@ def read_exec_csv(path: Path, year: int, kind: str) -> list[dict]:
     return _exec_rows(path.read_text(encoding="utf-8-sig"), year, kind)
 
 
-def _plf_rows(rows: Iterable[dict], year: int) -> list[dict]:
-    return [dict(row, year=year) for row in rows if str(row.get("Type Mission", "")).strip() == GENERAL_BUDGET]
+def _plf_rows(rows: Iterable[dict], year: int, stage: str = "plf") -> list[dict]:
+    """General budget rows, tagged with the year and the stage (`plf` proposed, `lfi` voted) of the file."""
+    return [
+        dict(row, year=year, stage=stage) for row in rows if str(row.get("Type Mission", "")).strip() == GENERAL_BUDGET
+    ]
+
+
+def _amount_columns(stage: str, year: int) -> tuple[str, str]:
+    """AE and CP columns of a finance bill (`plf`) or initial finance law (`lfi`) row, spaces single."""
+    if stage == "lfi":
+        return f"AE (T2 + Hors T2) LFI {year}", f"CP (T2 + Hors T2) LFI {year}"
+    return "AE PLF", "CP PLF"
 
 
 def _rows_of_xls(content: bytes) -> list[dict]:
@@ -136,15 +157,20 @@ def _rows_of_xls(content: bytes) -> list[dict]:
     return [dict(zip(header, sheet.row_values(index))) for index in range(1, sheet.nrows)]
 
 
-def _plf_from_bytes(name: str, content: bytes, year: int) -> list[dict]:
+def _plf_from_bytes(name: str, content: bytes, year: int, stage: str = "plf") -> list[dict]:
     if name.lower().endswith(".xls"):
-        return _plf_rows(_rows_of_xls(content), year)
-    return _plf_rows(_rows_of_csv(content.decode("utf-8-sig")), year)
+        return _plf_rows(_rows_of_xls(content), year, stage)
+    return _plf_rows(_rows_of_csv(content.decode("utf-8-sig")), year, stage)
 
 
 def read_plf(path: Path, year: int) -> list[dict]:
     """General budget rows of the PLF file (`.xls` or CSV), tagged with the year of the finance bill."""
     return _plf_from_bytes(path.name, path.read_bytes(), year)
+
+
+def read_lfi(path: Path, year: int) -> list[dict]:
+    """General budget rows of the LFI file "Crédits AE et CP votés" (`.xls` or CSV), tagged with its year."""
+    return _plf_from_bytes(path.name, path.read_bytes(), year, "lfi")
 
 
 def load_budget_sources(folder: Path) -> BudgetSources:
@@ -161,8 +187,8 @@ def load_budget_sources(folder: Path) -> BudgetSources:
             ignored.append(base)
             return
         recognised.append(base)
-        if known.kind == "plf":
-            plf_rows.extend(_plf_from_bytes(base, content_of(), known.year))
+        if known.kind in ("plf", "lfi"):
+            plf_rows.extend(_plf_from_bytes(base, content_of(), known.year, known.kind))
         else:
             exec_rows.extend(
                 _exec_rows(content_of().decode("utf-8-sig"), known.year, "CP" if known.kind == "exec_cp" else "AE")
@@ -219,9 +245,11 @@ def credits(
     sums: dict[tuple[str, int, str], dict[str, Decimal]] = defaultdict(lambda: {"ae": Decimal(0), "cp": Decimal(0)})
     for row in plf_rows:
         code = aliases.get(mission_code(str(row["Code Mission"])), mission_code(str(row["Code Mission"])))
-        key = (code, row["year"], "plf")
-        sums[key]["ae"] += to_decimal(row.get("AE PLF"))
-        sums[key]["cp"] += to_decimal(row.get("CP PLF"))
+        stage = row.get("stage", "plf")
+        ae_column, cp_column = _amount_columns(stage, row["year"])
+        key = (code, row["year"], stage)
+        sums[key]["ae"] += to_decimal(row.get(ae_column))
+        sums[key]["cp"] += to_decimal(row.get(cp_column))
     for row in exec_rows:
         code = by_programme.get(_programme_number(row.get("Programme", "")), "")
         if not code:

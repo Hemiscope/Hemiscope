@@ -133,11 +133,12 @@ uv run python build_agenda_db.py
   `court/missions_plain.csv` holds one plain phrase per general-budget mission (for the mission pages;
   `meta.budgetCoverage.missionsWithoutPlainPhrase` lists the codes of the latest finance bill without one, `plainWithoutMission` the phrases whose code matches no mission, `creditCodesWithoutMission` the credit codes with no mission).
 - `build_analytics_db.py --budget-sources DIR` reads the budget.gouv.fr files, which block robots: twice a
-  year (October for the finance bill, April for the results bill) the maintainer downloads them and
+  year (October for the finance bill, then the initial finance law once voted, April for the results bill) the maintainer downloads them and
   uploads them to the `data` release as assets named `budget-*`. Recognised by name (table `CREDIT_FILES`
   of `state_credits.py`, one row per file and year): the results bill ZIP `plrg-YYYY-donnees-ouvertes-v2.zip`
   (`Annexe1-Etat_CP-YYYY.csv` and `Annexe1-Etat_AE-YYYY.csv`) and the finance bill
-  `plf-YYYY-depenses-destination-nature.xls` (or the same table saved as CSV). They fill `mission_credits`:
+  `plf-YYYY-depenses-destination-nature.xls` and the initial finance law "Crédits AE et CP votés"
+  `lfi-YYYY-credits-votes.xls` (or the same tables saved as CSV). They fill `mission_credits`:
   per mission, the credits proposed by the Government (`plf`), voted (`lfi`) and spent (`executed`), each
   with the budget.gouv.fr page of its file. Executed rows reach their mission through the programme number
   and the programme map of the finance bill; a closed programme stays out and is listed in
