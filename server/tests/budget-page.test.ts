@@ -221,6 +221,10 @@ test("amendments carry their scale: the mission's credits in the bill", async ()
   assert.ok(plain.indexOf("LFI") < plain.indexOf("RN"));
   assert.match(plain, /Cet amendement propose de déplacer 500 000 € sur les 21 Md€ de crédits de la mission dans le projet\./);
   assert.doesNotMatch(plain, /Cet amendement déplace/);
+  // Which programmes lose credits and which gain them.
+  assert.match(plain, /Pris à\s*Paysages, eau et biodiversité\s*−300[\s\u00a0\u202f]000 €\s*Expertise, information géographique et météorologie\s*−200[\s\u00a0\u202f]000 €/);
+  assert.match(plain, /Donné à\s*Prévention des risques\s*\+500[\s\u00a0\u202f]000 €/);
+  assert.doesNotMatch(plain, /Affaires maritimes/);
   // Counts by group, never a sum of euros.
   assert.doesNotMatch(plain, /Euros déplacés|€ déplacés/);
   assert.match(filed, /href="https:\/\/www\.assemblee-nationale\.fr\/dyn\/17\/amendements\/AMANR5L17PO1N001"/);

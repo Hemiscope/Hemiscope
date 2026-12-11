@@ -191,6 +191,10 @@ CREATE TABLE amendments (
 CREATE INDEX amendments_dossier ON amendments (dossier_uid);
 CREATE INDEX amendments_mission_slug ON amendments (mission_slug);
 CREATE INDEX amendments_pid ON amendments (pid);
+-- Budget amendments: each programme an amendment takes credits from (negative) or gives them to
+-- (positive), in euros, in the order published (amendments.programme_moves).
+CREATE TABLE amendment_programmes (aid INTEGER NOT NULL, position INTEGER NOT NULL, label TEXT NOT NULL,
+  ae INTEGER NOT NULL, cp INTEGER NOT NULL, PRIMARY KEY (aid, position)) WITHOUT ROWID;
 CREATE TABLE amendment_cosigners (aid INTEGER NOT NULL, pid INTEGER NOT NULL, party TEXT NOT NULL,
   PRIMARY KEY (aid, pid)) WITHOUT ROWID;
 -- Written (QE), government (QG) and oral (QOSD) questions (questions.py). pid is NULL

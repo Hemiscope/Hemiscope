@@ -489,6 +489,10 @@ class Builder:
             inserted += 1
             aid = cursor.lastrowid
             self.db.executemany(
+                "INSERT INTO amendment_programmes VALUES (?, ?, ?, ?, ?)",
+                ((aid, position, label, ae, cp) for position, (label, ae, cp) in enumerate(amendment.programmes)),
+            )
+            self.db.executemany(
                 "INSERT OR IGNORE INTO amendment_cosigners VALUES (?, ?, ?)",
                 (
                     (aid, by_acteur[acteur_id], party_of(acteur_id, amendment.filed_on))

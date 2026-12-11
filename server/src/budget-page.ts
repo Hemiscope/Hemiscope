@@ -387,6 +387,15 @@ function amendmentRow(amendment: MissionPage["budgets"][number]["amendments"][nu
   const moved = amendment.creditsMoved
     ? `<p class="bam__scale">${scale ? `Cet amendement propose de déplacer ${euros(amendment.creditsMoved)} sur les ${euros(scale)} de crédits de la mission dans le projet.` : `Cet amendement propose de déplacer ${euros(amendment.creditsMoved)}.`}</p>`
     : "";
+  const side = (title: string, items: Array<{ label: string; cp: number }>) =>
+    items.length
+      ? `<div class="bmoves__side"><p class="bmoves__h">${title}</p><ul>${items
+          .map((move) => `<li><span>${escapeHtml(move.label)}</span> <b>${move.cp > 0 ? "+" : ""}${euros(move.cp)}</b></li>`)
+          .join("")}</ul></div>`
+      : "";
+  const taken = amendment.moves.filter((move) => move.cp < 0);
+  const given = amendment.moves.filter((move) => move.cp > 0);
+  const moves = taken.length || given.length ? `<div class="bmoves">${side("Pris à", taken)}${side("Donné à", given)}</div>` : "";
   const status = amendment.status.trim();
   const fate = status
     ? `<span class="issue issue--sm bam__st${/^adopt/i.test(status) ? " bam__st--adopted" : ""}">${escapeHtml(capitalise(status))}</span>`
@@ -395,6 +404,7 @@ function amendmentRow(amendment: MissionPage["budgets"][number]["amendments"][nu
             <p class="bam__t">${link(amendment.url, `Amendement n° ${escapeHtml(amendment.number)}`)} ${fate}</p>
             ${amendment.summary.trim() ? `<p class="bam__s">${escapeHtml(shorten(amendment.summary))}</p>` : ""}
             ${moved}
+            ${moves}
             ${authors}
           </li>`;
 }

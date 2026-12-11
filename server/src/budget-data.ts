@@ -103,6 +103,8 @@ export type MissionPage = {
       summary: string;
       status: string;
       creditsMoved: number;
+      // Payment credits taken from (negative) or given to (positive) each programme, largest first.
+      moves: Array<{ label: string; cp: number }>;
       url: string;
     }>;
   }>;
@@ -159,6 +161,7 @@ export class BudgetData {
   private readonly hasMissionSlug: boolean;
   private readonly hasDossiers: boolean;
   private readonly hasSpeechDossiers: boolean;
+  private readonly hasMoves: boolean;
 
   constructor(
     db: DatabaseSync,
@@ -180,6 +183,7 @@ export class BudgetData {
     this.hasCitations = tables.has("court_citations");
     this.hasDossiers = tables.has("dossiers");
     this.hasSpeechDossiers = tables.has("speech_dossiers");
+    this.hasMoves = tables.has("amendment_programmes");
     this.hasMissionSlug =
       tables.has("amendments") &&
       (db.prepare("PRAGMA table_info(amendments)").all() as Array<{ name: string }>).some((column) => column.name === "mission_slug");
@@ -400,6 +404,17 @@ export class BudgetData {
       list.push({ name: row.name, party: row.party });
       cosigners.set(row.aid, list);
     }
+    const moves = new Map<number, Array<{ label: string; cp: number }>>();
+    if (this.hasMoves) {
+      for (const row of this.rows<{ aid: number; label: string; cp: number }>(
+        `SELECT m.aid, m.label, m.cp FROM amendment_programmes m
+         WHERE m.cp != 0 AND m.aid IN (SELECT aid FROM amendments WHERE mission_slug = ?)
+         ORDER BY m.aid, ABS(m.cp) DESC, m.position`,
+        slug,
+      )) {
+        moves.set(row.aid, [...(moves.get(row.aid) || []), { label: row.label, cp: row.cp }]);
+      }
+    }
     const byDossier = new Map<string, AmendmentRow[]>();
     for (const row of rows) {
       byDossier.set(row.dossierUid, [...(byDossier.get(row.dossierUid) || []), row]);
@@ -452,6 +467,7 @@ export class BudgetData {
             // Identical amendments are examined together: adopted if one was, else the first known fate.
             status: (same.find((filing) => /^adopt/i.test(filing.status.trim())) || same.find((filing) => filing.status.trim()) || first).status,
             creditsMoved: first.creditsMoved,
+            moves: moves.get(first.aid) || [],
             url: `${AMENDMENT_URL}${encodeURIComponent(first.uid)}`,
           };
         }),

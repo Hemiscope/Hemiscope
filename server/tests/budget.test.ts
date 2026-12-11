@@ -109,6 +109,13 @@ test("identical amendments are shown once with all their authors", () => {
   const identical = amendments[1];
   assert.equal(identical.url, "https://www.assemblee-nationale.fr/dyn/17/amendements/AMANR5L17PO1N001");
   assert.equal(identical.creditsMoved, 500_000);
+  // Payment credits taken (negative) and given (positive), largest first; a programme with no payment credit is left out.
+  assert.deepEqual(identical.moves, [
+    { label: "Prévention des risques", cp: 500_000 },
+    { label: "Paysages, eau et biodiversité", cp: -300_000 },
+    { label: "Expertise, information géographique et météorologie", cp: -200_000 },
+  ]);
+  assert.deepEqual(amendments[0].moves, []);
   assert.deepEqual(identical.authors, [
     { name: "M. Alice 0", party: "LFI_NFP" },
     { name: "M. Alice 1", party: "LFI_NFP" },
@@ -282,6 +289,9 @@ test("court citations stay hidden until the method page publishes their precisio
 
 test("two amendments with the same exposé but different amounts are both shown", () => {
   const page = modified((db) => db.exec("UPDATE amendments SET credits_moved = 300000 WHERE aid = 2")).missionPage(BUDGET_SLUGS.ecologie);
+  // A database built before programme moves were stored still shows the amendments, without moves.
+  const older = modified((db) => db.exec("DROP TABLE amendment_programmes")).missionPage(BUDGET_SLUGS.ecologie);
+  assert.ok(older?.budgets[0].amendments.every((amendment) => amendment.moves.length === 0));
   assert.ok(page);
   const numbers = page.budgets[0].amendments.map((amendment) => amendment.number).sort();
   assert.deepEqual(numbers, ["1001", "1002", "1003"]);

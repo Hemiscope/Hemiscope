@@ -551,4 +551,10 @@ function addBudgetRows(db: DatabaseSync): void {
   insertAmendment.run(6, "AMANR5L17PO1N006", "1006", PLF_DOSSIER, "deputy", 1, "LFI_NFP", "Article 12", "Rejeté", "2025-11-05", "Demande de rapport, selon la Cour des comptes européenne.", "", "", 0, "");
   insertAmendment.run(7, "AMANR5L17PO1N007", "1007", PLF_DOSSIER, "deputy", 1, "LFI_NFP", "Article 13", "Rejeté", "2025-11-05", "Demande de rapport de la chambre régionale des comptes.", "", "", 0, "");
   db.prepare("INSERT INTO amendment_cosigners VALUES (?, ?, ?)").run(1, 3, "LFI_NFP");
+  // Programme moves of 1001, in the order published; a row with no payment credit is not shown.
+  const insertMove = db.prepare("INSERT INTO amendment_programmes VALUES (?, ?, ?, ?, ?)");
+  insertMove.run(1, 0, "Paysages, eau et biodiversité", -300_000, -300_000);
+  insertMove.run(1, 1, "Prévention des risques", 500_000, 500_000);
+  insertMove.run(1, 2, "Expertise, information géographique et météorologie", -200_000, -200_000);
+  insertMove.run(1, 3, "Affaires maritimes", 50_000, 0);
 }

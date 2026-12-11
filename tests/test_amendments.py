@@ -122,6 +122,12 @@ class BudgetAmendmentTest(unittest.TestCase):
         plfr = programme_moves(load_budget("etat_b_plfr.json")["amendement"])
         self.assertEqual(plfr, [("Emploi outre-mer", -300_000, 61_000_000), ("Conditions de vie outre-mer", -300_000, 0)])
 
+    def test_amendment_keeps_its_programme_moves(self) -> None:
+        a = amendment_from_json(load_budget("etat_b.json"))
+        self.assertEqual(len(a.programmes), 8)
+        self.assertIn(("Vie étudiante", 19_691_707, 19_691_707), a.programmes)
+        self.assertEqual(amendment_from_json(load("amendement.json")).programmes, ())
+
     def test_amendment_without_mission_visee_keeps_an_empty_mission(self) -> None:
         a = amendment_from_json(load("amendement.json"))
         self.assertEqual((a.mission, a.mission_code, a.credits_moved), ("", "", 0))
