@@ -195,6 +195,11 @@ test("the footer follows the header: full width on the tool, centred elsewhere",
   assert.match(css, /\.site-foot--app \.site-foot-in[^{]*\{[^}]*width:\s*calc\(100% - 2 \* var\(--app-gutter\)\)/);
 });
 
+test("the footer grid keeps four columns, the last one free for now", () => {
+  const css = readFileSync(path.join(DASHBOARD, "styles.css"), "utf8");
+  assert.match(css, /\.site-foot-grid\s*\{[^}]*grid-template-columns:\s*repeat\(4, minmax\(0, 1fr\)\)/);
+});
+
 test("the Budget link is in the menu only when the data holds missions", async () => {
   const withBudget = mainNav(await (await (await startTestApp()).request("/methode")).text());
   assert.match(withBudget, /<a href="\/budget"[^>]*data-nav="budget">Budget<\/a>/);
