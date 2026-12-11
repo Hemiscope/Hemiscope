@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { assertSemantic, REJECTED, rejectedDossierFixture, startTestApp } from "./helpers.ts";
+import { assertSemantic, PLANNED, plannedDossierFixture, REJECTED, rejectedDossierFixture, startTestApp } from "./helpers.ts";
 import type { AppConfig } from "../src/config.ts";
 import type { DossierPage, VoteKind } from "../src/analytics.ts";
 import { courtLead, isFinanceBill, votesLead } from "../src/text-page.ts";
@@ -221,6 +221,32 @@ test("a text rejected on its latest vote promises no adoption", async () => {
   assert.doesNotMatch(html, /À venir|promulgation|Retour au Sénat/i);
   const markdown = await (await request(`/texte/${REJECTED.uid}.md`)).text();
   assert.doesNotMatch(markdown, /doivent l\\?'adopter|pas encore une loi|à venir|promulgation/i);
+});
+
+test("a sitting on the agenda of a later day is told as planned, on the fiche and on its path", async () => {
+  const { request } = await startTestApp({}, { ANALYTICS_DB_PATH: plannedDossierFixture() });
+  const html = await (await request(`/texte/${PLANNED.uid}`)).text();
+  const status = html.slice(html.indexOf('class="status"'), html.indexOf("</div>", html.indexOf('class="status"')));
+  assert.match(status, /Examen prévu à l(?:'|&#39;)Assemblée sur les conclusions de la CMP, le <time[^>]*>14 juillet 2025<\/time>\./);
+  assert.doesNotMatch(html, /Examiné par/);
+  const path = sectionOf(html, "h-parcours");
+  const steps = [...path.matchAll(/<div class="stp [^"]*">[\s\S]*?<\/div>/g)].map((match) => match[0]);
+  const sitting = steps.find((step) => step.includes("Conclusions de la CMP en séance"));
+  assert.ok(sitting);
+  assert.match(sitting, /stp--planned/);
+  assert.match(sitting, /stp__when">[^<]*<time[^>]*>[^<]*<\/time>, à venir</);
+  assert.doesNotMatch(sitting, /vous êtes ici|stp--now/);
+  const joint = steps.find((step) => step.includes("Commission mixte paritaire"));
+  assert.match(joint || "", /vous êtes ici/);
+  // A step already held keeps its plain date.
+  const first = steps.find((step) => step.includes("Première lecture en séance"));
+  assert.doesNotMatch(first || "", /à venir|stp--planned/);
+
+  const markdown = await (await request(`/texte/${PLANNED.uid}.md`)).text();
+  assert.match(markdown, /\*\*Où en est-il\*\* : Examen prévu à l\\?'Assemblée sur les conclusions de la CMP, le 14 juillet 2025\./);
+  assert.match(markdown, /- \*\*Assemblée\*\*, le 14 juillet 2025, à venir : Conclusions de la CMP en séance/);
+  assert.match(markdown, /- \*\*Assemblée et Sénat\*\*, le 25 juin 2025, vous êtes ici : Commission mixte paritaire/);
+  assert.doesNotMatch(markdown, /Examiné par/);
 });
 
 // The citations of the Cour are a measured method (ruling R16): shown only once COURT_CITATIONS_PUBLISHED=1.

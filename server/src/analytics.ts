@@ -148,6 +148,8 @@ export type DossierStep = {
   detail: string;
   voteNumber: number | null;
   current: boolean;
+  // On the agenda of a day after the data: told « à venir », never as done.
+  planned: boolean;
 };
 // What a vote puts to the chamber, for « sur les articles, les amendements... »: read from its
 // official title, whose typos (« l'amendemement », « l'aticle ») are those of the source.
@@ -1107,6 +1109,9 @@ export class Analytics {
       const [prefix, ...rest] = step.code.split("-");
       return { ...step, prefix, kind: rest.join("-") };
     });
+    // The data tell what happened up to the day they were built (or today, if the clock is behind):
+    // a later date is only on the agenda.
+    const asOf = [this.meta.builtOn || today, today].sort()[0];
     const range = (dates: string[]) => {
       const sorted = [...dates].sort();
       return { date: sorted[0], end: sorted[sorted.length - 1] !== sorted[0] ? sorted[sorted.length - 1] : "" };
@@ -1123,7 +1128,7 @@ export class Analytics {
       const others = cosigners.length ? `${cosigners.length} cosignataire${cosigners.length > 1 ? "s" : ""}` : "";
       built.push({
         chamber: chamberOf(filing.chamber), date: filing.date, end: "", title: "Dépôt",
-        detail: names ? `Par ${names}${others ? ` et ${others}` : ""}` : "", voteNumber: null, current: false, phase: "depot", reading: "",
+        detail: names ? `Par ${names}${others ? ` et ${others}` : ""}` : "", voteNumber: null, current: false, planned: false, phase: "depot", reading: "",
       });
     }
     const meetingsOf = new Map<string, typeof stepRows>();
@@ -1135,7 +1140,7 @@ export class Analytics {
       const days = `${meetings.length} réunion${meetings.length > 1 ? "s" : ""}`;
       built.push({
         chamber: chamberOf(meetings[0].chamber), ...range(meetings.map((meeting) => meeting.date)), title: "Commission",
-        detail: report ? `${days}, rapport déposé le ${frenchDate(report)}` : days, voteNumber: null, current: false, phase: "commission", reading: "",
+        detail: report ? `${days}, rapport déposé le ${frenchDate(report)}` : days, voteNumber: null, current: false, planned: false, phase: "commission", reading: "",
       });
     }
     const sittings = new Map<string, { chamber: "AN" | "SN"; prefix: string; dates: string[] }>();
@@ -1163,29 +1168,32 @@ export class Analytics {
       built.push({
         chamber: sitting.chamber, date, end, title: reading ? `${reading} ${place}` : sitting.chamber === "AN" ? "Séance" : "Séance au Sénat",
         detail: decisive && result ? `${decisive.adopted ? "Adopté" : "Rejeté"}, ${result.pour} voix pour, ${result.contre} contre` : "",
-        voteNumber: decisive ? decisive.number : null, current: false, phase: "seance", reading,
+        voteNumber: decisive ? decisive.number : null, current: false, planned: false, phase: "seance", reading,
       });
     }
     if (cmpDates.length) {
       built.push({
-        chamber: "CMP", ...range(cmpDates), title: "Commission mixte paritaire", detail: "", voteNumber: null, current: false, phase: "cmp", reading: "",
+        chamber: "CMP", ...range(cmpDates), title: "Commission mixte paritaire", detail: "", voteNumber: null, current: false, planned: false, phase: "cmp", reading: "",
       });
     }
     if (row.cc_referral || row.cc_decision) {
       const start = row.cc_referral || row.cc_decision;
       built.push({
         chamber: "CC", date: start, end: row.cc_decision && row.cc_decision !== start ? row.cc_decision : "",
-        title: "Conseil constitutionnel", detail: row.cc_decision_label, voteNumber: null, current: false, phase: "cc", reading: "",
+        title: "Conseil constitutionnel", detail: row.cc_decision_label, voteNumber: null, current: false, planned: false, phase: "cc", reading: "",
       });
     }
     if (row.promulgated) {
       built.push({
-        chamber: "CC", date: row.promulgated, end: "", title: "Promulgation", detail: "", voteNumber: null, current: false, phase: "promulgation", reading: "",
+        chamber: "CC", date: row.promulgated, end: "", title: "Promulgation", detail: "", voteNumber: null, current: false, planned: false, phase: "promulgation", reading: "",
       });
     }
     built.sort((a, b) => a.date.localeCompare(b.date) || PHASE_RANK[a.phase] - PHASE_RANK[b.phase]);
-    if (built.length) built[built.length - 1].current = true;
+    for (const step of built) step.planned = step.date > asOf;
+    const held = built.filter((step) => !step.planned);
+    if (held.length) held[held.length - 1].current = true;
     const last = built[built.length - 1];
+    const coming = built.find((step) => step.planned);
     const steps: DossierStep[] = built.map(({ phase: _phase, reading: _reading, ...step }) => step);
 
     // Where it stands, and what comes next.
@@ -1200,7 +1208,8 @@ export class Analytics {
     if (row.promulgated) {
       status = { label: "Promulgué", date: row.promulgated, isLaw: true, rejected: false };
     } else if (last) {
-      const when = last.end || last.date;
+      // A step still under way on the data day is dated by its first day, never by a day to come.
+      const when = last.end && last.end > asOf ? last.date : last.end || last.date;
       if (last.phase === "cc") {
         status = row.cc_decision
           ? { label: "Examiné par le Conseil constitutionnel", date: row.cc_decision, isLaw: false, rejected: false }
@@ -1227,6 +1236,19 @@ export class Analytics {
       } else {
         status = { label: `Déposé ${last.chamber === "SN" ? "au Sénat" : "à l'Assemblée"}`, date: when, isLaw: false, rejected: false };
         next = { title: "Examen en commission", detail: "Une commission l'examine avant la séance." };
+      }
+      // A step on the agenda is where the text stands: told as planned, on the day it is set for.
+      if (coming) {
+        const place = coming.chamber === "SN" ? "au Sénat" : "à l'Assemblée";
+        const label =
+          coming.phase === "seance"
+            ? `Examen prévu ${place}${inReading(coming)}`
+            : coming.phase === "commission"
+              ? `Examen prévu en commission ${place}`
+              : coming.phase === "cmp"
+                ? "Réunion prévue de la commission mixte paritaire"
+                : `Étape prévue : ${coming.title}`;
+        status = { label, date: coming.date, isLaw: false, rejected: false };
       }
     }
 
