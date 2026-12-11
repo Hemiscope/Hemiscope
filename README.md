@@ -246,7 +246,8 @@ Open http://127.0.0.1:8000.
   address gets its existing account back; nothing is created twice. Sessions
   last 30 days and are extended at most once a day while the account is used,
   so only 30 days without a visit sign a person out.
-- `/conditions` states the terms and retention; `/methode` explains how themes,
+- `/conditions` states the terms and retention; `/mentions-legales` holds the
+  legal notice (publisher, host, right of reply); `/methode` explains how themes,
   distinctive phrases, votes and estimated stances are computed.
 - `/agenda` lists the public sittings announced by the Assembly, item by item,
   then, for each text on the programme, who deposited it, the committee in
@@ -524,7 +525,7 @@ Production checklist:
 - behind your own Cloudflare zone: the Cache Rule and `CLOUDFLARE_*` (see
   « Cloudflare edge cache »)
 - `server/data/` is not published (gitignored)
-- add the publisher's contact address to `dashboard/conditions.html`
+- put the publisher's address and phone in `dashboard/mentions-legales.html`
 
 ```bash
 cd server && npm test

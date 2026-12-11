@@ -4,7 +4,7 @@
 // on the visitor, since the edge caches the pages (sign-in state is resolved
 // in the browser by quota-gate.js).
 
-export type SitePage = "accueil" | "deputes" | "votes" | "agenda" | "budget" | "methode" | "a-propos" | "conditions" | "none";
+export type SitePage = "accueil" | "deputes" | "votes" | "agenda" | "budget" | "methode" | "a-propos" | "conditions" | "mentions-legales" | "none";
 
 const HEADER_SLOT = "<!-- site-header -->";
 const FOOTER_SLOT = "<!-- site-footer -->";
@@ -90,6 +90,7 @@ export function siteFooter(page: SitePage, signInLink = false): string {
             <ul>
               <li><a href="/a-propos">Qui sommes-nous</a></li>
               <li><a href="/conditions"${current(page, "conditions")}>Conditions et données personnelles</a></li>
+              <li><a href="/mentions-legales"${current(page, "mentions-legales")}>Mentions légales</a></li>
               <li><a href="https://github.com/Hemiscope/Hemiscope" rel="noopener">Code source (AGPL)</a></li>
             </ul>
           </div>
@@ -137,6 +138,8 @@ export function sitePageOf(relative: string, query: URLSearchParams): SitePage {
       return "a-propos";
     case "conditions.html":
       return "conditions";
+    case "mentions-legales.html":
+      return "mentions-legales";
     default:
       return "none";
   }
