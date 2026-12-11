@@ -85,6 +85,10 @@ const state = {
   voteNumber: null,
   voteKeyOnly: true,
   voteQuery: "",
+  // Order of the list (VOTE_SORT_LABELS) and, for the balance sorts, whether
+  // the votes with few voters are kept.
+  voteSort: "recents",
+  voteAllVoters: false,
   // « Textes » tab: words searched in the titles, and how many texts are shown.
   textQuery: "",
   textsShown: 20,
@@ -3038,6 +3042,20 @@ const VOTE_STATUS_LABELS = {
   "sans-vote": "N'a pas pris part au vote",
   "hors-mandat": "Pas député à cette date",
 };
+// The orders of the list; the balance index is server/src/balance.ts (R20).
+const VOTE_SORT_LABELS = {
+  recents: "Les plus récents",
+  anciens: "Les plus anciens",
+  serres: "Les votes les plus serrés",
+  consensuels: "Les plus consensuels",
+};
+const VOTE_SORT_NOTES = {
+  recents: "du plus récent au plus ancien",
+  anciens: "du plus ancien au plus récent",
+  serres: "du plus serré au plus consensuel (équilibre pour / contre)",
+  consensuels: "du plus consensuel au plus serré (équilibre pour / contre)",
+};
+const isBalanceSort = () => state.voteSort === "serres" || state.voteSort === "consensuels";
 const voteLists = new Map();
 const voteDetails = new Map();
 const voteStatus = new Map();
@@ -3053,6 +3071,12 @@ function voteListKey(offset = 0) {
   }
   if (state.voteQuery.trim()) {
     params.set("q", state.voteQuery.trim());
+  }
+  if (state.voteSort !== "recents") {
+    params.set("tri", state.voteSort);
+  }
+  if (isBalanceSort() && state.voteAllVoters) {
+    params.set("tous", "1");
   }
   if (offset) {
     params.set("offset", String(offset));
@@ -3110,7 +3134,7 @@ async function loadVotes() {
     tasks.push(
       fetchVoteJson(key)
         .then((page) => {
-          voteLists.set(key, { total: page.total, votes: page.votes });
+          voteLists.set(key, { total: page.total, minVoters: page.minVoters || 0, votes: page.votes });
           voteStatus.delete(key);
         })
         .catch(() => voteStatus.set(key, "error")),
@@ -3218,8 +3242,43 @@ function voteCard(vote) {
     </article>`;
 }
 
+// The pour / contre / abstention gauge of a vote in the list, each segment next
+// to its label and count. A motion of censure only records the votes for it:
+// no gauge, its count only.
+function voteGauge(vote) {
+  const total = vote.total;
+  if (!total) {
+    return "";
+  }
+  if (vote.type === "MOC") {
+    return `<span class="vote-pick-total">${fmtInt(total.pour)} voix pour la motion de censure</span>`;
+  }
+  const voters = total.pour + total.contre + total.abstention;
+  const width = (count) => ((count / Math.max(1, voters)) * 100).toFixed(2);
+  const segments = [
+    ["pour", total.pour, "pour"],
+    ["contre", total.contre, "contre"],
+    ["abstention", total.abstention, total.abstention > 1 ? "abstentions" : "abstention"],
+  ];
+  const balance = vote.balance
+    ? ` · équilibre pour / contre ${vote.balance.index.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    : "";
+  return `
+      <span class="vote-bar vote-pick-bar" aria-hidden="true">
+        ${segments.map(([status, count]) => `<span data-style="width:${width(count)}%;" class="vote-mark vote-${status}"></span>`).join("")}
+      </span>
+      <span class="vote-pick-total">
+        ${segments
+          .map(
+            ([status, count, label]) =>
+              `<span class="legend-item"><span class="swatch vote-mark vote-${status}"></span>${fmtInt(count)} ${label}</span>`,
+          )
+          .join("")}
+        <span>${plural(voters, "votant", "votants")}${balance}</span>
+      </span>`;
+}
+
 function voteListRow(vote) {
-  const total = vote.total ? `${fmtInt(vote.total.pour)} pour, ${fmtInt(vote.total.contre)} contre` : "";
   return `
     <button type="button" class="vote-pick" data-select-vote="${vote.number}">
       <span class="vote-head">
@@ -3229,7 +3288,7 @@ function voteListRow(vote) {
       </span>
       <span class="vote-pick-title">${escapeHtml(vote.dossier || capitalize(voteTitle(vote)))}</span>
       ${vote.dossier ? `<span class="vote-pick-object">${escapeHtml(capitalize(voteTitle(vote)))}</span>` : ""}
-      <span class="vote-pick-total">${escapeHtml(total)}</span>
+      ${voteGauge(vote)}
     </button>`;
 }
 
@@ -3262,6 +3321,22 @@ function renderVotesPanel() {
         <input type="checkbox" data-vote-key ${state.voteKeyOnly ? "checked" : ""} />
         <span>Votes clés seulement (ensemble d'un texte, motions de censure)</span>
       </label>
+      <label class="field">
+        <span>Trier</span>
+        <select data-vote-sort>
+          ${Object.entries(VOTE_SORT_LABELS)
+            .map(([value, label]) => `<option value="${value}" ${state.voteSort === value ? "selected" : ""}>${escapeHtml(label)}</option>`)
+            .join("")}
+        </select>
+      </label>
+      ${
+        isBalanceSort()
+          ? `<label class="toggle-field">
+        <input type="checkbox" data-vote-all-voters ${state.voteAllVoters ? "checked" : ""} />
+        <span>Inclure les scrutins de moins de 30 votants</span>
+      </label>`
+          : ""
+      }
     </div>`;
   let body = `<p class="source-note loading-note">Chargement des scrutins…</p>`;
   if (list) {
@@ -3270,7 +3345,7 @@ function renderVotesPanel() {
         ? `<button type="button" class="gate-secondary" data-vote-more="true">Afficher plus (${fmtInt(list.total - list.votes.length)} restants)</button>`
         : "";
     body = list.votes.length
-      ? `<p class="source-note">${plural(list.total, "scrutin", "scrutins")}, du plus récent au plus ancien. Choisissez-en un pour voir le vote de chaque député dans l'hémicycle.</p>
+      ? `<p class="source-note">${plural(list.total, "scrutin", "scrutins")}${list.minVoters ? ` d'au moins ${fmtInt(list.minVoters)} votants` : ""}, ${VOTE_SORT_NOTES[state.voteSort]}. Choisissez-en un pour voir le vote de chaque député dans l'hémicycle.${isBalanceSort() ? ` <a href="${METHOD_URL}#equilibre">Comment l'équilibre est calculé</a>` : ""}</p>
          <div class="vote-picks">${list.votes.map(voteListRow).join("")}</div>${more}`
       : note("Aucun scrutin ne correspond.");
   } else if (status === "error") {
@@ -4190,6 +4265,14 @@ dialogContent.addEventListener("change", handlePanelChange);
 analysisContent.addEventListener("change", (event) => {
   if (event.target.matches("[data-vote-key]")) {
     state.voteKeyOnly = event.target.checked;
+    commit();
+  }
+  if (event.target.matches("[data-vote-sort]") && event.target.value in VOTE_SORT_LABELS) {
+    state.voteSort = event.target.value;
+    commit();
+  }
+  if (event.target.matches("[data-vote-all-voters]")) {
+    state.voteAllVoters = event.target.checked;
     commit();
   }
   if (event.target.matches("[data-hearing-no-theme]")) {
