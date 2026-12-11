@@ -11,6 +11,10 @@
 .bhero__n { font-size: 1.3em; font-weight: 800; }
 .bhero__meta { margin-top: 12px; font-size: 15px; color: var(--text-muted); max-width: 62ch; }
 .bsec { padding-block: 40px; }
+/* Titles and leads take the width of the page: the budget sections have no side column. */
+.bsec .fsec__head { max-width: none; }
+.bsec .h2 { max-width: none; }
+.bsec .fsec__head .lead { max-width: 100ch; }
 .bsec + .bsec { padding-top: 0; }
 
 /* The 1,000 euros: one line per mission, the largest first */
@@ -44,10 +48,25 @@
 .btable a { font-weight: 700; white-space: nowrap; }
 .btable--two { max-width: 420px; }
 
-/* Charges: a small column chart above its table (the table carries the numbers) */
-.bcharges { display: grid; gap: 16px; }
-.bchart { display: block; width: 100%; max-width: 420px; height: 96px; }
-.bchart rect { fill: var(--brand-lavande); }
+/* Charges: a column chart over the whole width, euros on the left axis, years below each bar.
+   The table is kept for screen readers only (the chart is hidden from them). */
+.bcharges { display: block; }
+.bchart { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; }
+.bchart__y { display: flex; flex-direction: column; justify-content: space-between; height: 200px; margin-top: 28px; font-size: 13px; color: var(--text-muted); text-align: right; }
+.bchart__y span { line-height: 1; transform: translateY(-50%); }
+.bchart__y span:last-child { transform: translateY(50%); }
+.bchart__plot { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin-bottom: 32px; border-bottom: 1.5px solid var(--text-primary); border-left: 1.5px solid var(--text-primary); }
+.bchart__c { min-width: 0; display: grid; grid-template-rows: 28px 200px; justify-items: center; position: relative; }
+.bchart__v { align-self: end; padding-bottom: 6px; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.bchart__bar { display: block; width: 100%; height: 200px; }
+.bchart__bar rect { fill: var(--brand-lavande); }
+.bchart__x { position: absolute; top: calc(100% + 8px); font-size: 13px; font-weight: 700; color: var(--text-muted); }
+.bcharges + .src { margin-top: 8px; }
+/* A phone shows the last five years; the table below keeps every year for screen readers. */
+@media (max-width: 719px) {
+  .bchart__c:nth-last-child(n+6) { display: none; }
+  .bchart__v, .bchart__x { font-size: 12px; }
+}
 
 /* Objectives */
 .bcounts { display: flex; flex-wrap: wrap; gap: 8px 20px; }
@@ -60,6 +79,17 @@
 .bind__i { font-weight: 700; }
 .bind__m { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; font-size: 14px; color: var(--text-muted); }
 .bind__m b { color: var(--text-primary); }
+/* Official statuses (decided 2026-12-11): reached green, improved orange, not improved black (Nuit).
+   Always with their words: the colour is never the only signal. */
+.bstat { border: 0; font-weight: 700; }
+.bstat--reached { background: var(--status-reached-bg); color: var(--status-reached-text); }
+.bstat--improved { background: var(--status-improved-bg); color: var(--status-improved-text); }
+.bstat--not_improved { background: var(--brand-nuit); color: var(--brand-glace); }
+.bstat--missing { background: var(--bg-soft); color: var(--text-muted); }
+.bcount::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 999px; margin-right: 8px; vertical-align: 2px; background: var(--bg-soft); box-shadow: inset 0 0 0 1px var(--border-subtle); }
+.bcount--reached::before { background: var(--status-reached-dot); box-shadow: none; }
+.bcount--improved::before { background: var(--status-improved-dot); box-shadow: none; }
+.bcount--not_improved::before { background: var(--brand-nuit); box-shadow: none; }
 
 /* Cour des comptes */
 .bcourt { display: grid; gap: 8px; }
@@ -83,12 +113,15 @@
 .bam__scale { font-size: 15px; font-weight: 700; }
 .bam__a { font-size: 14px; color: var(--text-muted); }
 .bam__a .grp { font-size: 13px; }
+.bam__names summary { cursor: pointer; font-size: 14px; font-weight: 700; color: var(--text-accent); min-height: 32px; display: inline-flex; align-items: center; }
+.bam__st--adopted { background: var(--brand-surligneur); color: var(--brand-nuit); box-shadow: inset 0 0 0 1.5px var(--brand-nuit); }
+.bam__st--unknown { color: var(--text-muted); font-weight: 700; }
+.bkind { margin-top: 6px; font-size: 15px; color: var(--text-muted); max-width: 70ch; }
 
 @media (min-width: 720px) {
   .bshares { padding: 4px 24px; }
   .bshare { grid-template-columns: 5.5em minmax(0, 1fr) minmax(0, 1.1fr) 22px; grid-template-areas: "n what bar go"; padding: 16px 0; }
   .bshare__n { font-size: 28px; }
-  .bcharges { grid-template-columns: minmax(0, 420px) minmax(0, 420px); align-items: end; gap: 32px; }
   .bgroups { display: table; }
   .bgroups-list { display: none; }
 }

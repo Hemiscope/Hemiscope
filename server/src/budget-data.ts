@@ -449,7 +449,8 @@ export class BudgetData {
             number: first.number,
             authors,
             summary: first.summary,
-            status: first.status,
+            // Identical amendments are examined together: adopted if one was, else the first known fate.
+            status: (same.find((filing) => /^adopt/i.test(filing.status.trim())) || same.find((filing) => filing.status.trim()) || first).status,
             creditsMoved: first.creditsMoved,
             url: `${AMENDMENT_URL}${encodeURIComponent(first.uid)}`,
           };
