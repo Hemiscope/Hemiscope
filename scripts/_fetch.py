@@ -30,7 +30,7 @@ import zipfile
 from pathlib import Path
 
 
-USER_AGENT = "Polititia-data-refresh/1.0"
+USER_AGENT = "Hemiscope-data-refresh/1.0"
 CHUNK_SIZE = 1 << 20
 
 

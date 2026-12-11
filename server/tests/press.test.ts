@@ -33,7 +33,7 @@ function pressAnalytics() {
 test("only comparable announcements count, and a filed correction is reported", () => {
   const analytics = pressAnalytics();
   const bundle = loadDashboardData(path.resolve(import.meta.dirname, "..", "fixtures", "dashboard-data.json"));
-  const scrutins = mkdtempSync(path.join(tmpdir(), "polititia-scrutins-"));
+  const scrutins = mkdtempSync(path.join(tmpdir(), "hemiscope-scrutins-"));
   writeFileSync(
     path.join(scrutins, "VTANR5L17V101.json"),
     JSON.stringify({ scrutin: { miseAuPoint: { pour: { votant: { acteurRef: "PA1" } } } } }),
@@ -55,14 +55,14 @@ test("only comparable announcements count, and a filed correction is reported", 
   assert.ok(figures.speeches > 0 && figures.words > 0 && figures.deputies > 0);
   assert.equal(figures.deputies, ALICES.length + 1, "a minister is not a deputy");
 
-  const release = pressRelease(figures, "https://polititia.example", "2026-11-17");
+  const release = pressRelease(figures, "https://hemiscope.example", "2026-11-17");
   assert.match(release, new RegExp(`${agreeing} sur ${compared}`));
   assert.match(release, /utm_source=presse&utm_medium=email&utm_campaign=communique/);
   assert.match(release, /info@maj\.digital/);
   assert.match(release, /MAJ Holding Sàrl/);
   assert.match(release, /Arianna Bianchini/);
   assert.doesNotMatch(release, /\[À compléter/);
-  const note = gapsNote(figures, gaps, "https://polititia.example");
+  const note = gapsNote(figures, gaps, "https://hemiscope.example");
   assert.match(note, /s'est abstenu/);
   assert.match(note, /23 jours après l'annonce/);
   assert.match(note, /a déposé une correction de vote/);
@@ -120,7 +120,7 @@ test("Bloch's explanation is reproduced next to his case", () => {
         correction: "none",
       },
     ],
-    "https://polititia.example",
+    "https://hemiscope.example",
   );
   assert.match(note, /David Desgouilles, au nom de Matthieu Bloch/);
   assert.match(note, /orateur du groupe UDR/);

@@ -20,7 +20,7 @@ export function analyticsFixturePath(): string {
 }
 
 export function testConfig(overrides: Partial<AppConfig> = {}, env: Record<string, string> = {}): AppConfig {
-  const dataDir = mkdtempSync(path.join(os.tmpdir(), "polititia-auth-"));
+  const dataDir = mkdtempSync(path.join(os.tmpdir(), "hemiscope-auth-"));
   return {
     ...loadConfig({
       NODE_ENV: "test",
@@ -159,7 +159,7 @@ export function assertSemantic(html: string): void {
  * row without acteur id (both with a public vote, so only the acteur id keeps them out).
  */
 export function phantomDeputiesFixture(): { path: string; ids: { silent: string; pa0: string; noActeur: string } } {
-  const copy = path.join(mkdtempSync(path.join(os.tmpdir(), "polititia-deputy-")), "analytics.sqlite");
+  const copy = path.join(mkdtempSync(path.join(os.tmpdir(), "hemiscope-deputy-")), "analytics.sqlite");
   copyFileSync(analyticsFixturePath(), copy);
   const db = new DatabaseSync(copy);
   const insert = db.prepare("INSERT INTO politicians VALUES (?, ?, ?, ?, ?)");
@@ -176,7 +176,7 @@ export function phantomDeputiesFixture(): { path: string; ids: { silent: string;
 // first reading, and nothing after: its fiches must not promise an adoption to come.
 export const REJECTED = { uid: "DLR5L17N6", number: 106 };
 export function rejectedDossierFixture(): string {
-  const copy = path.join(mkdtempSync(path.join(os.tmpdir(), "polititia-rejected-")), "analytics.sqlite");
+  const copy = path.join(mkdtempSync(path.join(os.tmpdir(), "hemiscope-rejected-")), "analytics.sqlite");
   copyFileSync(analyticsFixturePath(), copy);
   const db = new DatabaseSync(copy);
   db.prepare("INSERT INTO dossiers VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(

@@ -1,5 +1,5 @@
 [project]
-name = "polititia"
+name = "hemiscope"
 version = "0.1.0"
 description = "Static dashboard and n-gram analysis for Assemblée nationale speeches"
 readme = "README.md"

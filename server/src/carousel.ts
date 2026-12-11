@@ -19,7 +19,8 @@ const HEIGHT = 1080;
 const MARGIN = 84;
 const TEXT_WIDTH = WIDTH - 2 * MARGIN;
 
-const COLORS = { bg: "#f6f4ef", ink: "#202428", muted: "#65707a", line: "#d8d6ce", accent: "#b35d32" };
+// Hemiscope brand tokens (dashboard/tokens.css): Glace, Nuit, text-muted, border-subtle, text-accent.
+const COLORS = { bg: "#F4F7FF", ink: "#0B122A", muted: "#4A5170", line: "#D9DEEF", accent: "#5544F0" };
 
 type Party = { id: string; label: string; name?: string; color?: string };
 type PhraseRow = { ngram: string; count: number; ratio?: number | null; rest?: number };
@@ -104,7 +105,7 @@ export function slideSvg(slide: Slide, index: number, total: number, fonts: { re
   const parts = [
     `<rect width="${WIDTH}" height="${HEIGHT}" fill="${COLORS.bg}"/>`,
     `<rect width="${WIDTH}" height="22" fill="${escapeHtml(slide.color)}"/>`,
-    `<text x="${MARGIN}" y="150" font-size="26" font-weight="700" letter-spacing="3" fill="${COLORS.accent}">POLITITIA · ${svgText(slide.party.toUpperCase())}</text>`,
+    `<text x="${MARGIN}" y="150" font-size="26" font-weight="700" letter-spacing="3" fill="${COLORS.accent}">HEMISCOPE · ${svgText(slide.party.toUpperCase())}</text>`,
     `<circle cx="${MARGIN + 16}" cy="214" r="16" fill="${escapeHtml(slide.color)}"/>`,
     `<text x="${MARGIN + 50}" y="226" font-size="${name.size}" fill="${COLORS.muted}">${svgText(name.lines[0])}</text>`,
     `<text x="${MARGIN}" y="360" font-size="30" fill="${COLORS.muted}">L'expression qui distingue le groupe</text>`,
@@ -112,7 +113,7 @@ export function slideSvg(slide: Slide, index: number, total: number, fonts: { re
     textLines(note.lines, MARGIN, 800, note.size, note.size * 1.3, `fill="${COLORS.ink}"`),
     `<rect x="${MARGIN}" y="900" width="${TEXT_WIDTH}" height="2" fill="${COLORS.line}"/>`,
     `<text x="${MARGIN}" y="970" font-size="28" fill="${COLORS.muted}">${index + 1} / ${total}</text>`,
-    `<text x="${WIDTH - MARGIN}" y="970" font-size="28" font-weight="700" text-anchor="end" fill="${COLORS.accent}">polititia.fr</text>`,
+    `<text x="${WIDTH - MARGIN}" y="970" font-size="28" font-weight="700" text-anchor="end" fill="${COLORS.accent}">hemiscope.fr</text>`,
   ];
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}" font-family="Inter">${parts.join("")}</svg>`;
 }
@@ -127,7 +128,7 @@ export function carouselCaption(slides: Slide[]): string {
     "Sélection pour le carrousel de lancement. Chaque expression est celle que le groupe",
     "emploie nettement plus que les autres, hors nom du groupe lui-même. Les chiffres",
     "comptent les prises de parole depuis le 19 juillet 2024. Source : comptes rendus",
-    "officiels de l'Assemblée nationale, polititia.fr.",
+    "officiels de l'Assemblée nationale, hemiscope.fr.",
     "",
     ...lines,
     "",

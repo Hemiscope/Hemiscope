@@ -9,8 +9,8 @@ import { ORIGIN, startTestApp } from "./helpers.ts";
 const MAILER = {
   hasMailer: true,
   resendApiKey: "re_test_key",
-  emailFrom: "Polititia <no-reply@polititia.test>",
-  signupNotifyEmail: "ops@polititia.test",
+  emailFrom: "Hemiscope <no-reply@hemiscope.test>",
+  signupNotifyEmail: "ops@hemiscope.test",
 };
 
 type SentEmail = { from: string; to: string; subject: string; html: string };
@@ -76,7 +76,7 @@ test("a new user triggers one notification with their email and IP", async (t) =
   await waitFor(() => toOps().length === 1);
   const [notification] = toOps();
   assert.equal(notification.from, MAILER.emailFrom);
-  assert.equal(notification.subject, "Nouvel utilisateur Polititia : new.user@example.org");
+  assert.equal(notification.subject, "Nouvel utilisateur Hemiscope : new.user@example.org");
   assert.match(notification.html, /Email : new\.user@example\.org/);
   assert.match(notification.html, /Adresse IP : 203\.0\.113\.7</);
   assert.doesNotMatch(notification.html, /6\.6\.6\.6/);
@@ -138,7 +138,7 @@ test("SIGNUP_NOTIFY_EMAIL=off disables the notification", async (t) => {
 });
 
 test("SIGNUP_NOTIFY_EMAIL has no default recipient and must be an address when set", () => {
-  const base = { NODE_ENV: "test", DATA_DIR: mkdtempSync(path.join(os.tmpdir(), "polititia-config-")) };
+  const base = { NODE_ENV: "test", DATA_DIR: mkdtempSync(path.join(os.tmpdir(), "hemiscope-config-")) };
   assert.equal(loadConfig(base).signupNotifyEmail, "");
   assert.equal(loadConfig({ ...base, SIGNUP_NOTIFY_EMAIL: "" }).signupNotifyEmail, "");
   assert.equal(loadConfig({ ...base, SIGNUP_NOTIFY_EMAIL: " Ops@Maj.Digital " }).signupNotifyEmail, "ops@maj.digital");
@@ -147,7 +147,7 @@ test("SIGNUP_NOTIFY_EMAIL has no default recipient and must be an address when s
 });
 
 test("without SIGNUP_NOTIFY_EMAIL, a new account sends no notification", async (t) => {
-  const defaults = loadConfig({ NODE_ENV: "test", DATA_DIR: mkdtempSync(path.join(os.tmpdir(), "polititia-config-")) });
+  const defaults = loadConfig({ NODE_ENV: "test", DATA_DIR: mkdtempSync(path.join(os.tmpdir(), "hemiscope-config-")) });
   const { signUp, sent } = await startNotifyingApp(t, { signupNotifyEmail: defaults.signupNotifyEmail });
 
   assert.equal((await signUp("unnoticed@example.org")).status, 302);

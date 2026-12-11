@@ -15,7 +15,7 @@ export const EMAIL_DAILY_LIMIT_DEFAULT = 200;
 export const ACCOUNT_REQUESTS_PER_MINUTE_DEFAULT = 120;
 export const ACCOUNT_REQUESTS_PER_DAY_DEFAULT = 2000;
 export const DEVICE_COOKIE_NAME = "pt_did";
-const DEV_SECRET = "polititia-dev-secret-do-not-use-in-production";
+const DEV_SECRET = "hemiscope-dev-secret-do-not-use-in-production";
 // Published every day by .github/workflows/refresh-agenda.yml.
 export const DEFAULT_AGENDA_URL = "https://github.com/Hemiscope/Hemiscope/releases/download/data/agenda.sqlite.gz";
 

@@ -200,7 +200,7 @@ test("the Budget link is in the menu only when the data holds missions", async (
   assert.match(withBudget, /<a href="\/budget"[^>]*data-nav="budget">Budget<\/a>/);
   assert.equal((await (await startTestApp()).request("/budget")).status, 200);
 
-  const copy = path.join(mkdtempSync(path.join(os.tmpdir(), "polititia-nobudget-")), "analytics.sqlite");
+  const copy = path.join(mkdtempSync(path.join(os.tmpdir(), "hemiscope-nobudget-")), "analytics.sqlite");
   copyFileSync(analyticsFixturePath(), copy);
   const db = new DatabaseSync(copy);
   db.exec("DELETE FROM missions");
@@ -210,7 +210,7 @@ test("the Budget link is in the menu only when the data holds missions", async (
     assert.doesNotMatch(mainNav(await (await request(url)).text()), /Budget/, url);
   }
   // Missions but no budget shares (no credits file yet): /budget is a 404, so no link to it either.
-  const noShares = path.join(mkdtempSync(path.join(os.tmpdir(), "polititia-noshares-")), "analytics.sqlite");
+  const noShares = path.join(mkdtempSync(path.join(os.tmpdir(), "hemiscope-noshares-")), "analytics.sqlite");
   copyFileSync(analyticsFixturePath(), noShares);
   const sharesDb = new DatabaseSync(noShares);
   sharesDb.exec("DELETE FROM mission_credits");

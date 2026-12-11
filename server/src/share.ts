@@ -21,9 +21,10 @@ const HEIGHT = 630;
 const MARGIN = 80;
 const TEXT_WIDTH = WIDTH - 2 * MARGIN;
 const CACHE_LIMIT = 300;
-const COLORS = { bg: "#f6f4ef", ink: "#202428", muted: "#65707a", line: "#d8d6ce", accent: "#b35d32", accentDark: "#783b22" };
+// Hemiscope brand tokens (dashboard/tokens.css): Glace, Nuit, text-muted, border-subtle, text-accent.
+const COLORS = { bg: "#F4F7FF", ink: "#0B122A", muted: "#4A5170", line: "#D9DEEF", accent: "#5544F0", accentDark: "#0B122A" };
 const SITE_NAME = "Hemiscope";
-const TAGLINE = "La parole des députés";
+const TAGLINE = "Ce que font vos député·es";
 const NON_DEPUTY_PARTIES = new Set(["GOUV", "UNLABELED"]);
 
 export type ShareKind = "depute" | "groupe" | "theme" | "accueil";
@@ -479,7 +480,7 @@ function pageText(target: ShareTarget, bundle: DashboardBundle | null, analytics
     };
   }
   return {
-    title: `${TAGLINE} : ce que votre député dit vraiment`,
+    title: "Ce que disent et votent vos député·es à l'Assemblée nationale",
     description:
       "Ce que chaque député dit en séance, les expressions qui le distinguent et s'il vote comme il parle. Gratuit, à partir des comptes rendus et des scrutins publics.",
   };

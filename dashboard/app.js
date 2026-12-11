@@ -965,7 +965,7 @@ function pageTitle() {
   if (state.tab === "auditions") {
     return "Les auditions des commissions de l'Assemblée nationale";
   }
-  return "La parole des députés : ce que votre député dit vraiment";
+  return "Hemiscope : ce que disent et votent vos député·es";
 }
 
 function readUrl() {
@@ -4240,13 +4240,13 @@ dialog.addEventListener("click", (event) => {
 });
 $("closeDialog").addEventListener("click", () => dialog.close());
 
-window.addEventListener("polititia:unlocked", () => {
+window.addEventListener("hemiscope:unlocked", () => {
   [...viewStatus.entries()].forEach(([path, status]) => status === "locked" && viewStatus.delete(path));
   load();
   loadFollows().then(render);
 });
 
-window.addEventListener("polititia:account", renderAccountFollows);
+window.addEventListener("hemiscope:account", renderAccountFollows);
 
 // ---------------------------------------------------------------- boot
 

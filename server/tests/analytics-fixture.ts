@@ -37,7 +37,7 @@ const EXCERPT =
 export function buildAnalyticsFixture(
   options: { withoutJoinCoverage?: boolean; withoutTextThemes?: boolean; textThemes?: Array<[number, string]> } = {},
 ): string {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "polititia-analytics-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "hemiscope-analytics-"));
   const file = path.join(dir, "analytics.sqlite");
   const db = new DatabaseSync(file);
   db.exec(SCHEMA);

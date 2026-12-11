@@ -202,9 +202,9 @@ export function pressRelease(figures: PressFigures, baseURL: string, launchDay: 
 
 **Pour diffusion le ${fmtDay(launchDay)} à 7 h**
 
-## Ce que disent vraiment les députés : Polititia rend lisible la parole de l'hémicycle
+## Ce que disent vraiment les députés : Hemiscope rend lisible la parole de l'hémicycle
 
-Paris, le ${fmtDay(launchDay)}. Polititia met en ligne « La parole des députés », un outil gratuit qui analyse chaque intervention des députés en séance publique depuis le début de la XVIIe législature : ${fmtInt(figures.speeches)} prises de parole et ${millions(figures.words)} millions de mots, prononcés par ${fmtInt(figures.deputies)} députés au cours de ${fmtInt(figures.sittings)} séances, du ${fmtDay(figures.firstDate)} au ${fmtDay(figures.lastDate)}.
+Paris, le ${fmtDay(launchDay)}. Hemiscope met en ligne un outil gratuit qui analyse chaque intervention des députés en séance publique depuis le début de la XVIIe législature : ${fmtInt(figures.speeches)} prises de parole et ${millions(figures.words)} millions de mots, prononcés par ${fmtInt(figures.deputies)} députés au cours de ${fmtInt(figures.sittings)} séances, du ${fmtDay(figures.firstDate)} au ${fmtDay(figures.lastDate)}.
 
 En quelques secondes, chacun peut savoir :
 
@@ -224,7 +224,7 @@ Les données sont publiques (comptes rendus et scrutins de l'Assemblée national
 
 **Contact presse :** info@maj.digital
 
-**À propos de Polititia :** Polititia est porté par Paul Merz, au sein de MAJ Holding Sàrl, à Genève. Le projet est indépendant de tout parti. L'analyse a été menée bénévolement par des étudiants de l'Université de la Suisse italienne : Arianna Bianchini en a dirigé les travaux, avec Tze Qing Ginnie Lee et Cedric Borgers, dans l'équipe de Lonneke van der Plas. L'infrastructure et une partie du développement sont financées par MAJ Holding Sàrl.
+**À propos d’Hemiscope :** Hemiscope est porté par Paul Merz, au sein de MAJ Holding Sàrl, à Genève. Le projet est indépendant de tout parti. L'analyse a été menée bénévolement par des étudiants de l'Université de la Suisse italienne : Arianna Bianchini en a dirigé les travaux, avec Tze Qing Ginnie Lee et Cedric Borgers, dans l'équipe de Lonneke van der Plas. L'infrastructure et une partie du développement sont financées par MAJ Holding Sàrl.
 `;
 }
 

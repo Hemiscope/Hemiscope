@@ -331,7 +331,7 @@ test("the hemicycle marks match the official tallies of every group", () => {
 });
 
 test("anonymous marks complete a group whose tally exceeds its named voters, and an unlisted party keeps its voters", () => {
-  const copy = path.join(mkdtempSync(path.join(os.tmpdir(), "polititia-vote-")), "analytics.sqlite");
+  const copy = path.join(mkdtempSync(path.join(os.tmpdir(), "hemiscope-vote-")), "analytics.sqlite");
   copyFileSync(analyticsFixturePath(), copy);
   const db = new DatabaseSync(copy);
   db.prepare("UPDATE votes SET group_counts = ? WHERE number = 101").run(
@@ -622,7 +622,7 @@ test("deputyPage returns null for a speaker row with no public activity or no re
 });
 
 test("deputyPage counts the key votes of /hemicycle as final votes and names their text", () => {
-  const copy = path.join(mkdtempSync(path.join(os.tmpdir(), "polititia-deputy-")), "analytics.sqlite");
+  const copy = path.join(mkdtempSync(path.join(os.tmpdir(), "hemiscope-deputy-")), "analytics.sqlite");
   copyFileSync(analyticsFixturePath(), copy);
   const db = new DatabaseSync(copy);
   db.prepare("INSERT INTO votes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
@@ -652,7 +652,7 @@ test("deputyPage counts the key votes of /hemicycle as final votes and names the
 });
 
 test("deputyPage marks a deputy last seen long before the newest data as a former deputy", () => {
-  const copy = path.join(mkdtempSync(path.join(os.tmpdir(), "polititia-deputy-")), "analytics.sqlite");
+  const copy = path.join(mkdtempSync(path.join(os.tmpdir(), "hemiscope-deputy-")), "analytics.sqlite");
   copyFileSync(analyticsFixturePath(), copy);
   const db = new DatabaseSync(copy);
   db.prepare("UPDATE votes SET date = '2025-12-01' WHERE number = 105").run();
