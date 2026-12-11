@@ -20,6 +20,7 @@ const PAGES: Record<string, string> = {
   "/methode": 'href="/methode"',
   "/a-propos": 'href="/a-propos"',
   "/conditions": 'href="/conditions"',
+  "/mentions-legales": 'href="/mentions-legales"',
 };
 
 const NAV_LINKS = [
