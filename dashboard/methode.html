@@ -143,8 +143,23 @@
             période choisie. Un texte est un dossier législatif de l’Assemblée (projet ou proposition de loi,
             budget…). Les interventions sont rattachées à leur dossier par le numéro du texte, à défaut par son
             titre. Une discussion commune de plusieurs textes compte pour chacun d’eux. Les séances sans texte
-            (questions au gouvernement, motions de censure) n’y figurent pas. Les textes sont classés du plus discuté
-            au moins discuté (nombre de mots prononcés dans la période).</li>
+            (questions au gouvernement, motions de censure) n’y figurent pas. Par défaut, les textes sont classés du
+            plus débattu au moins débattu (jauge ci-dessous) ; ils peuvent aussi l’être par date.</li>
+          <li id="debattu"><strong>Les textes les plus débattus (jauge « débattu », version 1) :</strong> chaque texte
+            porte une jauge de 0 à 100 et, dessous, ses trois chiffres bruts sur la législature : jours de séance où il
+            a été discuté, interventions en séance, scrutins publics rattachés. Pour chacun des trois chiffres, on
+            calcule le rang centile du texte parmi tous les textes débattus en séance pendant la législature (0 pour le
+            plus petit, 1 pour le plus grand, les ex aequo prenant leur rang moyen) ; la jauge vaut 100 fois la moyenne
+            des trois rangs, arrondie à l’unité. Des rangs plutôt que des chiffres bruts : sinon la loi de finances
+            vaudrait 100 et presque tous les autres textes moins de 5. Des poids égaux : un poids choisi à la main
+            serait un choix éditorial invisible. Un texte sans scrutin public prend, pour ce chiffre, le rang moyen
+            de tous les textes dans ce cas ; un texte sans jour de séance n’a pas de jauge et affiche « Pas encore
+            débattu en séance ». La jauge ne dépend pas de la période choisie. L’option « Exclure le budget » masque
+            les projets de loi de finances (initiale, rectificative, de fin de gestion, d’approbation des comptes)
+            et de financement de la sécurité sociale, reconnus à leur procédure ou à leur titre ; elle ne change pas
+            la jauge des autres textes. Limites : la jauge mesure un volume de débat en séance, pas l’importance
+            d’un texte (un texte consensuel adopté en une heure peut changer beaucoup de choses) ; elle ne compte ni
+            les commissions ni les amendements, qu’une version suivante ajoutera.</li>
           <li><strong>Filtre par thème :</strong> un texte apparaît sous un thème si son dossier relève du domaine
             de ce thème (commission saisie au fond), si son titre nomme le thème (mêmes mots-clés que pour les
             débats), ou si l’un de ses scrutins publics est rattaché au thème dans l’onglet Votes. Le thème choisi

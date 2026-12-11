@@ -33,6 +33,7 @@ import {
   type CourtMention,
   type MissionPage,
 } from "./budget-data.ts";
+import { DEBATE_METHOD_VERSION, debateScores, isBudgetText } from "./debate.ts";
 import { applauseGivers, leaders, CAMP_LEADERS, CAMP_ORDER, CAMPS, type ApplauseCell, type Leader, type Leaders } from "./palmares.ts";
 
 // Everything a visitor can filter by period is computed here from the monthly
@@ -350,6 +351,7 @@ export class Analytics {
   private ficheCache = new Map<string, unknown>();
   private votePageCache = new Map<string, unknown>();
   private voteGroups = new Map<number, { majority: Record<string, string>; counts: Record<string, GroupCounts> }>();
+  private textDebates: Map<number, { score: number | null; days: number; speeches: number; votes: number }> | null = null;
 
   constructor(path: string, options: { courtRecommendationsPublished?: boolean; courtCitationsPublished?: boolean } = {}) {
     this.path = path;
@@ -659,6 +661,25 @@ export class Analytics {
 
   // -- texts --------------------------------------------------------------
 
+  // The debate gauge of every text over the legislature (debate.ts, R20): days
+  // of sitting, speeches and public votes, whatever the period shown.
+  private debateOf(tid: number) {
+    if (!this.textDebates) {
+      const rows = this.db
+        .prepare(
+          `SELECT t.tid, (SELECT COUNT(*) FROM text_days d WHERE d.tid = t.tid) AS days, t.speeches,
+                  (SELECT COUNT(*) FROM text_votes v WHERE v.tid = t.tid) AS votes
+           FROM texts t`,
+        )
+        .all() as Array<{ tid: number; days: number; speeches: number; votes: number }>;
+      const scores = debateScores(rows);
+      this.textDebates = new Map(
+        rows.map((row) => [row.tid, { score: scores.get(row.tid) ?? null, days: row.days, speeches: row.speeches, votes: row.votes }]),
+      );
+    }
+    return this.textDebates.get(tid) || null;
+  }
+
   // The « Textes » tab: the legislative texts debated in the chamber during the
   // period, the most debated first. A description (what the text provides, the
   // questions the debate raised) comes only once a person has read it, unless
@@ -757,6 +778,8 @@ export class Analytics {
           votes: votesInPeriod.get(row.tid) || 0,
         },
         finalVote: final ? this.voteSummary(final) : null,
+        debate: this.debateOf(row.tid),
+        budget: isBudgetText(row),
         description:
           found && visible
             ? {
@@ -771,7 +794,9 @@ export class Analytics {
             : null,
       };
     });
-    return { available: true, theme: theme || null, total: texts.length, described, texts };
+    // The most debated first (debate gauge), then by volume of words.
+    texts.sort((a, b) => (b.debate?.score ?? -1) - (a.debate?.score ?? -1));
+    return { available: true, theme: theme || null, total: texts.length, described, debateMethodVersion: DEBATE_METHOD_VERSION, texts };
   }
 
   // -- votes --------------------------------------------------------------

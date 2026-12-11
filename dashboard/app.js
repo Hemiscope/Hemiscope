@@ -88,6 +88,9 @@ const state = {
   // « Textes » tab: words searched in the titles, and how many texts are shown.
   textQuery: "",
   textsShown: 20,
+  // Order of the texts (TEXT_SORT_LABELS) and the « exclure le budget » option.
+  textSort: "debattus",
+  textNoBudget: false,
   // « Auditions » tab: words searched in the organ and the hearing lines.
   hearingQuery: "",
   // Only the hearings that name no theme (when no theme is chosen).
@@ -3443,6 +3446,54 @@ function textDescription(text) {
     <p class="source-note text-auto">Rédigé automatiquement le ${escapeHtml(fmtDate(description.generatedOn))} à partir des débats en séance publique (${escapeHtml(description.model)}, version ${escapeHtml(description.promptVersion)}). ${status} Une erreur ? Utilisez « Signaler une erreur ». <a href="${METHOD_URL}#textes">Voir la méthode</a></p>`;
 }
 
+// R20: the debate gauge (server/src/debate.ts), over the legislature, with its
+// three raw figures; a text never debated in the chamber has none.
+const TEXT_SORT_LABELS = {
+  debattus: "Les plus débattus",
+  "moins-debattus": "Les moins débattus",
+  recents: "Les plus récents",
+  anciens: "Les plus anciens",
+};
+const TEXT_SORT_NOTES = {
+  debattus: "du plus débattu au moins débattu",
+  "moins-debattus": "du moins débattu au plus débattu",
+  recents: "du plus récent au plus ancien (dernier jour de débat)",
+  anciens: "du plus ancien au plus récent (dernier jour de débat)",
+};
+
+function sortedTexts(texts) {
+  const pool = state.textNoBudget ? texts.filter((text) => !text.budget) : texts.slice();
+  const score = (text) => text.debate?.score ?? null;
+  const lastDay = (text) => text.lastDate || text.inPeriod.to || "";
+  const byTitle = (a, b) => a.title.localeCompare(b.title, "fr");
+  if (state.textSort === "recents" || state.textSort === "anciens") {
+    const sign = state.textSort === "recents" ? -1 : 1;
+    return pool.sort((a, b) => (lastDay(a) === lastDay(b) ? byTitle(a, b) : lastDay(a) < lastDay(b) ? -sign : sign));
+  }
+  const sign = state.textSort === "moins-debattus" ? 1 : -1;
+  return pool.sort((a, b) => {
+    if (score(a) === null || score(b) === null) {
+      return (score(a) === null) - (score(b) === null) || byTitle(a, b);
+    }
+    return sign * (score(a) - score(b)) || byTitle(a, b);
+  });
+}
+
+function textGauge(text) {
+  const debate = text.debate;
+  if (!debate || debate.score === null) {
+    return `<span class="vote-pick-total">Pas encore débattu en séance</span>`;
+  }
+  const figures = [
+    plural(debate.days, "jour de séance", "jours de séance"),
+    plural(debate.speeches, "intervention", "interventions"),
+    plural(debate.votes, "scrutin public", "scrutins publics"),
+  ].join(", ");
+  return `
+        <span class="debate-gauge" aria-hidden="true"><span class="debate-gauge-fill" data-style="width:${debate.score}%;"></span></span>
+        <span class="vote-pick-total"><strong>Débattu : ${debate.score} / 100</strong> sur la législature (${escapeHtml(figures)})</span>`;
+}
+
 function textCard(text) {
   const open = openTexts.has(text.uid);
   const official = text.url
@@ -3463,6 +3514,7 @@ function textCard(text) {
         <span class="vote-pick-title">${escapeHtml(text.title)}</span>
         ${meta ? `<span class="vote-pick-object">${escapeHtml(meta)}</span>` : ""}
         <span class="vote-pick-total">${escapeHtml(textFigures(text))}</span>
+        ${textGauge(text)}
       </button>
       ${
         open
@@ -3492,19 +3544,32 @@ function renderTextsPanel() {
     return `<div class="detail-body">${header}${note("La liste des textes sera disponible à la prochaine mise à jour des données.")}</div>`;
   }
   const range = periodRange();
-  const matching = payload.texts.filter((text) => !state.textQuery.trim() || textMatches(text, state.textQuery));
+  const pool = sortedTexts(payload.texts);
+  const matching = pool.filter((text) => !state.textQuery.trim() || textMatches(text, state.textQuery));
   const shown = matching.slice(0, state.textsShown);
   const more =
     shown.length < matching.length
       ? `<button type="button" class="gate-secondary" data-text-more="true">Afficher plus (${fmtInt(matching.length - shown.length)} restants)</button>`
       : "";
   const onTheme = state.themeId ? ` sur le thème « ${escapeHtml(themeLabel(state.themeId))} »` : "";
-  const intro = `<p class="source-note">${plural(payload.total, "texte débattu", "textes débattus")}${onTheme} en séance publique entre ${escapeHtml(fmtMonth(range.from))} et ${escapeHtml(fmtMonth(range.to))}, du plus discuté au moins discuté. Choisissez-en un pour voir ce qu'il prévoit et les questions qui ont divisé les groupes.</p>`;
+  const intro = `<p class="source-note">${plural(pool.length, "texte débattu", "textes débattus")}${onTheme} en séance publique entre ${escapeHtml(fmtMonth(range.from))} et ${escapeHtml(fmtMonth(range.to))}${state.textNoBudget ? ", hors budget" : ""}, ${TEXT_SORT_NOTES[state.textSort]}. Choisissez-en un pour voir ce qu'il prévoit et les questions qui ont divisé les groupes. <a href="${METHOD_URL}#debattu">Comment la jauge « débattu » est calculée</a></p>`;
   const controls = `
     <div class="vote-controls">
       <label class="field">
         <span>Chercher un texte</span>
         <input type="search" data-text-search value="${escapeHtml(state.textQuery)}" autocomplete="off" placeholder="Budget, fin de vie, immigration…" maxlength="80" />
+      </label>
+      <label class="field">
+        <span>Trier</span>
+        <select data-text-sort>
+          ${Object.entries(TEXT_SORT_LABELS)
+            .map(([value, label]) => `<option value="${value}" ${state.textSort === value ? "selected" : ""}>${escapeHtml(label)}</option>`)
+            .join("")}
+        </select>
+      </label>
+      <label class="toggle-field">
+        <input type="checkbox" data-text-no-budget ${state.textNoBudget ? "checked" : ""} />
+        <span>Exclure le budget (lois de finances et de financement de la sécurité sociale)</span>
       </label>
     </div>`;
   const empty = state.themeId && !payload.total ? "Aucun texte de ce thème n'a été débattu sur cette période." : "Aucun texte ne correspond.";
@@ -4191,6 +4256,16 @@ analysisContent.addEventListener("change", (event) => {
   if (event.target.matches("[data-vote-key]")) {
     state.voteKeyOnly = event.target.checked;
     commit();
+  }
+  if (event.target.matches("[data-text-sort]") && event.target.value in TEXT_SORT_LABELS) {
+    state.textSort = event.target.value;
+    state.textsShown = TEXTS_PAGE;
+    render();
+  }
+  if (event.target.matches("[data-text-no-budget]")) {
+    state.textNoBudget = event.target.checked;
+    state.textsShown = TEXTS_PAGE;
+    render();
   }
   if (event.target.matches("[data-hearing-no-theme]")) {
     state.hearingNoTheme = event.target.checked;

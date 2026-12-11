@@ -36,6 +36,23 @@ test("the texts of a period are the ones debated in it, with their figures", asy
   assert.equal((await app.request("/api/texts?from=2025-06&to=2025-01")).status, 400);
 });
 
+test("each text carries its debate gauge over the legislature, the most debated first", async () => {
+  const app = await startTestApp();
+  const all = await (await app.request("/api/texts")).json();
+  // Same days and speeches; « Fin de vie » had two public votes, the transport bill one.
+  assert.deepEqual(
+    all.texts.map((text: { uid: string; debate: unknown; budget: boolean }) => [text.uid, text.debate, text.budget]),
+    [
+      ["DLR5L17N1", { score: 67, days: 3, speeches: 3, votes: 2 }, false],
+      ["DLR5L17N2", { score: 33, days: 3, speeches: 3, votes: 1 }, false],
+    ],
+  );
+  assert.equal(all.debateMethodVersion, 1);
+  // The gauge does not depend on the period: it ranks the texts of the legislature.
+  const june = await (await app.request("/api/texts?from=2025-06&to=2025-06")).json();
+  assert.deepEqual(june.texts[0].debate, { score: 33, days: 3, speeches: 3, votes: 1 });
+});
+
 test("the final vote of a text shows each group's position", async () => {
   const app = await startTestApp();
   const { texts } = await (await app.request("/api/texts")).json();
