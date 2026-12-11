@@ -551,6 +551,35 @@ function addBudgetRows(db: DatabaseSync): void {
   insertAmendment.run(6, "AMANR5L17PO1N006", "1006", PLF_DOSSIER, "deputy", 1, "LFI_NFP", "Article 12", "Rejeté", "2025-11-05", "Demande de rapport, selon la Cour des comptes européenne.", "", "", 0, "");
   insertAmendment.run(7, "AMANR5L17PO1N007", "1007", PLF_DOSSIER, "deputy", 1, "LFI_NFP", "Article 13", "Rejeté", "2025-11-05", "Demande de rapport de la chambre régionale des comptes.", "", "", 0, "");
   db.prepare("INSERT INTO amendment_cosigners VALUES (?, ?, ?)").run(1, 3, "LFI_NFP");
+  // Public money (Insee), 2025, in billions of euros; 2026 has spending but no revenue yet, so 2025 is shown.
+  const B = 1_000_000_000;
+  const SPENDING_URL = "https://www.insee.fr/fr/statistiques/8988847";
+  const REVENUE_URL = "https://www.insee.fr/fr/statistiques/8988845";
+  const insertSpending = db.prepare("INSERT INTO public_spending VALUES (?, ?, ?, ?, ?, ?)");
+  const spending: Array<[string, string, string, number]> = [
+    ["all", "total", "Total", 1714.1], ["all", "01", "Services généraux des administrations publiques", 188.0],
+    ["all", "01.7", "Opérations concernant la dette publique", 65.1], ["all", "02", "Défense", 56.7],
+    ["all", "03", "Ordre et sécurité publics", 53.1], ["all", "04", "Affaires économiques", 168.8],
+    ["all", "05", "Protection de l'environnement", 29.4], ["all", "06", "Logement et équipements collectifs", 42.4],
+    ["all", "07", "Santé", 267.6], ["all", "08", "Loisirs, culture et culte", 43.6], ["all", "09", "Enseignement", 149.6],
+    ["all", "10", "Protection sociale", 715.0], ["all", "10.1", "Maladie et invalidité", 90.7],
+    ["all", "10.2", "Vieillesse", 405.9], ["all", "10.10", "Recherche et développement dans le domaine de la protection sociale", 0.1],
+    ["central", "10", "Protection sociale", 135.9], ["local", "10", "Protection sociale", 60.6],
+    ["social_security", "10", "Protection sociale", 518.5], ["central", "02", "Défense", 56.7],
+  ];
+  for (const [sector, code, label, amount] of spending) insertSpending.run(2025, sector, code, label, Math.round(amount * B), SPENDING_URL);
+  insertSpending.run(2026, "all", "total", "Total", 1750 * B, SPENDING_URL);
+  const insertRevenue = db.prepare("INSERT INTO public_revenue VALUES (?, ?, ?, ?)");
+  const revenue: Array<[string, number]> = [
+    ["taxes", 875.3], ["contributions", 498.7], ["sales", 130.9], ["property", 23.0], ["transfers", 34.5],
+    ["borrowing", 151.6], ["spending", 1714.1], ["revenue", 1562.5],
+  ];
+  for (const [kind, amount] of revenue) insertRevenue.run(2025, kind, Math.round(amount * B), REVENUE_URL);
+  const insertTax = db.prepare("INSERT INTO public_taxes VALUES (?, ?, ?, ?, ?)");
+  insertTax.run(2025, 0, "Taxe sur la valeur ajoutée (TVA)", 208.8 * B, REVENUE_URL);
+  insertTax.run(2025, 1, "Contribution sociale généralisée (CSG)", 156.6 * B, REVENUE_URL);
+  insertTax.run(2025, 2, "Impôt sur le revenu des personnes physiques (IRPP)", 103.6 * B, REVENUE_URL);
+
   // Programme moves of 1001, in the order published; a row with no payment credit is not shown.
   const insertMove = db.prepare("INSERT INTO amendment_programmes VALUES (?, ?, ?, ?, ?)");
   insertMove.run(1, 0, "Paysages, eau et biodiversité", -300_000, -300_000);

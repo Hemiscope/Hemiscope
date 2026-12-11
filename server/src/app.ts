@@ -272,7 +272,10 @@ export async function createApp(config: AppConfig) {
   const app = new Hono<{ Bindings: NodeBindings }>();
   // The menu links to /budget only when /budget has something to show: the shares of the general
   // budget, which need a credits file (same answer for every visitor; budgetShares() is cached).
-  const hasBudget = () => Boolean(openAnalytics(config.analyticsPath)?.budgetShares());
+  const hasBudget = () => {
+    const analytics = openAnalytics(config.analyticsPath);
+    return Boolean(analytics?.budgetShares() || analytics?.publicMoney());
+  };
   const turnstile = config.turnstileSiteKey ? [TURNSTILE_ORIGIN] : [];
 
   let warnedUntrustedProxy = false;
@@ -1215,8 +1218,10 @@ export async function createApp(config: AppConfig) {
     return htmlResponse(withMissionPage(budgetTemplate(), mission, config.baseURL, { share, bundle: bundleOrNull(config) }), mission !== null);
   }
   app.get("/budget", () => {
-    const shares = openAnalytics(config.analyticsPath)?.budgetShares() || null;
-    return htmlResponse(withMissionsIndex(budgetTemplate(), shares, config.baseURL), shares !== null);
+    const analytics = openAnalytics(config.analyticsPath);
+    const shares = analytics?.budgetShares() || null;
+    const money = analytics?.publicMoney() || null;
+    return htmlResponse(withMissionsIndex(budgetTemplate(), shares, config.baseURL, money), shares !== null || money !== null);
   });
   app.get(`/budget/:slug{${MISSION_SLUG.source.slice(1, -1)}}`, (c) => missionPageResponse(c.req.param("slug")));
   app.get("/budget/*", () => missionPageResponse(null));
@@ -1236,7 +1241,7 @@ export async function createApp(config: AppConfig) {
       const analytics = openAnalytics(config.analyticsPath);
       const lastmod = analytics?.meta.lastDate || "";
       const paths = kind === "budget"
-        ? budgetSitemapPaths(analytics ? analytics.missions().filter((mission) => analytics.missionPage(mission.slug)?.indexable).map((mission) => mission.slug) : null, Boolean(analytics?.budgetShares()))
+        ? budgetSitemapPaths(analytics ? analytics.missions().filter((mission) => analytics.missionPage(mission.slug)?.indexable).map((mission) => mission.slug) : null, Boolean(analytics?.budgetShares() || analytics?.publicMoney()))
         : sitemapPaths(kind, kind === "pages" ? null : analytics?.indexableFiches() || null);
       return textResponse(sitemapPart(kind, config.baseURL, paths.map((path) => ({ path, lastmod }))), "application/xml; charset=utf-8");
     });

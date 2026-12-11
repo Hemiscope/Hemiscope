@@ -32,6 +32,21 @@
 .bshare__bar { grid-area: bar; display: block; width: 100%; height: 10px; border-radius: 999px; background: var(--bg-soft); }
 .bshare__bar rect { fill: var(--brand-indigo); }
 
+.bshare--static { grid-template-areas: "n what what" "bar bar bar"; }
+.bshare--debt .bshare__bar rect { fill: var(--brand-nuit); }
+.bshare--debt .bshare__n { color: var(--text-primary); }
+.bfn > summary { list-style: none; cursor: pointer; }
+.bfn > summary::-webkit-details-marker { display: none; }
+.bfn > summary .icon { transition: transform .15s ease; }
+.bfn[open] > summary .icon { transform: rotate(180deg); }
+.bfn__body { display: grid; gap: 12px; padding: 0 0 16px; font-size: 15px; line-height: 1.55; max-width: 70ch; }
+.bfn__body a, .bnote a { font-weight: 700; }
+.bmore > summary { cursor: pointer; font-weight: 700; color: var(--text-accent); min-height: 44px; display: inline-flex; align-items: center; }
+.bjump { display: flex; flex-wrap: wrap; gap: 8px; }
+.bjump a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 999px; border: 1.5px solid var(--border-control); color: var(--text-primary); font-weight: 700; font-size: 15px; text-decoration: none; }
+.bjump a:hover { border-color: var(--brand-indigo); }
+.btax { display: grid; gap: 6px; font-size: 16px; }
+.btax b { display: inline-block; min-width: 5em; }
 .bnote, .bfoot { display: grid; gap: 8px; font-size: 15px; line-height: 1.55; color: var(--text-muted); max-width: 70ch; }
 .bnote { padding: 16px 18px; border-radius: 16px; background: var(--bg-soft); color: var(--text-primary); }
 .bnote ul { display: grid; gap: 6px; }
@@ -127,6 +142,7 @@
   .bshares { padding: 4px 24px; }
   .bshare { grid-template-columns: 5.5em minmax(0, 1fr) minmax(0, 1.1fr) 22px; grid-template-areas: "n what bar go"; padding: 16px 0; }
   .bshare__n { font-size: 28px; }
+  .bshare--static { grid-template-areas: "n what bar bar"; }
   .bgroups { display: table; }
   .bmoves { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; max-width: 900px; }
   .bgroups-list { display: none; }

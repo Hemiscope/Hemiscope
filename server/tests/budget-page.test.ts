@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { copyFileSync, mkdtempSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { budgetSitemapPaths } from "../src/crawl.ts";
 import { Analytics } from "../src/analytics.ts";
@@ -41,9 +45,14 @@ test("budget index shows amounts per 1000 euros, largest first", async () => {
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type") || "", /text\/html/);
   const plain = text(html);
-  assert.match(html, /<h1[^>]*>Où vont 1[   ]000[   ]€ de <span class="hl">dépenses de l(?:'|&#39;)État<\/span><\/h1>/);
-  assert.match(plain, /Sur 1 000 € que l'État prévoit de dépenser en 2026, voici où ils vont\./);
-  const list = html.slice(html.indexOf('<ol class="bshares"'), html.indexOf("</ol>", html.indexOf('<ol class="bshares"')));
+  assert.match(html, /<h1[^>]*>Où vont 1[\s\u00a0\u202f]000[\s\u00a0\u202f]€ <span class="hl">d(?:'|&#39;)argent public<\/span><\/h1>/);
+  assert.match(plain, /ont dépensé ensemble 1 714,1 Md€/);
+  // The State budget is the last section, after public money as a whole.
+  const state = sectionOf(html, "h-etat");
+  assert.match(text(state), /Ce que le Parlement vote : le budget de l'État/);
+  assert.match(text(state), /crédits votés par le Parlement dans la loi de finances pour 2026/);
+  assert.ok(html.indexOf('id="h-depenses"') < html.indexOf('id="h-etat"'));
+  const list = state.slice(state.indexOf('<ol class="bshares"'), state.indexOf("</ol>", state.indexOf('<ol class="bshares"')));
   const slugs = [...list.matchAll(/href="\/budget\/([a-z0-9-]+)"/g)].map((match) => match[1]);
   assert.deepEqual(slugs, [ECOLOGIE, BUDGET_SLUGS.justice, BUDGET_SLUGS.culture]);
   const amounts = [...text(list).matchAll(/(\d+) €/g)].map((match) => Number(match[1]));
@@ -59,6 +68,51 @@ test("budget index shows amounts per 1000 euros, largest first", async () => {
   assert.match(list, /<rect width="14\.3%"/);
   assert.doesNotMatch(html, / style="/);
   assert.doesNotMatch(plain, /vos impôts|calculez/i);
+});
+
+test("budget index: where public money comes from, where it goes, what taxes pay", async () => {
+  const { html } = await page("/budget");
+  const nb = "[\\s\\u00a0\\u202f]";
+  const revenue = text(sectionOf(html, "h-recettes"));
+  assert.match(revenue, new RegExp(`Sur 1${nb}000 € dépensés en 2025, 511 € viennent des impôts, 291 € des cotisations sociales, et 89 € ont été empruntés\\s*\\.`));
+  assert.match(revenue, /Impôts et taxes/);
+  assert.match(revenue, /Emprunt/);
+  assert.match(revenue, new RegExp(`les recettes \\(\\s*1${nb}562,5${nb}Md€\\s*\\) n'ont pas couvert les dépenses`));
+  assert.match(revenue, new RegExp(`L'écart, 151,6${nb}Md€\\s*, est le déficit public`));
+  assert.match(revenue, /Les principaux impôts en 2025/);
+  assert.match(revenue, new RegExp(`Taxe sur la valeur ajoutée \\(TVA\\)${nb}*208,8${nb}Md€`));
+  assert.match(sectionOf(html, "h-recettes"), /href="https:\/\/www\.insee\.fr\/fr\/statistiques\/8988845"/);
+
+  const spending = sectionOf(html, "h-depenses");
+  const where = text(spending);
+  // Largest first, the plain title then what it pays for; a function opens on its detail and who spends it.
+  assert.ok(where.indexOf("Protection sociale") < where.indexOf("Santé"));
+  assert.match(where, /417 € Protection sociale retraites, famille, chômage/);
+  assert.match(spending, /<details class="bfn">/);
+  assert.match(where, /Qui dépense : l'État et ses agences 19 %/);
+  assert.match(where, /la Sécurité sociale 73 %/);
+  assert.match(where, new RegExp(`Vieillesse \\(retraites\\)${nb}*405,9${nb}Md€`));
+  assert.match(where, new RegExp(`Les intérêts de la dette ont coûté 65,1${nb}Md€ en 2025`));
+  assert.match(spending, /href="https:\/\/www\.insee\.fr\/fr\/statistiques\/8988847"/);
+
+  const tax = text(sectionOf(html, "h-impot"));
+  assert.match(tax, /L'impôt n'est pas affecté/);
+  assert.match(tax, /répartis à proportion de la dépense en 2025/);
+  assert.match(tax, /417 € protection sociale/);
+  assert.doesNotMatch(html, / style="/);
+});
+
+test("budget index without the State's credits still shows public money", async () => {
+  const copy = path.join(mkdtempSync(path.join(os.tmpdir(), "budget-public-")), "analytics.sqlite");
+  copyFileSync(analyticsFixturePath(), copy);
+  const db = new DatabaseSync(copy);
+  db.exec("DELETE FROM mission_credits");
+  db.close();
+  const response = await (await startTestApp({ analyticsPath: copy })).request("/budget");
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.match(html, /id="h-recettes"/);
+  assert.doesNotMatch(html, /id="h-etat"/);
 });
 
 test("budget index explains refunds and debt interest", () => {
