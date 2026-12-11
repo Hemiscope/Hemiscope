@@ -541,8 +541,8 @@ function addBudgetRows(db: DatabaseSync): void {
        mission, mission_code, credits_moved, mission_slug) VALUES (?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, 'DI', ?, ?, ?, ?)`,
   );
   const IDENTICAL = "Abonder le programme 113 : la Cour des comptes a relevé son sous-financement.";
-  insertAmendment.run(1, "AMANR5L17PO1N001", "1001", PLF_DOSSIER, "deputy", 1, "LFI_NFP", "ÉTAT B", "Adopté", "2025-11-02", IDENTICAL, "Écologie", "EC", 500_000, MEC_SLUG);
-  insertAmendment.run(2, "AMANR5L17PO1N002", "1002", PLF_DOSSIER, "deputy", 2, "LFI_NFP", "ÉTAT B", "Rejeté", "2025-11-02", IDENTICAL, "Écologie", "EC", 500_000, MEC_SLUG);
+  insertAmendment.run(1, "AMANR5L17PO1N001", "1001", PLF_DOSSIER, "deputy", 1, "LFI_NFP", "ÉTAT B", "", "2025-11-02", IDENTICAL, "Écologie", "EC", 500_000, MEC_SLUG);
+  insertAmendment.run(2, "AMANR5L17PO1N002", "1002", PLF_DOSSIER, "deputy", 2, "LFI_NFP", "ÉTAT B", "Adopté", "2025-11-02", IDENTICAL, "Écologie", "EC", 500_000, MEC_SLUG);
   insertAmendment.run(3, "AMANR5L17PO1N003", "1003", PLF_DOSSIER, "deputy", 13, "RN", "ETAT B", "Rejeté", "2025-11-03", "Réduire les crédits de la mission.", "Écologie", "EC", 200_000, MEC_SLUG);
   insertAmendment.run(4, "AMANR5L17PO1N004", "1004", PLF_DOSSIER, "deputy", 13, "RN", "ÉTAT B", "Rejeté", "2025-11-03", "Créer des postes de magistrats.", "Justice", "JU", 100_000, "justice");
   // État G: about a mission, but not on its page.

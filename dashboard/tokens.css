@@ -45,6 +45,10 @@
   --bg-overlay: color-mix(in srgb, var(--brand-nuit) 55%, transparent);
   --focus-halo: color-mix(in srgb, var(--focus-ring) 22%, transparent);
   --text-on-inverse-muted: color-mix(in srgb, var(--brand-glace) 82%, transparent);
+  /* Official performance statuses on the budget pages (decided 2026-12-11): reached green,
+     improved orange; not improved uses Nuit. Text on these backgrounds is above 7:1. */
+  --status-reached-bg: #D7F2DF; --status-reached-text: #0F5132; --status-reached-dot: #1E8E4E;
+  --status-improved-bg: #FFE2BF; --status-improved-text: #6B3600; --status-improved-dot: #E8890C;
 }
 [data-theme="nuit"] {
   --text-danger: #FFB4AB;

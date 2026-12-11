@@ -83,6 +83,11 @@ function link(url: string, label: string): string {
   return /^https?:\/\//.test(url) ? `<a href="${escapeHtml(url)}">${label}</a>` : label;
 }
 
+// Compared without case, accents or spaces: the official files vary on all three.
+function fold(text: string): string {
+  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+}
+
 function capitalise(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
@@ -139,6 +144,7 @@ export function renderMissionsIndex(shares: BudgetShares): string {
       <h2 class="visually-hidden" id="h-shares">Les missions du budget général, du plus gros montant au plus petit</h2>
       <div class="bnote">
         ${notes.length ? `<p><b>${notes.length > 1 ? "Deux lignes ne financent pas un service public" : "Une ligne ne finance pas un service public"} :</b></p><ul>${notes.join("")}</ul>` : ""}
+        <p>Les retraites n'y figurent presque pas. Celles des salarié·es du privé, des indépendant·es et de la plupart des régimes sont versées par la Sécurité sociale, qui a son propre budget, voté chaque année dans la loi de financement de la sécurité sociale. Celles des fonctionnaires de l'État passent par un compte à part, le compte d'affectation spéciale « Pensions », hors du budget général : chaque mission y verse des cotisations, comprises dans ses montants. La ligne « Régimes sociaux et de retraite » ne porte que les subventions de l'État à quelques régimes spéciaux.</p>
         <p>Ces montants ne suivent pas l'argent de chaque contribuable : l'impôt d'une personne ne finance pas une mission en particulier, il va au budget de l'État dans son ensemble.</p>
       </div>
       <ol class="bshares">${rows.join("")}</ol>
@@ -205,34 +211,45 @@ function creditsSection(page: MissionPage): string {
   return section("h-vote", "Ce que le Parlement a voté", "Pour chaque année : ce que le Gouvernement a proposé, ce que le Parlement a voté, puis ce que l'État a réellement payé.", body);
 }
 
-// General-accounting charges: a small bar chart (decorative) and the table that carries the numbers.
+// A "nice" top for the vertical axis: 1, 2, 2.5 or 5 times a power of ten, at or above the largest value.
+function niceTop(value: number): number {
+  if (value <= 0) return 1;
+  const power = 10 ** Math.floor(Math.log10(value));
+  return ([1, 2, 2.5, 5, 10].find((step) => step * power >= value) || 10) * power;
+}
+
+// General-accounting charges: a column chart (decorative, the table carries the numbers for screen
+// readers) with years on the horizontal axis and euros on the vertical one, each bar labelled.
 function chargesSection(page: MissionPage): string {
   if (!page.charges.length) return "";
   const rows = [...page.charges].sort((a, b) => a.year - b.year);
-  const largest = Math.max(...rows.map((row) => row.amount), 0);
-  const width = 100 / rows.length;
-  const bars = rows.map((row, index) => {
-    const height = largest > 0 ? Math.max(0, (row.amount / largest) * 100) : 0;
-    const x = (index * width + width * 0.15).toFixed(2);
-    return `<rect x="${x}%" y="${(100 - height).toFixed(2)}%" width="${(width * 0.7).toFixed(2)}%" height="${height.toFixed(2)}%" rx="3"/>`;
+  const top = niceTop(Math.max(...rows.map((row) => row.amount), 0));
+  const columns = rows.map((row) => {
+    const height = Math.max(0, Math.min(100, (row.amount / top) * 100));
+    return `<div class="bchart__c"><span class="bchart__v">${euros(row.amount)}</span>`
+      + `<svg class="bchart__bar" focusable="false"><rect x="18%" y="${(100 - height).toFixed(2)}%" width="64%" height="${height.toFixed(2)}%" rx="3"/></svg>`
+      + `<span class="bchart__x">${row.year}</span></div>`;
   });
   const body = `<div class="bcharges u-mt-6">
-        <svg class="bchart" aria-hidden="true" focusable="false">${bars.join("")}</svg>
-        <table class="btable btable--two">
-          <caption class="visually-hidden">Charges de la mission dans les comptes de l'État, par année</caption>
+        <div class="bchart" aria-hidden="true">
+          <div class="bchart__y"><span>${euros(top)}</span><span>${euros(top / 2)}</span><span>0</span></div>
+          <div class="bchart__plot">${columns.join("")}</div>
+        </div>
+        <table class="btable btable--two visually-hidden">
+          <caption>Charges de la mission dans les comptes de l'État, par année</caption>
           <thead><tr><th scope="col">Année</th><th scope="col">Charges</th></tr></thead>
           <tbody>${rows.map((row) => `<tr><th scope="row">${row.year}</th><td>${euros(row.amount)}</td></tr>`).join("")}</tbody>
         </table>
       </div>
-      <p class="src u-mt-4">${icon("doc")}<span>Comptes de l'État, certifiés par la Cour des comptes : ${link(ACCOUNTS_URL, "balances des comptes de l'État")} sur data.economie.gouv.fr. Ce sont des charges en comptabilité générale : elles ne se comparent pas directement aux crédits votés. <a href="/methode">Notre méthode</a></span></p>`;
+      <p class="src u-mt-4">${icon("doc")}<span>Comptes de l'État, certifiés par la Cour des comptes : ${link(ACCOUNTS_URL, "balances des comptes de l'État")} sur data.economie.gouv.fr. En euros courants, par année. <a href="/methode">Notre méthode</a></span></p>`;
   return section("h-comptes", "Ce que les comptes de l'État enregistrent",
-    "Les charges comptables de l'année, à ne pas confondre avec les crédits payés.", body);
+    "La comptabilité de l'État compte ce que l'État a consommé pendant l'année, même s'il paie plus tard : salaires dus, factures reçues, provisions. Ces charges ne se comparent pas aux crédits payés du tableau précédent, qui ne comptent que l'argent sorti des caisses.", body);
 }
 
 function statusCounts(counts: MissionPage["indicators"][number]["counts"]): string {
   return (["reached", "improved", "not_improved", "missing"] as const).map((status) => {
     const [one, many] = STATUS_LABEL[status];
-    return `<li><b>${counts[status]}</b> ${counts[status] > 1 ? many : one}</li>`;
+    return `<li class="bcount bcount--${status}"><b>${counts[status]}</b> ${counts[status] > 1 ? many : one}</li>`;
   }).join("");
 }
 
@@ -249,12 +266,15 @@ function indicatorsSection(page: MissionPage): string {
   const latest = page.indicators[0];
   if (!latest || !latest.items.length) return "";
   const items = latest.items.map((item) => {
-    const name = item.subIndicator ? `${item.indicator}, ${item.subIndicator}` : item.indicator;
-    const [label] = STATUS_LABEL[item.status] || STATUS_LABEL.missing;
+    const sub = item.subIndicator?.trim() || "";
+    // The official files often repeat the indicator as its own sub-indicator: written once.
+    const name = sub && fold(sub) !== fold(item.indicator) ? `${item.indicator}, ${sub}` : item.indicator;
+    const status = STATUS_LABEL[item.status] ? item.status : "missing";
+    const [label] = STATUS_LABEL[status];
     const target = item.target !== null ? figure(item.target, item.unit) : "non fixée";
     return `<li class="bind"><p class="bind__o">${escapeHtml(item.objective)}${item.programme ? ` <small>programme ${escapeHtml(item.programme)}</small>` : ""}</p>`
       + `<p class="bind__i">${escapeHtml(name)}</p>`
-      + `<p class="bind__m"><span>Cible : <b>${escapeHtml(target)}</b></span><span>Résultat : <b>${escapeHtml(indicatorResult(item))}</b></span><span class="tag tag--line">${escapeHtml(label)}</span></p></li>`;
+      + `<p class="bind__m"><span>Cible : <b>${escapeHtml(target)}</b></span><span>Résultat : <b>${escapeHtml(indicatorResult(item))}</b></span><span class="tag bstat bstat--${status}">${escapeHtml(label)}</span></p></li>`;
   });
   const total = latest.items.length;
   const body = `<div class="panel u-mt-6">
@@ -308,31 +328,74 @@ function courtSection(page: MissionPage): string {
     `<div class="u-mt-6">${noteBlock(latest)}</div>${rest}`);
 }
 
+// Up to this many authors, every name is listed; beyond, the authors are summed up by group.
+const AUTHORS_LISTED = 4;
+const GOVERNMENT = "GOUV";
+
+// "le Gouvernement, LFI (12 député·es) et RN (1 député·e)": the Government and other authors without a
+// group first, then the groups in the order of their codes, never by count.
+function authorsByGroup(authors: Array<{ name: string; party: string }>, parties: Map<string, Party>): string {
+  const counts = new Map<string, number>();
+  const others: string[] = [];
+  for (const author of authors) {
+    // Ministers sit in the Government's group (GOUV): the Government is one author, never "député·es".
+    const name = author.party === GOVERNMENT ? "Gouvernement" : author.name;
+    if (author.party && author.party !== GOVERNMENT) counts.set(author.party, (counts.get(author.party) || 0) + 1);
+    else if (!others.includes(name)) others.push(name);
+  }
+  const parts = [
+    ...others.map((name) => (name === "Gouvernement" ? "le Gouvernement" : name === "Commission" ? "la commission" : escapeHtml(name))),
+    ...[...counts].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([party, count]) => `${groupDot(partyOf(parties, party))} (${count} ${count > 1 ? "député·es" : "député·e"})`),
+  ];
+  const list = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} et ${parts[parts.length - 1]}` : parts[0] || "";
+  return `Déposé par ${list}`;
+}
+
+// What kind of law a budget is, in one plain sentence, from its official title.
+function budgetKind(title: string, year: number): string {
+  const lower = title.toLowerCase();
+  if (/fin de gestion/.test(lower)) return `Une loi pour ajuster en fin d'année ${year} les crédits de l'année en cours à ce qui sera réellement dépensé.`;
+  if (/rectificative/.test(lower)) return `Une loi qui modifie en cours d'année le budget ${year} déjà voté.`;
+  if (/spéciale/.test(lower)) return `Une loi d'urgence qui permet à l'État de continuer à fonctionner en attendant le budget ${year}.`;
+  if (/^projet de loi de finances pour/.test(lower)) return `Le budget de l'année ${year}, proposé par le Gouvernement à l'automne ${year - 1} et débattu par le Parlement.`;
+  return "";
+}
+
 function groupTable(budget: MissionPage["budgets"][number], parties: Map<string, Party>): string {
   if (!budget.byGroup.length) return "";
-  const rows = budget.byGroup.map((row) => `<tr><th scope="row">${groupDot(partyOf(parties, row.party))}</th><td>${row.filed}</td><td>${row.adopted}</td></tr>`);
-  const items = budget.byGroup.map((row) => `<li>${groupDot(partyOf(parties, row.party))}<span>${row.filed} ${row.filed > 1 ? "déposés" : "déposé"}, ${row.adopted} ${row.adopted > 1 ? "adoptés" : "adopté"}</span></li>`);
+  const rate = (row: { filed: number; adopted: number }) => `${row.filed ? Math.round((row.adopted / row.filed) * 100) : 0} %`;
+  const rows = budget.byGroup.map((row) => `<tr><th scope="row">${groupDot(partyOf(parties, row.party))}</th><td>${row.filed}</td><td>${row.adopted}</td><td>${rate(row)}</td></tr>`);
+  const items = budget.byGroup.map((row) => `<li>${groupDot(partyOf(parties, row.party))}<span>${row.filed} ${row.filed > 1 ? "déposés" : "déposé"}, ${row.adopted} ${row.adopted > 1 ? "adoptés" : "adopté"} (${rate(row)})</span></li>`);
   return `<table class="bgroups btable u-mt-4">
           <caption class="visually-hidden">Amendements par groupe</caption>
-          <thead><tr><th scope="col">Groupe</th><th scope="col">Déposés</th><th scope="col">Adoptés</th></tr></thead>
+          <thead><tr><th scope="col">Groupe</th><th scope="col">Déposés</th><th scope="col">Adoptés</th><th scope="col">Taux d'adoption</th></tr></thead>
           <tbody>${rows.join("")}</tbody>
         </table>
         <ul class="bgroups-list u-mt-4">${items.join("")}</ul>`;
 }
 
 function amendmentRow(amendment: MissionPage["budgets"][number]["amendments"][number], scale: number | null, parties: Map<string, Party>): string {
-  const authors = amendment.authors.map((author) => {
+  const names = amendment.authors.map((author) => {
     const name = escapeHtml(author.name.replace(/^(m\.|mme|mlle)\s+/i, ""));
     return author.party ? `${name} ${groupDot(partyOf(parties, author.party))}` : name;
   }).join(", ");
+  const authors = amendment.authors.length > AUTHORS_LISTED
+    ? `<p class="bam__a">${authorsByGroup(amendment.authors, parties)}</p>
+            <details class="bam__names"><summary>Voir les ${amendment.authors.length} noms</summary><p class="bam__a">${names}</p></details>`
+    : names ? `<p class="bam__a">${names}</p>` : "";
   const moved = amendment.creditsMoved
     ? `<p class="bam__scale">${scale ? `Cet amendement propose de déplacer ${euros(amendment.creditsMoved)} sur les ${euros(scale)} de crédits de la mission dans le projet.` : `Cet amendement propose de déplacer ${euros(amendment.creditsMoved)}.`}</p>`
     : "";
+  const status = amendment.status.trim();
+  const fate = status
+    ? `<span class="issue issue--sm bam__st${/^adopt/i.test(status) ? " bam__st--adopted" : ""}">${escapeHtml(capitalise(status))}</span>`
+    : '<span class="issue issue--sm bam__st bam__st--unknown">Sort pas encore connu</span>';
   return `<li class="bam">
-            <p class="bam__t">${link(amendment.url, `Amendement n° ${escapeHtml(amendment.number)}`)}${amendment.status ? ` <span class="issue issue--sm">${escapeHtml(capitalise(amendment.status))}</span>` : ""}</p>
+            <p class="bam__t">${link(amendment.url, `Amendement n° ${escapeHtml(amendment.number)}`)} ${fate}</p>
             ${amendment.summary.trim() ? `<p class="bam__s">${escapeHtml(shorten(amendment.summary))}</p>` : ""}
             ${moved}
-            ${authors ? `<p class="bam__a">${authors}</p>` : ""}
+            ${authors}
           </li>`;
 }
 
@@ -353,6 +416,7 @@ function amendmentsSection(page: MissionPage, parties: Map<string, Party>): stri
       : "";
     return `<article class="panel${index ? " u-mt-6" : ""}">
         <h3 class="h3"><a href="/texte/${encodeURIComponent(budget.dossierUid)}">${escapeHtml(title)}</a></h3>
+        ${budgetKind(title, budget.year) ? `<p class="bkind">${budgetKind(title, budget.year)}</p>` : ""}
         ${groupTable(budget, parties)}
         <details class="acc u-mt-4"${index === 0 ? " open" : ""}>
           <summary><span>${summary}</span>${icon("down")}</summary>
@@ -363,7 +427,8 @@ function amendmentsSection(page: MissionPage, parties: Map<string, Party>): stri
   });
   return section("h-amendements", "Ce que les député·es ont proposé",
     `Les amendements qui modifient les crédits de cette mission (état B du projet de loi de finances), le budget le plus récent d'abord. Les groupes sont rangés par sigle ; les amendements, du plus récent au plus ancien (au plus ${AMENDMENTS_SHOWN} par budget), les amendements identiques montrés une fois avec tous leurs auteur·rices.`,
-    `<div class="u-mt-6">${blocks.join("")}</div>`);
+    `<div class="bnote u-mt-6"><p><b>Déplacer des crédits, qu'est-ce que c'est ?</b> Un·e député·e ne peut pas augmenter les crédits d'une mission (article 40 de la Constitution). Pour financer une idée, son amendement retire de l'argent à un ou plusieurs programmes de la mission pour le donner à d'autres. Le montant indiqué est la somme déplacée, pas une dépense nouvelle.</p></div>
+      <div class="u-mt-6">${blocks.join("")}</div>`);
 }
 
 function sources(page: MissionPage): string {

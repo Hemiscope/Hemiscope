@@ -150,7 +150,6 @@ test("accounts are charges certified by the Cour, never next to amendment euros"
   const spent = sectionOf(html, "h-comptes");
   const plain = text(spent);
   assert.match(text(html), /Ce que les comptes de l'État enregistrent/);
-  assert.match(plain, /charges comptables de l'année, à ne pas confondre avec les crédits payés/);
   assert.match(plain, /Comptes de l'État, certifiés par la Cour des comptes/);
   assert.match(spent, /href="https:\/\/data\.economie\.gouv\.fr\/explore\/dataset\/balances_des_comptes_etat\/"/);
   assert.match(plain, /2024 28 Md€ 2025 30 Md€/);
@@ -409,4 +408,121 @@ test("every figure links to its source, and the credits line only when there are
   assert.match(sources, /href="https:\/\/data\.economie\.gouv\.fr\/explore\/dataset\/performance-de-la-depense-rap-2025\/"/);
   const without = sectionOf(renderMissionPage({ ...mission, credits: [] }), "h-src");
   assert.doesNotMatch(without, /Crédits :/);
+});
+
+// ---------- Retours du 11 décembre 2026 ----------
+
+function ecologie() {
+  const mission = new Analytics(analyticsFixturePath()).missionPage(ECOLOGIE);
+  assert.ok(mission);
+  return mission;
+}
+
+test("an indicator whose sub-indicator repeats its name is written once", () => {
+  const mission = ecologie();
+  const latest = mission.indicators[0];
+  const name = "Taux de réclamations traitées en 30 jours";
+  const repeated = { ...mission, indicators: [{ ...latest, items: [{ ...latest.items[0], indicator: name, subIndicator: `${name} ` }] }] };
+  const plain = text(sectionOf(renderMissionPage(repeated), "h-objectifs"));
+  assert.equal(plain.split(name).length - 1, 1);
+});
+
+test("each official status has its own colour class, with its words", async () => {
+  const { html } = await page(`/budget/${ECOLOGIE}`);
+  const goals = sectionOf(html, "h-objectifs");
+  assert.match(goals, /<span class="tag bstat bstat--reached">cible atteinte<\/span>/);
+  assert.match(goals, /<span class="tag bstat bstat--improved">en amélioration<\/span>/);
+  assert.match(goals, /<span class="tag bstat bstat--not_improved">sans amélioration<\/span>/);
+  assert.match(goals, /<li class="bcount bcount--reached">/);
+});
+
+test("section titles and leads use the width of the page", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const css = await readFile(new URL("../../dashboard/budget.css", import.meta.url), "utf8");
+  assert.match(css, /\.bsec \.fsec__head \{[^}]*max-width: none/);
+  assert.match(css, /\.bsec \.fsec__head \.lead \{[^}]*max-width: 100ch/);
+  assert.match(css, /\.bsec \.h2 \{[^}]*max-width: none/);
+});
+
+test("the charges are explained in plain words, with a chart that has both axes", async () => {
+  const { html } = await page(`/budget/${ECOLOGIE}`);
+  const spent = sectionOf(html, "h-comptes");
+  const plain = text(spent);
+  assert.match(plain, /ce que l'État a consommé pendant l'année, même s'il paie plus tard/);
+  assert.match(plain, /ne se comparent pas aux crédits payés du tableau précédent/);
+  assert.match(spent, /<div class="bchart" aria-hidden="true">/);
+  // Years on the horizontal axis, euros on the vertical one, each bar labelled.
+  assert.match(spent, /<span class="bchart__x">2024<\/span>/);
+  assert.match(spent, /<span class="bchart__x">2025<\/span>/);
+  assert.match(spent, /<div class="bchart__y">/);
+  assert.match(spent, /<span class="bchart__v">30[\s\u00a0\u202f]Md€<\/span>/);
+  assert.doesNotMatch(spent, / style="/);
+});
+
+test("each budget says what kind of law it is, and moving credits is explained", async () => {
+  const { html } = await page(`/budget/${ECOLOGIE}`);
+  const plain = text(sectionOf(html, "h-amendements"));
+  assert.match(plain, /Le budget de l'année 2026, proposé par le Gouvernement à l'automne 2025 et débattu par le Parlement\./);
+  assert.match(plain, /ne peut pas augmenter les crédits d'une mission/);
+  assert.match(plain, /retire de l'argent à un ou plusieurs programmes de la mission pour le donner à d'autres/);
+  const mission = ecologie();
+  const end = { ...mission, budgets: mission.budgets.map((budget) => ({ ...budget, title: "Projet de loi de finances de fin de gestion pour 2025", year: 2025 })) };
+  assert.match(text(sectionOf(renderMissionPage(end), "h-amendements")), /ajuster en fin d'année 2025 les crédits de l'année en cours/);
+});
+
+test("the group table shows the adoption rate, never sorted by it", async () => {
+  const mission = ecologie();
+  const budget = { ...mission.budgets[0], byGroup: [{ party: "LFI", filed: 8, adopted: 2 }, { party: "RN", filed: 3, adopted: 0 }] };
+  const filed = sectionOf(renderMissionPage({ ...mission, budgets: [budget] }), "h-amendements");
+  assert.match(filed, /<th scope="col">Taux d'adoption<\/th>|<th scope="col">Taux d&#39;adoption<\/th>/);
+  assert.match(text(filed), /8 2 25 %/);
+  assert.match(text(filed), /3 0 0 %/);
+  assert.match(text(filed), /8 déposés, 2 adoptés \(25 %\)/);
+});
+
+test("many authors are summed up by group, the Government first, names on demand", () => {
+  const mission = ecologie();
+  const authors = [
+    ...Array.from({ length: 12 }, (_, index) => ({ name: `Député ${index}`, party: "LFI" })),
+    { name: "Gouvernement", party: "" },
+    { name: "Une ministre", party: "GOUV" },
+    { name: "Zoé", party: "RN" },
+  ];
+  const budget = { ...mission.budgets[0], amendments: [{ ...mission.budgets[0].amendments[0], authors }] };
+  const filed = sectionOf(renderMissionPage({ ...mission, budgets: [budget] }), "h-amendements");
+  const plain = text(filed);
+  assert.match(plain, /Déposé par le Gouvernement, LFI \(12 député·es\) et RN \(1 député·e\)/);
+  assert.match(filed, /<details class="bam__names">/);
+  assert.match(plain, /Voir les 15 noms/);
+  // Few authors: the names, as before.
+  assert.match(text(sectionOf(renderMissionPage(mission), "h-amendements")), /Alice 0/);
+});
+
+test("every amendment says whether it was adopted, or that its fate is not known yet", () => {
+  const mission = ecologie();
+  const base = mission.budgets[0].amendments[0];
+  const budget = { ...mission.budgets[0], amendments: [{ ...base, status: "Adopté" }, { ...base, uid: "x", status: "" }] };
+  const filed = sectionOf(renderMissionPage({ ...mission, budgets: [budget] }), "h-amendements");
+  assert.match(filed, /<span class="issue issue--sm bam__st bam__st--adopted">Adopté<\/span>/);
+  assert.match(text(filed), /Sort pas encore connu/);
+});
+
+test("the budget index says why pensions barely appear", () => {
+  const shares: BudgetShares = {
+    year: 2026, stage: "lfi", totalCp: 100e9, sourceUrl: "https://www.budget.gouv.fr/lfi.xls",
+    items: [{ slug: "justice", label: "Justice", plain: "les tribunaux", cp: 100e9, per1000: 1000 }],
+  };
+  const plain = text(renderMissionsIndex(shares));
+  assert.match(plain, /Les retraites n'y figurent presque pas/);
+  assert.match(plain, /loi de financement de la sécurité sociale/);
+  assert.match(plain, /compte d'affectation spéciale « Pensions »/);
+});
+
+test("identical amendments share one fate: adopted when one of them was", async () => {
+  const { html } = await page(`/budget/${ECOLOGIE}`);
+  const filed = sectionOf(html, "h-amendements");
+  const start = filed.indexOf("1001</a>");
+  assert.ok(start > 0);
+  const row = filed.slice(start, filed.indexOf("</li>", start));
+  assert.match(row, /bam__st--adopted">Adopté</);
 });
