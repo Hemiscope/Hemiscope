@@ -75,6 +75,38 @@ test("a database without the budget tables returns nothing", () => {
   assert.deepEqual(old.courtMentionsOfDossier(PLF_DOSSIER), { total: 0, items: [], amendments: 3 });
 });
 
+test("public money: the latest year with revenue, shares of 1,000 that add up", () => {
+  const money = analytics.publicMoney();
+  assert.ok(money);
+  assert.equal(money.year, 2025);
+  assert.equal(money.spending, 1_714_100_000_000);
+  assert.equal(money.spendingUrl, "https://www.insee.fr/fr/statistiques/8988847");
+  assert.equal(money.revenueUrl, "https://www.insee.fr/fr/statistiques/8988845");
+  assert.deepEqual(money.revenue.map((row) => row.kind), ["taxes", "contributions", "sales", "property", "transfers", "borrowing"]);
+  assert.equal(money.revenue.reduce((sum, row) => sum + row.per1000, 0), 1000);
+  assert.equal(money.revenue.find((row) => row.kind === "borrowing")?.per1000, 89);
+  assert.equal(money.revenue.find((row) => row.kind === "taxes")?.per1000, 511);
+  assert.equal(money.functions.reduce((sum, row) => sum + row.per1000, 0), 1000);
+  // Largest first, never the total.
+  assert.deepEqual(money.functions.slice(0, 3).map((row) => row.code), ["10", "07", "01"]);
+  const social = money.functions[0];
+  assert.equal(social.per1000, 417);
+  // Groups in code order (10.10 after 10.2), with who spends the function.
+  assert.deepEqual(social.groups.map((group) => group.code), ["10.1", "10.2", "10.10"]);
+  assert.deepEqual(social.sectors.map((row) => row.sector), ["central", "local", "social_security"]);
+  assert.deepEqual(money.functions.find((row) => row.code === "01")?.groups, [
+    { code: "01.7", label: "Opérations concernant la dette publique", amount: 65_100_000_000 },
+  ]);
+  assert.deepEqual(money.taxes.map((row) => row.label), [
+    "Taxe sur la valeur ajoutée (TVA)", "Contribution sociale généralisée (CSG)", "Impôt sur le revenu des personnes physiques (IRPP)",
+  ]);
+});
+
+test("public money: nothing without the tables or without a year of revenue", () => {
+  assert.equal(modified((db) => db.exec("DROP TABLE public_revenue")).publicMoney(), null);
+  assert.equal(modified((db) => db.exec("DELETE FROM public_revenue")).publicMoney(), null);
+});
+
 test("mission page groups amendments by budget then group", () => {
   const page = analytics.missionPage(BUDGET_SLUGS.ecologie);
   assert.ok(page);
@@ -109,6 +141,13 @@ test("identical amendments are shown once with all their authors", () => {
   const identical = amendments[1];
   assert.equal(identical.url, "https://www.assemblee-nationale.fr/dyn/17/amendements/AMANR5L17PO1N001");
   assert.equal(identical.creditsMoved, 500_000);
+  // Payment credits taken (negative) and given (positive), largest first; a programme with no payment credit is left out.
+  assert.deepEqual(identical.moves, [
+    { label: "Prévention des risques", cp: 500_000 },
+    { label: "Paysages, eau et biodiversité", cp: -300_000 },
+    { label: "Expertise, information géographique et météorologie", cp: -200_000 },
+  ]);
+  assert.deepEqual(amendments[0].moves, []);
   assert.deepEqual(identical.authors, [
     { name: "M. Alice 0", party: "LFI_NFP" },
     { name: "M. Alice 1", party: "LFI_NFP" },
@@ -282,6 +321,9 @@ test("court citations stay hidden until the method page publishes their precisio
 
 test("two amendments with the same exposé but different amounts are both shown", () => {
   const page = modified((db) => db.exec("UPDATE amendments SET credits_moved = 300000 WHERE aid = 2")).missionPage(BUDGET_SLUGS.ecologie);
+  // A database built before programme moves were stored still shows the amendments, without moves.
+  const older = modified((db) => db.exec("DROP TABLE amendment_programmes")).missionPage(BUDGET_SLUGS.ecologie);
+  assert.ok(older?.budgets[0].amendments.every((amendment) => amendment.moves.length === 0));
   assert.ok(page);
   const numbers = page.budgets[0].amendments.map((amendment) => amendment.number).sort();
   assert.deepEqual(numbers, ["1001", "1002", "1003"]);

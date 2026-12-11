@@ -41,6 +41,7 @@ from questions import Question, iter_questions
 from reference_data import DEFAULT_OPEN_DATA_DIR, ReferenceData, fold
 from speakers import SpeakerResolver
 from state_accounts import aggregate, amendment_slugs, load_aliases, load_plain, mission_code, read_dump
+from public_finance import MAIN_TAXES, PublicFinance, load_public_finance, page_of
 from state_credits import BudgetSources, credits, general_budget_labels, load_budget_sources, source_url, unmapped_programmes
 from state_performance import indicators, unmatched_labels
 from texts import DOSSIER_URL, group_speeches, texts_of_speech
@@ -95,6 +96,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--budget-sources", type=Path, default=None,
         help="folder of the budget.gouv.fr files (results bill ZIP, PLF .xls) for the credits; none by default",
+    )
+    parser.add_argument(
+        "--public-finance", type=Path, default=None,
+        help="folder of Insee's tables of public money (public_finance.PUBLIC_FILES); none by default",
     )
     parser.add_argument(
         "--questions", type=Path, nargs="*", default=list(DEFAULT_QUESTIONS), help="skipped when missing"
@@ -489,6 +494,10 @@ class Builder:
             inserted += 1
             aid = cursor.lastrowid
             self.db.executemany(
+                "INSERT INTO amendment_programmes VALUES (?, ?, ?, ?, ?)",
+                ((aid, position, label, ae, cp) for position, (label, ae, cp) in enumerate(amendment.programmes)),
+            )
+            self.db.executemany(
                 "INSERT OR IGNORE INTO amendment_cosigners VALUES (?, ?, ?)",
                 (
                     (aid, by_acteur[acteur_id], party_of(acteur_id, amendment.filed_on))
@@ -567,6 +576,23 @@ class Builder:
             "creditCodesWithoutMission": sorted({row.code for row in credit_rows} - known),
         }
         return self.budget_report
+
+    def add_public_finance(self, finance: PublicFinance) -> dict:
+        """Insee's tables of public money (public_finance.py): spending by function, revenue, main taxes."""
+        spending_url, revenue_url = page_of("spending"), page_of("revenue")
+        self.db.executemany(
+            "INSERT OR IGNORE INTO public_spending VALUES (?, ?, ?, ?, ?, ?)",
+            ((*row, spending_url) for row in finance.spending),
+        )
+        self.db.executemany("INSERT OR IGNORE INTO public_revenue VALUES (?, ?, ?, ?)", ((*row, revenue_url) for row in finance.revenue))
+        def position(label: str) -> int:
+            return next(index for index, prefix in enumerate(MAIN_TAXES) if label.startswith(prefix))
+
+        self.db.executemany(
+            "INSERT OR IGNORE INTO public_taxes VALUES (?, ?, ?, ?, ?)",
+            ((row.year, position(row.label), row.label, row.amount, revenue_url) for row in finance.taxes),
+        )
+        return {"spending": len(finance.spending), "revenue": len(finance.revenue), "taxes": len(finance.taxes), "files": finance.read}
 
     def add_court_notes(self, notes: list[dict]) -> dict:
         """The Cour des comptes' notes (scripts/collect_court_notes.py) and their recommendations.
@@ -809,6 +835,7 @@ def build(
     state_accounts: Path | None = None,
     budget_sources: Path | None = None,
     court_notes: Path | None = None,
+    public_finance: Path | None = None,
 ) -> dict[str, int]:
     from analyze_votes import title_theme_matcher, vote_theme_matcher
 
@@ -836,6 +863,9 @@ def build(
         load_budget_sources(budget_sources) if budget_sources is not None else None,
     )
     court = builder.add_court_notes(load_jsonl(court_notes) if court_notes is not None else [])
+    public = builder.add_public_finance(
+        load_public_finance(public_finance) if public_finance is not None else PublicFinance([], [], [], [])
+    )
     question_count = sum(
         builder.add_questions(iter_questions(archive), reference) for archive in question_archives if archive.is_file()
     )
@@ -852,6 +882,7 @@ def build(
         "amendments": amendment_count, "questions": question_count, "missions": budget["missions"],
         "credits": budget["credits"], "indicators": budget["indicators"],
         "court_notes": court["notes"], "court_recommendations": court["recommendations"],
+        "public_spending": public["spending"],
     }
 
 
@@ -876,13 +907,14 @@ def main() -> None:
         args.state_accounts,
         args.budget_sources,
         args.court_notes,
+        args.public_finance,
     )
     print(
         f"Wrote {args.out}: {counts['politicians']} politicians, {counts['speeches']} speeches, "
         f"{counts['votes']} votes, {counts['texts']} texts, {counts['amendments']} amendments, "
         f"{counts['questions']} questions, {counts['missions']} missions, {counts['credits']} credit rows, "
         f"{counts['indicators']} indicators, {counts['court_notes']} Cour des comptes notes, "
-        f"{counts['court_recommendations']} recommendations"
+        f"{counts['court_recommendations']} recommendations, {counts['public_spending']} public spending rows"
     )
 
 

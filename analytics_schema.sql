@@ -191,6 +191,10 @@ CREATE TABLE amendments (
 CREATE INDEX amendments_dossier ON amendments (dossier_uid);
 CREATE INDEX amendments_mission_slug ON amendments (mission_slug);
 CREATE INDEX amendments_pid ON amendments (pid);
+-- Budget amendments: each programme an amendment takes credits from (negative) or gives them to
+-- (positive), in euros, in the order published (amendments.programme_moves).
+CREATE TABLE amendment_programmes (aid INTEGER NOT NULL, position INTEGER NOT NULL, label TEXT NOT NULL,
+  ae INTEGER NOT NULL, cp INTEGER NOT NULL, PRIMARY KEY (aid, position)) WITHOUT ROWID;
 CREATE TABLE amendment_cosigners (aid INTEGER NOT NULL, pid INTEGER NOT NULL, party TEXT NOT NULL,
   PRIMARY KEY (aid, pid)) WITHOUT ROWID;
 -- Written (QE), government (QG) and oral (QOSD) questions (questions.py). pid is NULL
@@ -246,6 +250,26 @@ CREATE TABLE mission_indicators (
   status TEXT NOT NULL
 );
 CREATE INDEX mission_indicators_mission ON mission_indicators (mission_code, year);
+-- Public money as a whole (public_finance.py), from Insee's national accounts, in euros. Spending by
+-- function of the COFOG classification: sector all (every public body, consolidated: a transfer between two
+-- of them counted once), central (the State and its agencies), local, social_security. code is "total",
+-- "01" to "10" or a group ("10.2"). source_url is the Insee page that lists the file.
+CREATE TABLE public_spending (
+  year INTEGER NOT NULL, sector TEXT NOT NULL, code TEXT NOT NULL, label TEXT NOT NULL, amount INTEGER NOT NULL,
+  source_url TEXT NOT NULL, PRIMARY KEY (year, sector, code)
+) WITHOUT ROWID;
+-- Revenue of every public body by kind (taxes, net of what will never be collected; contributions; sales;
+-- property; transfers), the year's borrowing need (borrowing) and both totals (spending, revenue).
+-- The five kinds and the borrowing add up to the spending.
+CREATE TABLE public_revenue (
+  year INTEGER NOT NULL, kind TEXT NOT NULL, amount INTEGER NOT NULL, source_url TEXT NOT NULL,
+  PRIMARY KEY (year, kind)
+) WITHOUT ROWID;
+-- The main taxes (public_finance.MAIN_TAXES), position in that order.
+CREATE TABLE public_taxes (
+  year INTEGER NOT NULL, position INTEGER NOT NULL, label TEXT NOT NULL, amount INTEGER NOT NULL,
+  source_url TEXT NOT NULL, PRIMARY KEY (year, position)
+) WITHOUT ROWID;
 -- The Cour des comptes' budget notes (court_notes.py): the note of each mission (note_execution), the
 -- report on the State budget (budget_etat), the certification of the State's accounts (certification) and the
 -- report on public finances (finances_publiques), from the exercise 2023. mission_slug is the missions.slug

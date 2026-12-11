@@ -144,6 +144,14 @@ uv run python build_agenda_db.py
   and the programme map of the finance bill; a closed programme stays out and is listed in
   `meta.budgetCoverage.unmappedProgrammes`. Reading the `.xls` needs `uv sync --extra court` (xlrd); the
   core pipeline and the tests stay on the standard library. A new drop needs one new row in `CREDIT_FILES`.
+- `python public_finance.py DIR` (default `data/raw/insee`) downloads Insee's tables of public money
+  (`PUBLIC_FILES`: 3.307 spending by COFOG function and sub-sector, 3.201 spending and revenue, 3.217 main
+  taxes; national accounts, published each December for the previous year). A file that fails or is not an
+  `.xlsx` is skipped. `build_analytics_db.py --public-finance DIR` reads them with the standard library and
+  fills `public_spending`, `public_revenue` (five revenue kinds and the borrowing, which add up to the
+  spending) and `public_taxes`; refresh-data runs both. When Insee moves the files, update the URLs in
+  `PUBLIC_FILES`. Budget amendments also keep their lines per programme in `amendment_programmes`
+  (payment credits taken, negative, or given, positive).
 - `dashboard/build_dashboard_data.py` writes the small first-load bundle
   `dashboard/data/dashboard-data.json` (people, groups, style markers, and
   each deputy's constituency from AMO).

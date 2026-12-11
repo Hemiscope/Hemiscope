@@ -135,6 +135,11 @@ jobs:
             echo "No budget-* asset on the data release: no credits in this build."
           fi
 
+      # Public money as a whole (Insee national accounts, published each December): spending by function,
+      # revenue and main taxes. A file that cannot be fetched is skipped; the page then shows the State budget only.
+      - name: Tables of public money of Insee
+        run: uv run python public_finance.py data/raw/insee || echo "Insee tables not downloaded."
+
       - name: Themes, stances and the analytics database
         run: |
           set -euo pipefail
@@ -146,6 +151,9 @@ jobs:
           fi
           if [ -s data/raw/court/court-notes.jsonl.gz ]; then
             budget_args+=(--court-notes data/raw/court/court-notes.jsonl.gz)
+          fi
+          if [ -n "$(ls -A data/raw/insee 2>/dev/null)" ]; then
+            budget_args+=(--public-finance data/raw/insee)
           fi
           uv run python build_analytics_db.py "${budget_args[@]}"
           uv run python dashboard/build_dashboard_data.py

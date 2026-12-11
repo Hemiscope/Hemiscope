@@ -103,6 +103,8 @@ export type MissionPage = {
       summary: string;
       status: string;
       creditsMoved: number;
+      // Payment credits taken from (negative) or given to (positive) each programme, largest first.
+      moves: Array<{ label: string; cp: number }>;
       url: string;
     }>;
   }>;
@@ -117,6 +119,51 @@ export type BudgetShares = {
   sourceUrl: string;
   items: Array<{ slug: string; label: string; plain: string; cp: number; per1000: number }>;
 };
+
+// Public money as a whole (Insee national accounts, public_finance.py): for one year, where it comes from and
+// where it goes, for every public body together. per1000 values are shares of 1,000 euros of spending, whole
+// euros by the largest remainder method so each list adds up to exactly 1,000.
+export type PublicMoney = {
+  year: number;
+  spending: number;
+  // Total revenue of the year (Insee's own total; the five kinds add up to it).
+  received: number;
+  spendingUrl: string;
+  revenueUrl: string;
+  // taxes, contributions, sales, property, transfers, borrowing: the six add up to the spending.
+  revenue: Array<{ kind: string; amount: number; per1000: number }>;
+  taxes: Array<{ label: string; amount: number }>;
+  // COFOG functions, largest first; groups in code order; sectors: who spends it (central, local, social_security).
+  functions: Array<{
+    code: string;
+    label: string;
+    amount: number;
+    per1000: number;
+    groups: Array<{ code: string; label: string; amount: number }>;
+    sectors: Array<{ sector: string; amount: number }>;
+  }>;
+};
+
+// Whole shares of 1,000 that add up to exactly 1,000 (largest remainder; ties: list order). Integer math:
+// amounts in euros times 1,000 stay below 2^53 for sums up to about 9,000 billion euros.
+export function per1000Of(amounts: number[]): number[] {
+  const total = amounts.reduce((sum, amount) => sum + amount, 0);
+  if (total <= 0) return amounts.map(() => 0);
+  const shares = amounts.map((amount) => Math.floor((amount * 1000) / total));
+  let missing = 1000 - shares.reduce((sum, value) => sum + value, 0);
+  const byRemainder = amounts
+    .map((amount, index) => ({ index, remainder: (amount * 1000) % total }))
+    .sort((a, b) => b.remainder - a.remainder || a.index - b.index);
+  for (const { index } of byRemainder) {
+    if (missing <= 0) break;
+    shares[index] += 1;
+    missing -= 1;
+  }
+  return shares;
+}
+
+const REVENUE_ORDER = ["taxes", "contributions", "sales", "property", "transfers", "borrowing"];
+const SECTOR_ORDER = ["central", "local", "social_security"];
 
 type MissionRow = { code: string; label: string; slug: string; purpose: string; purposeYear: number; plain: string; generalBudget: number };
 type AmendmentRow = {
@@ -159,6 +206,8 @@ export class BudgetData {
   private readonly hasMissionSlug: boolean;
   private readonly hasDossiers: boolean;
   private readonly hasSpeechDossiers: boolean;
+  private readonly hasMoves: boolean;
+  private readonly hasPublic: boolean;
 
   constructor(
     db: DatabaseSync,
@@ -180,6 +229,8 @@ export class BudgetData {
     this.hasCitations = tables.has("court_citations");
     this.hasDossiers = tables.has("dossiers");
     this.hasSpeechDossiers = tables.has("speech_dossiers");
+    this.hasMoves = tables.has("amendment_programmes");
+    this.hasPublic = tables.has("public_spending") && tables.has("public_revenue") && tables.has("public_taxes");
     this.hasMissionSlug =
       tables.has("amendments") &&
       (db.prepare("PRAGMA table_info(amendments)").all() as Array<{ name: string }>).some((column) => column.name === "mission_slug");
@@ -244,6 +295,76 @@ export class BudgetData {
       totalCp,
       sourceUrl: rows.find((row) => row.sourceUrl)?.sourceUrl || "",
       items: rows.map((row, index) => ({ slug: row.slug, label: row.label, plain: row.plain, cp: row.cp, per1000: per1000[index] })),
+    };
+  }
+
+  // -- public money ---------------------------------------------------------
+
+  // The latest year with both the consolidated spending by function and the revenue; null without one.
+  // Borrowing below zero (a surplus) is shown as no borrowing: the shares then cover the revenue only.
+  publicMoney(): PublicMoney | null {
+    if (!this.hasPublic) {
+      return null;
+    }
+    const latest = this.rows<{ year: number | null }>(
+      `SELECT MAX(s.year) AS year FROM public_spending s
+       WHERE s.sector = 'all' AND s.code = 'total' AND s.year IN (SELECT year FROM public_revenue WHERE kind = 'borrowing')`,
+    )[0];
+    if (!latest?.year) {
+      return null;
+    }
+    const year = latest.year;
+    const spendingRows = this.rows<{ sector: string; code: string; label: string; amount: number; sourceUrl: string }>(
+      `SELECT sector, code, label, amount, source_url AS sourceUrl FROM public_spending WHERE year = ?`,
+      year,
+    );
+    const revenueRows = this.rows<{ kind: string; amount: number; sourceUrl: string }>(
+      `SELECT kind, amount, source_url AS sourceUrl FROM public_revenue WHERE year = ?`,
+      year,
+    );
+    const total = spendingRows.find((row) => row.sector === "all" && row.code === "total");
+    if (!total || total.amount <= 0) {
+      return null;
+    }
+    const kinds = REVENUE_ORDER.map((kind) => ({
+      kind,
+      amount: Math.max(0, revenueRows.find((row) => row.kind === kind)?.amount ?? 0),
+    }));
+    const revenueShares = per1000Of(kinds.map((row) => row.amount));
+    const level1 = spendingRows
+      .filter((row) => row.sector === "all" && /^\d{2}$/.test(row.code) && row.amount > 0)
+      .sort((a, b) => b.amount - a.amount || (a.code < b.code ? -1 : 1));
+    const functionShares = per1000Of(level1.map((row) => row.amount));
+    const codeOrder = (a: { code: string }, b: { code: string }) => {
+      const [, x] = a.code.split(".");
+      const [, y] = b.code.split(".");
+      return Number(x) - Number(y);
+    };
+    return {
+      year,
+      spending: total.amount,
+      received: revenueRows.find((row) => row.kind === "revenue")?.amount ?? 0,
+      spendingUrl: total.sourceUrl,
+      revenueUrl: revenueRows.find((row) => row.sourceUrl)?.sourceUrl || "",
+      revenue: kinds.map((row, index) => ({ ...row, per1000: revenueShares[index] })),
+      taxes: this.rows<{ label: string; amount: number }>(
+        `SELECT label, amount FROM public_taxes WHERE year = ? ORDER BY position`,
+        year,
+      ),
+      functions: level1.map((row, index) => ({
+        code: row.code,
+        label: row.label,
+        amount: row.amount,
+        per1000: functionShares[index],
+        groups: spendingRows
+          .filter((group) => group.sector === "all" && group.code.startsWith(`${row.code}.`) && group.amount > 0)
+          .sort(codeOrder)
+          .map((group) => ({ code: group.code, label: group.label, amount: group.amount })),
+        sectors: SECTOR_ORDER.map((sector) => ({
+          sector,
+          amount: spendingRows.find((item) => item.sector === sector && item.code === row.code)?.amount ?? 0,
+        })).filter((item) => item.amount > 0),
+      })),
     };
   }
 
@@ -400,6 +521,17 @@ export class BudgetData {
       list.push({ name: row.name, party: row.party });
       cosigners.set(row.aid, list);
     }
+    const moves = new Map<number, Array<{ label: string; cp: number }>>();
+    if (this.hasMoves) {
+      for (const row of this.rows<{ aid: number; label: string; cp: number }>(
+        `SELECT m.aid, m.label, m.cp FROM amendment_programmes m
+         WHERE m.cp != 0 AND m.aid IN (SELECT aid FROM amendments WHERE mission_slug = ?)
+         ORDER BY m.aid, ABS(m.cp) DESC, m.position`,
+        slug,
+      )) {
+        moves.set(row.aid, [...(moves.get(row.aid) || []), { label: row.label, cp: row.cp }]);
+      }
+    }
     const byDossier = new Map<string, AmendmentRow[]>();
     for (const row of rows) {
       byDossier.set(row.dossierUid, [...(byDossier.get(row.dossierUid) || []), row]);
@@ -452,6 +584,7 @@ export class BudgetData {
             // Identical amendments are examined together: adopted if one was, else the first known fate.
             status: (same.find((filing) => /^adopt/i.test(filing.status.trim())) || same.find((filing) => filing.status.trim()) || first).status,
             creditsMoved: first.creditsMoved,
+            moves: moves.get(first.aid) || [],
             url: `${AMENDMENT_URL}${encodeURIComponent(first.uid)}`,
           };
         }),

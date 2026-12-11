@@ -117,6 +117,12 @@ class AmendmentTests(unittest.TestCase):
         self.assertEqual(self.db.execute("SELECT pid, party FROM amendments").fetchone(), (None, ""))
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM amendment_cosigners").fetchone()[0], 1)
 
+    def test_budget_amendment_stores_each_programme_move(self) -> None:
+        moves = (("Vie étudiante", 5_000, 4_000), ("Recherche", -5_000, -4_000))
+        self.builder.add_amendments([replace(DEPUTY_AMENDMENT, programmes=moves)], self.reference)
+        rows = self.db.execute("SELECT position, label, ae, cp FROM amendment_programmes ORDER BY position").fetchall()
+        self.assertEqual(rows, [(0, "Vie étudiante", 5_000, 4_000), (1, "Recherche", -5_000, -4_000)])
+
     def test_coverage_counts_matched_and_total(self) -> None:
         self.builder.add_amendments(
             [DEPUTY_AMENDMENT, replace(DEPUTY_AMENDMENT, uid="X", text_ref="inconnu")], self.reference
@@ -478,6 +484,33 @@ class BuildTests(unittest.TestCase):
             reference = ReferenceData(open_data_tree(root))
             counts = build(root / "analytics.sqlite", [], [], reference, SpeakerResolver(reference, root / "by_speaker"))
         self.assertEqual((counts["amendments"], counts["questions"]), (0, 0))
+
+
+class PublicFinanceTests(unittest.TestCase):
+    def test_insee_tables_are_stored_with_their_source(self) -> None:
+        from tests.test_public_finance import T3201, T3217, T3307, xlsx
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name, rows in (("T_3307_fr.xlsx", T3307), ("t_3201_fr.xlsx", T3201), ("t_3217_fr.xlsx", T3217)):
+                (root / name).write_bytes(xlsx(rows))
+            reference = ReferenceData(open_data_tree(root))
+            out = root / "analytics.sqlite"
+            counts = build(out, [], [], reference, SpeakerResolver(reference, root / "by_speaker"), public_finance=root)
+            db = sqlite3.connect(out)
+            self.addCleanup(db.close)
+            self.assertGreater(counts["public_spending"], 0)
+            self.assertEqual(
+                db.execute("SELECT amount, source_url FROM public_spending WHERE year = 2025 AND sector = 'all' AND code = '10.2'").fetchone(),
+                (405_893_000_000, "https://www.insee.fr/fr/statistiques/8988847"),
+            )
+            self.assertEqual(
+                db.execute("SELECT amount FROM public_revenue WHERE year = 2025 AND kind = 'borrowing'").fetchone()[0], 151_600_000_000
+            )
+            self.assertEqual(
+                db.execute("SELECT position, label FROM public_taxes WHERE year = 2025 ORDER BY position LIMIT 2").fetchall(),
+                [(0, "Taxe sur la valeur ajoutée (TVA)"), (1, "Contribution sociale généralisée (CSG)")],
+            )
 
 
 class StanceVoteAgreementTests(unittest.TestCase):

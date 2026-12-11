@@ -44,6 +44,8 @@ class Amendment:
     mission_code: str = ""
     # Euros moved, in payment credits (CP): the sum of the positive amounts over the programmes.
     credits_moved: int = 0
+    # (programme label, AE, CP) in euros for each programme touched, signed, in the order published.
+    programmes: tuple[tuple[str, int, int], ...] = ()
 
 
 def text_of(value: object) -> str:
@@ -165,6 +167,7 @@ def amendment_from_json(raw: dict) -> Amendment:
         mission=text_of(child(body, "pointeurFragmentTexte", "missionVisee", "libelleMission")),
         mission_code=text_of(child(body, "pointeurFragmentTexte", "missionVisee", "codeMissionMinefi")),
         credits_moved=credits_moved(body),
+        programmes=tuple(programme_moves(body)),
     )
 
 

@@ -29,6 +29,7 @@ import {
   courtCitationsPublished,
   courtRecommendationsPublished,
   type BudgetShares,
+  type PublicMoney,
   type CourtMention,
   type MissionPage,
 } from "./budget-data.ts";
@@ -401,6 +402,10 @@ export class Analytics {
 
   budgetShares(): BudgetShares | null {
     return this.cached("budget-shares", () => this.budget.budgetShares());
+  }
+
+  publicMoney(): PublicMoney | null {
+    return this.cached("public-money", () => this.budget.publicMoney());
   }
 
   missions(): Array<{ slug: string; label: string; amendments: number; notes: number }> {

@@ -1,4 +1,4 @@
-import { AMENDMENTS_SHOWN, type BudgetShares, type MissionPage } from "./budget-data.ts";
+import { AMENDMENTS_SHOWN, type BudgetShares, type MissionPage, type PublicMoney } from "./budget-data.ts";
 import type { DashboardBundle } from "./data.ts";
 import { breadcrumbLd, frenchDate, icon, iconSprite, notFoundPage, pageHead, sourcesSection } from "./fiche-parts.ts";
 import { escapeHtml } from "./mailer.ts";
@@ -115,8 +115,8 @@ export function shareBar(per1000: number): string {
   return `<svg class="bshare__bar" aria-hidden="true" focusable="false"><rect width="${width}%" height="100%" rx="4"/></svg>`;
 }
 
-export function renderMissionsIndex(shares: BudgetShares): string {
-  const rows = shares.items.map((item) => {
+function stateRows(shares: BudgetShares): string {
+  return shares.items.map((item) => {
     const plain = item.plain.trim();
     const what = plain
       ? `<span class="bshare__plain">${escapeHtml(plain)}</span><span class="bshare__label">${escapeHtml(item.label)}</span>`
@@ -124,11 +124,31 @@ export function renderMissionsIndex(shares: BudgetShares): string {
     return `<li><a class="bshare" href="/budget/${encodeURIComponent(item.slug)}">`
       + `<span class="bshare__n">${wholeEuros(item.per1000)}</span><span class="bshare__what">${what}</span>`
       + `${shareBar(item.per1000)}${icon("chev")}</a></li>`;
-  });
+  }).join("");
+}
+
+// The notes, the missions and the source of the State budget: the whole /budget page without Insee's
+// tables, its last section with them.
+function stateBody(shares: BudgetShares): string {
   const present = NOT_SERVICES.filter(([label]) => shares.items.some((item) => item.label === label));
   const notes = present.map(([label, sentence]) => `<li>« ${escapeHtml(label)} » : ${escapeHtml(sentence)}.</li>`);
   const year = shares.year;
   const source = link(shares.sourceUrl, "fichier publié sur budget.gouv.fr");
+  return `<div class="bnote">
+        ${notes.length ? `<p><b>${notes.length > 1 ? "Deux lignes ne financent pas un service public" : "Une ligne ne finance pas un service public"} :</b></p><ul>${notes.join("")}</ul>` : ""}
+        <p>Les retraites n'y figurent presque pas. Celles des salarié·es du privé, des indépendant·es et de la plupart des régimes sont versées par la Sécurité sociale, qui a son propre budget, voté chaque année dans la loi de financement de la sécurité sociale. Celles des fonctionnaires de l'État passent par un compte à part, le compte d'affectation spéciale « Pensions », hors du budget général : chaque mission y verse des cotisations, comprises dans ses montants. La ligne « Régimes sociaux et de retraite » ne porte que les subventions de l'État à quelques régimes spéciaux.</p>
+        <p>Ces montants ne suivent pas l'argent de chaque contribuable : l'impôt d'une personne ne finance pas une mission en particulier, il va au budget de l'État dans son ensemble.</p>
+      </div>
+      <ol class="bshares">${stateRows(shares)}</ol>
+      <div class="bfoot u-mt-6">
+        <p>Total : ${euros(shares.totalCp)} de crédits de paiement. Source : ${source}, ${shares.stage === "lfi" ? `loi de finances initiale pour ${year}` : `projet de loi de finances pour ${year}`}.</p>
+        <p>Budget général seulement, hors budgets annexes et comptes spéciaux.</p>
+        <p>Une erreur ? <button type="button" class="linklike" data-report-subject="budget">Signalez-la</button>, nous corrigeons et datons chaque correction.</p>
+      </div>`;
+}
+
+export function renderMissionsIndex(shares: BudgetShares): string {
+  const year = shares.year;
   return [
     iconSprite(ICONS),
     `<section class="bhero" aria-labelledby="h-budget">
@@ -142,19 +162,179 @@ export function renderMissionsIndex(shares: BudgetShares): string {
     `<section class="fsec bsec" aria-labelledby="h-shares">
     <div class="wrap">
       <h2 class="visually-hidden" id="h-shares">Les missions du budget général, du plus gros montant au plus petit</h2>
-      <div class="bnote">
-        ${notes.length ? `<p><b>${notes.length > 1 ? "Deux lignes ne financent pas un service public" : "Une ligne ne finance pas un service public"} :</b></p><ul>${notes.join("")}</ul>` : ""}
-        <p>Les retraites n'y figurent presque pas. Celles des salarié·es du privé, des indépendant·es et de la plupart des régimes sont versées par la Sécurité sociale, qui a son propre budget, voté chaque année dans la loi de financement de la sécurité sociale. Celles des fonctionnaires de l'État passent par un compte à part, le compte d'affectation spéciale « Pensions », hors du budget général : chaque mission y verse des cotisations, comprises dans ses montants. La ligne « Régimes sociaux et de retraite » ne porte que les subventions de l'État à quelques régimes spéciaux.</p>
-        <p>Ces montants ne suivent pas l'argent de chaque contribuable : l'impôt d'une personne ne finance pas une mission en particulier, il va au budget de l'État dans son ensemble.</p>
-      </div>
-      <ol class="bshares">${rows.join("")}</ol>
-      <div class="bfoot u-mt-6">
-        <p>Total : ${euros(shares.totalCp)} de crédits de paiement. Source : ${source}, ${shares.stage === "lfi" ? `loi de finances initiale pour ${year}` : `projet de loi de finances pour ${year}`}.</p>
-        <p>Budget général seulement, hors budgets annexes et comptes spéciaux.</p>
-        <p>Une erreur ? <button type="button" class="linklike" data-report-subject="budget">Signalez-la</button>, nous corrigeons et datons chaque correction.</p>
-      </div>
+      ${stateBody(shares)}
     </div>
   </section>`,
+  ].join("\n");
+}
+
+// ---------- /budget with Insee's tables: public money as a whole ----------
+
+// What each revenue kind is, in plain words (public_finance.REVENUE_KINDS).
+const REVENUE_TEXT: Record<string, [string, string]> = {
+  taxes: ["Impôts et taxes", "TVA, CSG, impôt sur le revenu, impôt sur les sociétés, taxe foncière…"],
+  contributions: ["Cotisations sociales", "prélevées sur les salaires et les revenus d'activité, elles financent surtout la Sécurité sociale"],
+  sales: ["Ventes de biens et de services", "ce que paient les usagers : cantines, transports, part des soins restant à la charge des patients…"],
+  property: ["Revenus du patrimoine", "dividendes des entreprises publiques, intérêts reçus, loyers"],
+  transfers: ["Autres recettes", "amendes, fonds européens et autres versements reçus"],
+  borrowing: ["Emprunt", "le déficit : ce que les recettes de l'année ne couvrent pas"],
+};
+
+// The ten functions of the COFOG classification, in plain words: a title and what it pays for.
+const FUNCTION_TEXT: Record<string, [string, string]> = {
+  "01": ["Fonctionnement des pouvoirs publics", "institutions, collecte des impôts, versements entre administrations, intérêts de la dette"],
+  "02": ["Défense", "armées et équipement militaire"],
+  "03": ["Sécurité et justice", "police, gendarmerie, pompiers, tribunaux, prisons"],
+  "04": ["Économie, transports et emploi", "aides aux entreprises, routes, rail, énergie, agriculture, politique de l'emploi"],
+  "05": ["Environnement", "déchets, eaux usées, lutte contre la pollution, protection de la nature"],
+  "06": ["Logement et équipements collectifs", "construction de logements, urbanisme, eau potable, éclairage public"],
+  "07": ["Santé", "hôpitaux, consultations, médicaments remboursés"],
+  "08": ["Sport, culture et loisirs", "équipements sportifs, culture, audiovisuel public"],
+  "09": ["Éducation", "écoles, collèges, lycées, universités"],
+  "10": ["Protection sociale", "retraites, famille, chômage, handicap, minima sociaux, aides au logement"],
+};
+
+// A few COFOG groups whose official label hides what they pay for.
+const GROUP_HINT: Record<string, string> = {
+  "10.1": "indemnités journalières, pensions d'invalidité",
+  "10.2": "retraites",
+  "10.3": "pensions de réversion",
+  "10.6": "aides au logement",
+  "01.7": "intérêts",
+};
+
+// "n.c.a." (non classé ailleurs) is the classification's own jargon.
+function groupLabel(code: string, label: string): string {
+  const clean = label.replace(/\s*n\.c\.a\.$/, " : autres dépenses");
+  return GROUP_HINT[code] ? `${clean} (${GROUP_HINT[code]})` : clean;
+}
+
+const SECTOR_LABEL: Record<string, string> = {
+  central: "l'État et ses agences",
+  local: "les collectivités locales",
+  social_security: "la Sécurité sociale",
+};
+
+const INSEE_SPENDING = "tableau 3.307 de l'Insee, dépenses des administrations publiques par fonction";
+const INSEE_REVENUE = "tableau 3.201 de l'Insee, dépenses et recettes des administrations publiques";
+const INSEE_TAXES = "tableau 3.217 de l'Insee, principaux impôts par catégorie";
+
+function percent(part: number, whole: number): string {
+  return `${whole > 0 ? Math.round((part / whole) * 100) : 0} %`;
+}
+
+function plainOf(code: string, label: string): [string, string] {
+  return FUNCTION_TEXT[code] || [label, ""];
+}
+
+function staticShare(per1000: number, title: string, detail: string, extra = ""): string {
+  return `<div class="bshare bshare--static${extra}"><span class="bshare__n">${wholeEuros(per1000)}</span>`
+    + `<span class="bshare__what"><span class="bshare__plain">${escapeHtml(title)}</span>${detail ? `<span class="bshare__label">${escapeHtml(detail)}</span>` : ""}</span>`
+    + `${shareBar(per1000)}</div>`;
+}
+
+function revenueSection(money: PublicMoney): string {
+  const of = (kind: string) => money.revenue.find((row) => row.kind === kind);
+  const taxes = of("taxes");
+  const contributions = of("contributions");
+  const borrowing = of("borrowing");
+  const rows = money.revenue.map((row) => {
+    const [title, detail] = REVENUE_TEXT[row.kind] || [row.kind, ""];
+    return `<li>${staticShare(row.per1000, title, detail, row.kind === "borrowing" ? " bshare--debt" : "")}</li>`;
+  });
+  const received = money.received || money.revenue.filter((row) => row.kind !== "borrowing").reduce((sum, row) => sum + row.amount, 0);
+  const lead = taxes && contributions && borrowing
+    ? `Sur ${THOUSAND} dépensés en ${money.year}, ${wholeEuros(taxes.per1000)} viennent des impôts, ${wholeEuros(contributions.per1000)} des cotisations sociales, et <b>${wholeEuros(borrowing.per1000)} ont été empruntés</b>.`
+    : "";
+  const deficit = borrowing && borrowing.amount > 0
+    ? `<div class="bnote u-mt-6"><p><b>Le déficit, c'est la part empruntée.</b> En ${money.year}, les recettes (${link(money.revenueUrl, euros(received))}) n'ont pas couvert les dépenses (${link(money.revenueUrl, euros(money.spending))}). L'écart, ${link(money.revenueUrl, euros(borrowing.amount))}, est le déficit public : il a été emprunté, surtout en émettant des titres de dette auprès des investisseurs. Il s'ajoute à la dette publique, dont les intérêts sont eux-mêmes une dépense, comptée plus bas dans « Fonctionnement des pouvoirs publics ».</p></div>`
+    : "";
+  const taxRows = money.taxes.map((row) => `<tr><th scope="row">${escapeHtml(row.label)}</th><td>${link(money.revenueUrl, euros(row.amount))}</td></tr>`);
+  const taxTable = taxRows.length
+    ? `<details class="bmore u-mt-6"><summary>Les principaux impôts en ${money.year}</summary>
+        <table class="btable btable--two u-mt-4">
+          <caption class="visually-hidden">Principaux impôts, en ${money.year}</caption>
+          <thead><tr><th scope="col">Impôt</th><th scope="col">Montant</th></tr></thead>
+          <tbody>${taxRows.join("")}</tbody>
+        </table>
+        <p class="bkind">La CSG compte parmi les impôts dans les comptes nationaux, même si elle finance la Sécurité sociale. L'impôt sur le revenu et l'impôt sur les sociétés sont comptés avant crédits d'impôt.</p>
+      </details>`
+    : "";
+  const body = `<ol class="bshares u-mt-6">${rows.join("")}</ol>
+      ${deficit}
+      ${taxTable}
+      <p class="src u-mt-4">${icon("ext")}<span>Source : ${link(money.revenueUrl, escapeHtml(INSEE_REVENUE))}${taxRows.length ? ` et ${link(money.revenueUrl, escapeHtml(INSEE_TAXES))}` : ""}, comptes nationaux.</span></p>`;
+  return section("h-recettes", "D'où vient l'argent", lead, body);
+}
+
+function functionsSection(money: PublicMoney): string {
+  const rows = money.functions.map((row) => {
+    const [title, detail] = plainOf(row.code, row.label);
+    const groups = row.groups.map((group) => `<tr><th scope="row">${escapeHtml(groupLabel(group.code, group.label))}</th><td>${link(money.spendingUrl, euros(group.amount))}</td></tr>`);
+    const sectors = row.sectors.map((item) => `${escapeHtml(SECTOR_LABEL[item.sector] || item.sector)} ${percent(item.amount, row.amount)} (${link(money.spendingUrl, euros(item.amount))})`);
+    return `<li><details class="bfn"><summary class="bshare">`
+      + `<span class="bshare__n">${wholeEuros(row.per1000)}</span>`
+      + `<span class="bshare__what"><span class="bshare__plain">${escapeHtml(title)}</span><span class="bshare__label">${escapeHtml(detail || row.label)}</span></span>`
+      + `${shareBar(row.per1000)}${icon("down")}</summary>
+          <div class="bfn__body">
+            <p>${escapeHtml(row.label)} : ${link(money.spendingUrl, euros(row.amount))} en ${money.year}.</p>
+            ${sectors.length ? `<p>Qui dépense : ${sectors.join(", ")}.</p>` : ""}
+            ${groups.length ? `<table class="btable btable--two"><caption class="visually-hidden">Détail : ${escapeHtml(row.label)}</caption><thead><tr><th scope="col">Poste</th><th scope="col">Montant</th></tr></thead><tbody>${groups.join("")}</tbody></table>` : ""}
+          </div></details></li>`;
+  });
+  const debt = money.functions.find((row) => row.code === "01")?.groups.find((group) => group.code === "01.7");
+  const lead = `Les mêmes ${THOUSAND}, classés par grande fonction selon la nomenclature internationale des dépenses publiques. Chaque ligne se déplie : le détail, et la part payée par l'État, les collectivités locales et la Sécurité sociale.`;
+  const body = `<ol class="bshares u-mt-6">${rows.join("")}</ol>
+      ${debt ? `<div class="bnote u-mt-6"><p><b>Les intérêts de la dette</b> ont coûté ${link(money.spendingUrl, euros(debt.amount))} en ${money.year}, comptés dans « Fonctionnement des pouvoirs publics ».</p></div>` : ""}
+      <p class="src u-mt-4">${icon("ext")}<span>Source : ${link(money.spendingUrl, escapeHtml(INSEE_SPENDING))}, comptes nationaux. Un euro versé par une administration à une autre n'est compté qu'une fois, chez celle qui le dépense.</span></p>`;
+  return section("h-depenses", "Où va l'argent", lead, body);
+}
+
+// Taxes are not earmarked: the only honest split is in proportion to spending, said as such.
+function taxSection(money: PublicMoney): string {
+  const taxes = money.revenue.find((row) => row.kind === "taxes");
+  if (!taxes || !money.functions.length) return "";
+  const items = money.functions.map((row) => `<li><b>${wholeEuros(row.per1000)}</b> ${escapeHtml(plainOf(row.code, row.label)[0].toLowerCase())}</li>`);
+  const body = `<div class="bnote u-mt-6">
+        <p>L'impôt n'est pas affecté : un euro de TVA ou d'impôt sur le revenu ne paie pas une dépense précise. Il rejoint la caisse commune de l'État, d'une collectivité ou de la Sécurité sociale. On peut seulement le répartir à proportion de ce qui est dépensé.</p>
+        <p>Les impôts paient ${wholeEuros(taxes.per1000)} sur ${THOUSAND} de dépense publique. Les cotisations sociales, les autres recettes et l'emprunt paient le reste.</p>
+      </div>
+      <p class="u-mt-6"><b>Sur ${THOUSAND} d'impôts, répartis à proportion de la dépense en ${money.year} :</b></p>
+      <ul class="btax u-mt-4">${items.join("")}</ul>`;
+  return section("h-impot", "Comment l'impôt est dépensé", "", body);
+}
+
+export function renderPublicMoney(money: PublicMoney, shares: BudgetShares | null): string {
+  const jumps: Array<[string, string]> = [
+    ["h-recettes", "D'où vient l'argent"],
+    ["h-depenses", "Où il va"],
+    ["h-impot", "Comment l'impôt est dépensé"],
+    ...(shares ? ([["h-etat", "Ce que le Parlement vote"]] as Array<[string, string]>) : []),
+  ];
+  const state = shares
+    ? section(
+      "h-etat",
+      "Ce que le Parlement vote : le budget de l'État",
+      `Le Parlement vote chaque année le budget de l'État, mission par mission. Il ne couvre qu'une partie de la dépense publique : les collectivités locales votent leur propre budget et la Sécurité sociale a sa loi de financement. Voici comment se répartissent ${THOUSAND} du budget général de l'État (${escapeHtml(stageText(shares.stage, shares.year))}).`,
+      `<div class="u-mt-6">${stateBody(shares)}</div>`,
+    )
+    : "";
+  return [
+    iconSprite(ICONS),
+    `<section class="bhero" aria-labelledby="h-budget">
+    <div class="wrap">
+      <nav class="crumb" aria-label="Fil d'Ariane"><a href="/">Accueil</a>${icon("chev")}<span aria-current="page">Budget</span></nav>
+      <h1 id="h-budget" class="bhero__t">Où vont ${THOUSAND} <span class="hl">d'argent public</span></h1>
+      <p class="lead">En ${money.year}, l'État, les collectivités locales et la Sécurité sociale ont dépensé ensemble ${link(money.spendingUrl, euros(money.spending))}. Ramenés à ${THOUSAND}, voici d'où vient cet argent, où il va, et ce que paie l'impôt.</p>
+      <p class="bhero__meta">Chiffres de l'Insee (comptes nationaux), arrondis à l'euro. Le détail de chaque ligne se déplie, chaque montant renvoie à sa source.</p>
+      <ul class="bjump u-mt-4">${jumps.map(([id, label]) => `<li><a href="#${id}">${label}</a></li>`).join("")}</ul>
+    </div>
+  </section>`,
+    revenueSection(money),
+    functionsSection(money),
+    taxSection(money),
+    state,
+    shares ? "" : `<section class="fsec bsec"><div class="wrap"><div class="bfoot"><p>Une erreur ? <button type="button" class="linklike" data-report-subject="budget">Signalez-la</button>, nous corrigeons et datons chaque correction.</p></div></div></section>`,
   ].join("\n");
 }
 
@@ -387,6 +567,15 @@ function amendmentRow(amendment: MissionPage["budgets"][number]["amendments"][nu
   const moved = amendment.creditsMoved
     ? `<p class="bam__scale">${scale ? `Cet amendement propose de déplacer ${euros(amendment.creditsMoved)} sur les ${euros(scale)} de crédits de la mission dans le projet.` : `Cet amendement propose de déplacer ${euros(amendment.creditsMoved)}.`}</p>`
     : "";
+  const side = (title: string, items: Array<{ label: string; cp: number }>) =>
+    items.length
+      ? `<div class="bmoves__side"><p class="bmoves__h">${title}</p><ul>${items
+          .map((move) => `<li><span>${escapeHtml(move.label)}</span> <b>${move.cp > 0 ? "+" : ""}${euros(move.cp)}</b></li>`)
+          .join("")}</ul></div>`
+      : "";
+  const taken = amendment.moves.filter((move) => move.cp < 0);
+  const given = amendment.moves.filter((move) => move.cp > 0);
+  const moves = taken.length || given.length ? `<div class="bmoves">${side("Pris à", taken)}${side("Donné à", given)}</div>` : "";
   const status = amendment.status.trim();
   const fate = status
     ? `<span class="issue issue--sm bam__st${/^adopt/i.test(status) ? " bam__st--adopted" : ""}">${escapeHtml(capitalise(status))}</span>`
@@ -395,6 +584,7 @@ function amendmentRow(amendment: MissionPage["budgets"][number]["amendments"][nu
             <p class="bam__t">${link(amendment.url, `Amendement n° ${escapeHtml(amendment.number)}`)} ${fate}</p>
             ${amendment.summary.trim() ? `<p class="bam__s">${escapeHtml(shorten(amendment.summary))}</p>` : ""}
             ${moved}
+            ${moves}
             ${authors}
           </li>`;
 }
@@ -463,7 +653,18 @@ function notFound(html: string): string {
   return html.replace(HEAD_SLOT, head).replace(FICHE_SLOT, notFoundPage());
 }
 
-export function withMissionsIndex(html: string, shares: BudgetShares | null, baseURL: string): string {
+export function withMissionsIndex(html: string, shares: BudgetShares | null, baseURL: string, money: PublicMoney | null = null): string {
+  if (money) {
+    const canonical = `${baseURL}/budget`;
+    const head = pageHead({
+      title: "Où vont 1 000 € d'argent public",
+      description: `D'où vient l'argent public et où il va en ${money.year} : recettes, emprunt, dépenses par grande fonction et budget de l'État, d'après l'Insee et budget.gouv.fr.`,
+      canonical,
+      index: true,
+      jsonLd: [breadcrumbLd([["Accueil", `${baseURL}/`], ["Budget", canonical]])],
+    });
+    return html.replace(HEAD_SLOT, head).replace(FICHE_SLOT, renderPublicMoney(money, shares));
+  }
   if (!shares) return notFound(html);
   const canonical = `${baseURL}/budget`;
   const head = pageHead({

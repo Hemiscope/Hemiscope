@@ -208,7 +208,7 @@ test("the Budget link is in the menu only when the data holds missions", async (
   const copy = path.join(mkdtempSync(path.join(os.tmpdir(), "hemiscope-nobudget-")), "analytics.sqlite");
   copyFileSync(analyticsFixturePath(), copy);
   const db = new DatabaseSync(copy);
-  db.exec("DELETE FROM missions");
+  db.exec("DELETE FROM missions; DELETE FROM public_spending");
   db.close();
   const { request } = await startTestApp({ analyticsPath: copy });
   for (const url of ["/", "/methode", "/hemicycle"]) {
@@ -218,7 +218,7 @@ test("the Budget link is in the menu only when the data holds missions", async (
   const noShares = path.join(mkdtempSync(path.join(os.tmpdir(), "hemiscope-noshares-")), "analytics.sqlite");
   copyFileSync(analyticsFixturePath(), noShares);
   const sharesDb = new DatabaseSync(noShares);
-  sharesDb.exec("DELETE FROM mission_credits");
+  sharesDb.exec("DELETE FROM mission_credits; DELETE FROM public_spending");
   sharesDb.close();
   const withoutShares = await startTestApp({ analyticsPath: noShares });
   assert.equal((await withoutShares.request("/budget")).status, 404);
