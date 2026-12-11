@@ -325,6 +325,14 @@ the socket address unless `TRUST_PROXY` says otherwise:
 In production, the server logs a warning once if a request carries
 `X-Forwarded-For` while `TRUST_PROXY=0`.
 
+#### Deploying on Render
+
+`.github/workflows/deploy.yml` deploys production after each push to `main`,
+once the Tests workflow has passed on that commit: it calls the Render deploy
+hook (`RENDER_DEPLOY_HOOK_URL`, a secret of the `production` environment, also
+used by refresh-data). Auto-Deploy stays off on the Render service, so a merge
+deploys once, and never when the tests fail.
+
 #### Setting TRUST_PROXY on Render
 
 Render runs the service behind its own proxies (Cloudflare, then Render's load
