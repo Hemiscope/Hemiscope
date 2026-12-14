@@ -30,7 +30,7 @@ test("serves the vote page with its counts, threshold and hemicycle", async () =
   assert.equal((seats.match(/<use /g) || []).length, 577);
   assert.match(html, /<title>Qui a voté quoi au scrutin n° 101 · Hemiscope<\/title>/);
   assert.match(html, /<link rel="canonical" href="[^"]*\/scrutin\/101" \/>/);
-  assert.match(html, /<meta property="og:image" content="[^"]*\/og\/accueil\.png" \/>/);
+  assert.match(html, /<meta property="og:image" content="[^"]*\/og\/scrutin\/101\.png" \/>/);
   assert.match(html, /"@type":"BreadcrumbList"/);
   assert.match(html, /"@type":"Legislation"/);
   assert.match(html, /href="\/texte\/DLR5L17N1"/);

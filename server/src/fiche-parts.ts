@@ -211,7 +211,8 @@ export function sourcesSection(lines: string[], reportSubject: string): string {
     + "</div></div></section>";
 }
 
-export type PageMeta = { title: string; description: string; canonical: string; index: boolean; jsonLd: object[]; markdown?: string };
+// image: absolute URL of the page's 1200×630 share card (share.ts).
+export type PageMeta = { title: string; description: string; canonical: string; index: boolean; jsonLd: object[]; markdown?: string; image?: string };
 
 export function pageHead(meta: PageMeta): string {
   const title = `${meta.title} · Hemiscope`;
@@ -227,6 +228,19 @@ export function pageHead(meta: PageMeta): string {
     `<meta property="og:description" content="${escapeHtml(meta.description)}" />`,
     `<meta property="og:url" content="${escapeHtml(meta.canonical)}" />`,
   ];
+  if (meta.image) {
+    tags.push(
+      `<meta property="og:image" content="${escapeHtml(meta.image)}" />`,
+      '<meta property="og:image:type" content="image/png" />',
+      '<meta property="og:image:width" content="1200" />',
+      '<meta property="og:image:height" content="630" />',
+      `<meta property="og:image:alt" content="${escapeHtml(meta.title)}" />`,
+      '<meta name="twitter:card" content="summary_large_image" />',
+      `<meta name="twitter:title" content="${escapeHtml(meta.title)}" />`,
+      `<meta name="twitter:description" content="${escapeHtml(meta.description)}" />`,
+      `<meta name="twitter:image" content="${escapeHtml(meta.image)}" />`,
+    );
+  }
   for (const data of meta.jsonLd) {
     tags.push(`<script type="application/ld+json">${JSON.stringify(data).replaceAll("<", "\\u003c")}</script>`);
   }

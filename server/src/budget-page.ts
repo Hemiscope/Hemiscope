@@ -661,6 +661,7 @@ export function withMissionsIndex(html: string, shares: BudgetShares | null, bas
       description: `D'où vient l'argent public et où il va en ${money.year} : recettes, emprunt, dépenses par grande fonction et budget de l'État, d'après l'Insee et budget.gouv.fr.`,
       canonical,
       index: true,
+      image: `${baseURL}/og/budget.png`,
       jsonLd: [breadcrumbLd([["Accueil", `${baseURL}/`], ["Budget", canonical]])],
     });
     return html.replace(HEAD_SLOT, head).replace(FICHE_SLOT, renderPublicMoney(money, shares));
@@ -672,6 +673,7 @@ export function withMissionsIndex(html: string, shares: BudgetShares | null, bas
     description: `Sur 1 000 € que l'État prévoit de dépenser en ${shares.year}, la part de chaque mission du budget général, d'après les fichiers officiels de budget.gouv.fr.`,
     canonical,
     index: true,
+    image: `${baseURL}/og/budget.png`,
     jsonLd: [breadcrumbLd([["Accueil", `${baseURL}/`], ["Budget de l'État", canonical]])],
   });
   return html.replace(HEAD_SLOT, head).replace(FICHE_SLOT, renderMissionsIndex(shares));

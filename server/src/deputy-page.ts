@@ -509,6 +509,7 @@ export function withDeputyPage(
     canonical,
     index: page.indexable,
     markdown: `${canonical}.md`,
+    image: `${baseURL}/og/depute/${encodeURIComponent(page.id)}.png`,
     jsonLd: [
       breadcrumbLd([
         ["Accueil", `${baseURL}/`],
@@ -518,6 +519,5 @@ export function withDeputyPage(
       person,
     ],
   });
-  const image = `<meta property="og:image" content="${escapeHtml(`${baseURL}/og/depute/${encodeURIComponent(page.id)}.png`)}" />`;
-  return html.replace(HEAD_SLOT, `${head}\n    ${image}`).replace(FICHE_SLOT, renderDeputyPage(page, bundle, firstDate, court));
+  return html.replace(HEAD_SLOT, head).replace(FICHE_SLOT, renderDeputyPage(page, bundle, firstDate, court));
 }
