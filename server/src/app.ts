@@ -647,8 +647,9 @@ export async function createApp(config: AppConfig) {
   }
 
   app.get("/og/accueil.png", (c) => cardResponse(c, "accueil", ""));
+  app.get("/og/budget.png", (c) => cardResponse(c, "budget", ""));
 
-  app.get("/og/:kind{depute|groupe|theme}/:file{[^/]+\\.png}", (c) =>
+  app.get("/og/:kind{depute|groupe|theme|texte|scrutin}/:file{[^/]+\\.png}", (c) =>
     cardResponse(c, c.req.param("kind") as ShareKind, decodeURIComponent(c.req.param("file").slice(0, -4))),
   );
 

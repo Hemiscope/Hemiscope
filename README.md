@@ -302,7 +302,9 @@ Open http://127.0.0.1:8000.
 - Shared links show a card: the server injects the Open Graph and Twitter tags
   of `?depute=`, `?groupe=` or `?theme=` into the page, and draws the
   1200×630 PNG at `/og/depute/<id>.png` (also `groupe`, `theme`,
-  `accueil.png`). Cards are cached in memory and for a day by clients; new
+  `accueil.png`). Text, vote and budget pages name their own card,
+  `/og/texte/<uid>.png`, `/og/scrutin/<n>.png` and `/og/budget.png`: the
+  official title, a date and at most one figure the page shows. Cards are cached in memory and for a day by clients; new
   renders are limited to 30 per minute and per IP.
 
 When `SIGNUP_NOTIFY_EMAIL` is set, each new account triggers a notification to

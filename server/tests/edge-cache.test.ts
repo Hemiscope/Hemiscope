@@ -26,7 +26,9 @@ test("public pages, assets and open-data API reads may be cached at the edge", (
   for (const api of ["/api/votes", "/api/texts", "/api/communes", "/api/vote/1234"]) {
     assert.equal(edgeMaxAge(api, query("theme=fin-de-vie")), DAY, api);
   }
-  assert.equal(edgeMaxAge("/og/accueil.png", query()), DAY);
+  for (const card of ["/og/accueil.png", "/og/texte/DLR5L17N54445.png", "/og/scrutin/101.png", "/og/budget.png"]) {
+    assert.equal(edgeMaxAge(card, query()), DAY, card);
+  }
 });
 
 test("budget routes are cached one day", async () => {

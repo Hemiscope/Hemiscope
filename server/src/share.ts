@@ -9,11 +9,16 @@ import { fitText, FontMetrics } from "./font.ts";
 import { escapeHtml } from "./mailer.ts";
 import { SEATS } from "./landing.ts";
 import { DEPUTY_ID } from "./crawl.ts";
+import { frenchDate } from "./fiche-parts.ts";
+import { finalReading, statusNote, textType } from "./text-page.ts";
+import { voteHeading, voteKind } from "./vote-page.ts";
+import { euros } from "./budget-page.ts";
 
 // Share cards: the Open Graph tags of the dashboard page and the 1200×630 PNG
 // that WhatsApp, X, LinkedIn or Bluesky show next to a shared link. Crawlers
 // do not run JavaScript, so both are built on the server from the query string
-// the dashboard writes (?depute=…, ?groupe=…, ?theme=…).
+// the dashboard writes (?depute=…, ?groupe=…, ?theme=…). Text, vote and budget
+// pages name their own card in their head (pageHead in fiche-parts.ts).
 
 const FONT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "assets", "fonts");
 const WIDTH = 1200;
@@ -27,7 +32,7 @@ const SITE_NAME = "Hemiscope";
 const TAGLINE = "Ce que font vos député·es";
 const NON_DEPUTY_PARTIES = new Set(["GOUV", "UNLABELED"]);
 
-export type ShareKind = "depute" | "groupe" | "theme" | "accueil";
+export type ShareKind = "depute" | "groupe" | "theme" | "texte" | "scrutin" | "budget" | "accueil";
 
 type Person = { id: string; name: string; party: string; speechCount?: number; seat?: Seat };
 type Seat = { dept: string; deptName: string; circo: number; current: boolean };
@@ -300,7 +305,95 @@ function themeCard(analytics: Analytics | null, bundle: DashboardBundle | null, 
   };
 }
 
+// Fiche cards (text, vote, budget): the official title, a date and at most one
+// figure the page itself shows. Same template and colour for every text and group.
+const TEXT_UID = /^DL[A-Z0-9]{2,30}$/;
+const VOTE_NUMBER = /^[1-9][0-9]{0,5}$/;
+
+function capitalised(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function tallyNote(counts: { pour: number; contre: number; abstention: number }): string {
+  const abstentions = counts.abstention ? plural(counts.abstention, "abstention", "abstentions") : "aucune abstention";
+  return `${fmtInt(counts.pour)} pour, ${fmtInt(counts.contre)} contre, ${abstentions}`;
+}
+
+function textCard(analytics: Analytics | null, id: string): Card | null {
+  const page = analytics && TEXT_UID.test(id) ? analytics.dossier(id, { showUnreviewed: false }) : null;
+  if (!page) {
+    return null;
+  }
+  const reading = finalReading(page);
+  const vote = reading?.final;
+  return {
+    accent: COLORS.accent,
+    kicker: textType(page),
+    title: page.title,
+    quote: vote
+      ? {
+          label: `Vote sur l'ensemble du texte${reading?.label ? `, ${reading.label.toLowerCase()}` : ""}`,
+          text: vote.adopted ? "Adopté" : "Rejeté",
+          note: `${tallyNote(vote)} · scrutin n° ${vote.number}`,
+        }
+      : undefined,
+    lead: vote ? undefined : statusNote(page),
+    stats: [`${page.status.label}${page.status.date ? `, le ${frenchDate(page.status.date)}` : ""}`],
+  };
+}
+
+function voteCard(analytics: Analytics | null, bundle: DashboardBundle | null, id: string): Card | null {
+  const page = analytics && VOTE_NUMBER.test(id) ? analytics.votePage(Number(id), bundle?.partyOrder || []) : null;
+  if (!page) {
+    return null;
+  }
+  return {
+    accent: COLORS.accent,
+    kicker: `Scrutin n° ${page.number}`,
+    title: voteHeading(page),
+    quote: { label: voteKind(page), text: page.adopted ? "Adopté" : "Rejeté", note: tallyNote(page.counts) },
+    stats: [capitalised(frenchDate(page.date, { weekday: true }))],
+  };
+}
+
+function budgetCard(analytics: Analytics | null): Card | null {
+  const money = analytics?.publicMoney() || null;
+  if (money) {
+    return {
+      accent: COLORS.accent,
+      kicker: "Budget",
+      title: `Où vont ${fmtInt(1000)}\u00a0€ d'argent public`,
+      quote: {
+        label: `Dépense publique en ${money.year}`,
+        text: drawable(euros(money.spending)),
+        note: "État, collectivités locales et Sécurité sociale",
+      },
+      stats: ["Source : Insee, comptes nationaux"],
+    };
+  }
+  const shares = analytics?.budgetShares() || null;
+  if (!shares) {
+    return null;
+  }
+  return {
+    accent: COLORS.accent,
+    kicker: "Budget de l'État",
+    title: `Où vont ${fmtInt(1000)}\u00a0€ de dépenses de l'État`,
+    lead: `Sur ${fmtInt(1000)}\u00a0€ que l'État prévoit de dépenser en ${shares.year}, la part de chaque mission du budget général.`,
+    stats: ["Source : budget.gouv.fr"],
+  };
+}
+
 export function buildCard(kind: ShareKind, id: string, analytics: Analytics | null, bundle: DashboardBundle | null): Card | null {
+  if (kind === "texte") {
+    return textCard(analytics, id);
+  }
+  if (kind === "scrutin") {
+    return voteCard(analytics, bundle, id);
+  }
+  if (kind === "budget") {
+    return budgetCard(analytics);
+  }
   if (kind === "depute") {
     return politicianCard(analytics, bundle, id);
   }
@@ -405,7 +498,8 @@ export function cardSvg(card: Card, host: string, fonts: Pick<Engine, "regular" 
     stats.pop();
   }
   if (stats.length) {
-    parts.push(`<text x="${MARGIN}" y="${footerY}" font-size="26" fill="${COLORS.ink}">${svgText(stats.join("  ·  "))}</text>`);
+    const line = fitText(fonts.regular, stats.join("  ·  "), [26], TEXT_WIDTH - hostWidth - 40, 1).lines[0];
+    parts.push(`<text x="${MARGIN}" y="${footerY}" font-size="26" fill="${COLORS.ink}">${svgText(line)}</text>`);
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}" font-family="Inter">${parts.join("")}</svg>`;
 }

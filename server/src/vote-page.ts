@@ -470,6 +470,7 @@ export function withVotePage(html: string, page: VotePage | null, bundle: Dashbo
     canonical,
     index: page.indexable,
     markdown: `${canonical}.md`,
+    image: `${baseURL}/og/scrutin/${page.number}.png`,
     jsonLd: [
       breadcrumbLd([
         ["Accueil", `${baseURL}/`],
@@ -479,6 +480,5 @@ export function withVotePage(html: string, page: VotePage | null, bundle: Dashbo
       webPage,
     ],
   });
-  const image = `<meta property="og:image" content="${escapeHtml(`${baseURL}/og/accueil.png`)}" />`;
-  return html.replace(HEAD_SLOT, `${head}\n    ${image}`).replace(FICHE_SLOT, renderVotePage(page, bundle));
+  return html.replace(HEAD_SLOT, head).replace(FICHE_SLOT, renderVotePage(page, bundle));
 }

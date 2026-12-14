@@ -643,6 +643,7 @@ export function withTextPage(
     canonical,
     index: page.indexable,
     markdown: `${canonical}.md`,
+    image: `${baseURL}/og/texte/${encodeURIComponent(page.uid)}.png`,
     jsonLd: [
       breadcrumbLd([
         ["Accueil", `${baseURL}/`],
@@ -652,6 +653,5 @@ export function withTextPage(
       law,
     ],
   });
-  const image = `<meta property="og:image" content="${escapeHtml(`${baseURL}/og/accueil.png`)}" />`;
-  return html.replace(HEAD_SLOT, `${head}\n    ${image}`).replace(FICHE_SLOT, renderTextPage(page, bundle, finalVote, extras));
+  return html.replace(HEAD_SLOT, head).replace(FICHE_SLOT, renderTextPage(page, bundle, finalVote, extras));
 }

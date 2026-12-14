@@ -32,7 +32,7 @@ test("serves the text page in the validated order", async () => {
   assert.deepEqual([...positions].sort((a, b) => a - b), positions);
   assert.match(html, /<title>Fin de vie · Hemiscope<\/title>/);
   assert.match(html, /<link rel="canonical" href="[^"]*\/texte\/DLR5L17N1" \/>/);
-  assert.match(html, /<meta property="og:image" content="[^"]*\/og\/accueil\.png" \/>/);
+  assert.match(html, /<meta property="og:image" content="[^"]*\/og\/texte\/DLR5L17N1\.png" \/>/);
   assert.match(html, /<nav class="crumb" aria-label="Fil d'Ariane"><a href="\/">Accueil<\/a>[^]*?Textes de loi[^]*?<span aria-current="page">Fin de vie<\/span><\/nav>/);
   // Lede: the first sentence of what the text provides.
   assert.match(html, /<p class="fhero__lede">Le texte crée un droit à l(?:'|&#39;)aide à mourir\.<\/p>/);

@@ -131,3 +131,80 @@ test("the share card prefers a recurring interruption", () => {
   assert.match(card?.quote?.note || "", /4 fois/);
   analytics.close();
 });
+
+test("text, vote and budget pages each name their own share card", async () => {
+  const { request } = await startTestApp();
+  const pages: Array<[string, RegExp]> = [
+    ["/texte/DLR5L17N1", /^http:\/\/127\.0\.0\.1:8000\/og\/texte\/DLR5L17N1\.png$/],
+    ["/scrutin/101", /^http:\/\/127\.0\.0\.1:8000\/og\/scrutin\/101\.png$/],
+    ["/budget", /^http:\/\/127\.0\.0\.1:8000\/og\/budget\.png$/],
+    ["/depute/m-alice-0--lfi-nfp", /^http:\/\/127\.0\.0\.1:8000\/og\/depute\/m-alice-0--lfi-nfp\.png$/],
+  ];
+  for (const [path, image] of pages) {
+    const html = await (await request(path)).text();
+    assert.match(metaContent(html, "og:image"), image, path);
+    assert.equal(metaContent(html, "twitter:image"), metaContent(html, "og:image"), path);
+    assert.equal(metaContent(html, "twitter:card"), "summary_large_image", path);
+    assert.equal(metaContent(html, "og:image:width"), "1200", path);
+    assert.equal(metaContent(html, "og:image:height"), "630", path);
+    assert.ok(metaContent(html, "og:image:alt"), path);
+    assert.equal(metaContent(html, "twitter:title"), metaContent(html, "og:title"), path);
+    assert.equal(metaContent(html, "twitter:description"), metaContent(html, "og:description"), path);
+    assert.equal((html.match(/property="og:image"/g) || []).length, 1, path);
+  }
+  const missing = await (await request("/texte/DLR5L17N999")).text();
+  assert.doesNotMatch(missing, /og:image/);
+});
+
+test("text, vote and budget cards are PNGs; unknown ones are not found", async () => {
+  const { request } = await startTestApp();
+  for (const path of ["/og/texte/DLR5L17N1.png", "/og/scrutin/101.png", "/og/budget.png"]) {
+    const response = await request(path);
+    assert.equal(response.status, 200, path);
+    assert.equal(response.headers.get("content-type"), "image/png");
+    assert.equal(response.headers.get("cache-control"), "public, max-age=86400");
+    assert.equal(response.headers.get("Cloudflare-CDN-Cache-Control"), "max-age=86400", path);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    assert.deepEqual([...bytes.slice(0, 4)], PNG_SIGNATURE, path);
+  }
+  for (const path of ["/og/texte/DLR5L17N999.png", "/og/scrutin/999999.png", "/og/texte/pas-un-texte.png", "/og/scrutin/abc.png"]) {
+    assert.equal((await request(path)).status, 404, path);
+  }
+});
+
+test("a text or vote card shows the official title, the date and the result only", () => {
+  const analytics = new Analytics(analyticsFixturePath());
+  const vote = buildCard("scrutin", "101", analytics, null);
+  const page = analytics.votePage(101, []);
+  assert.ok(vote && page);
+  assert.equal(vote.kicker, "Scrutin n° 101");
+  assert.equal(vote.title, page.dossier?.title || page.label);
+  assert.equal(vote.quote?.text, page.adopted ? "Adopté" : "Rejeté");
+  assert.match(vote.quote?.note || "", new RegExp(`^${page.counts.pour} pour, ${page.counts.contre} contre`));
+  assert.match(vote.stats.join(" "), /\d{4}$/);
+  if (page.counts.abstention === 0) {
+    assert.match(vote.quote?.note || "", /aucune abstention$/);
+  }
+
+  const text = buildCard("texte", "DLR5L17N1", analytics, null);
+  assert.ok(text);
+  assert.equal(text.title, "Fin de vie");
+  assert.match(text.quote?.note || "", /scrutin n° 105/);
+  assert.equal(text.stats.length, 1);
+
+  assert.equal(buildCard("texte", "DLR5L17N999", analytics, null), null);
+  assert.equal(buildCard("scrutin", "999999", analytics, null), null);
+  const budget = buildCard("budget", "", analytics, null);
+  assert.ok(budget);
+  assert.match(budget.title, /Où vont 1\s000\s€/);
+});
+
+test("a footer line too long for the card is cut, never drawn under the address", async () => {
+  const { loadEngine, cardSvg } = await import("../src/share.ts");
+  const { regular, bold } = await loadEngine();
+  const long = "Examiné par le Conseil constitutionnel, saisi par plus de soixante députés, le mercredi 12 mars 2025";
+  const svg = cardSvg({ accent: "#5544F0", kicker: "Proposition de loi", title: "Fin de vie", stats: [long] }, "hemiscope.fr", { regular, bold });
+  const footer = [...svg.matchAll(/<text x="80" y="572"[^>]*>([^<]*)<\/text>/g)].map((match) => match[1]);
+  assert.equal(footer.length, 1);
+  assert.ok(footer[0].endsWith("…"), footer[0]);
+});
