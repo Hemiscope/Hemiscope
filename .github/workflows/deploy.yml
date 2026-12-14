@@ -1,0 +1,43 @@
+# Deploys production after every push to main, once the Tests workflow has
+# passed on that commit. It calls the Render deploy hook (the
+# RENDER_DEPLOY_HOOK_URL secret of the "production" environment, also used by
+# refresh-data), so a deploy no longer depends on Render's GitHub app. Turn
+# Auto-Deploy off on the Render service, or each merge deploys twice.
+
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [Tests]
+    types: [completed]
+    branches: [main]
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.repository == 'Hemiscope/Hemiscope'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Call the Render deploy hook
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "RENDER_DEPLOY_HOOK_URL is not set: nothing deployed." >&2
+            exit 1
+          fi
+          echo "Deploying $SHA"
+          curl -fsS -X POST --retry 3 --retry-delay 10 "$RENDER_DEPLOY_HOOK_URL" > /dev/null
+          echo "Render accepted the deploy."
