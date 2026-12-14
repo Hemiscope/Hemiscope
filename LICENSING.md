@@ -18,7 +18,7 @@ licence. Personne ne peut donc bâtir un service fermé sur ce travail.
 Les détenteurs des droits peuvent accorder une licence différente de l'AGPL,
 par exemple à une structure qui ne peut pas publier ses modifications. Ces
 licences sont réservées à l'association qui porte Hémiscope et à sa filiale.
-Les revenus financent l'outil public. Contact : info@maj.digital.
+Les revenus financent l'outil public. Contact : info@hemiscope.fr.
 
 ## Les contenus produits par Hémiscope : CC BY-SA 4.0
 

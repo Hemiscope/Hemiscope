@@ -27,6 +27,7 @@ const TARGETS: Record<string, string[]> = {
   "/methode": ["dashboard/methode.html"],
   "/a-propos": ["dashboard/a-propos.html"],
   "/conditions": ["dashboard/conditions.html"],
+  "/mentions-legales": ["dashboard/mentions-legales.html"],
   "/agenda": ["dashboard/agenda.html", "server/src/agenda-page.ts"],
   "/": ["dashboard/accueil.html"],
   "/hemicycle": ["dashboard/index.html"],
@@ -98,7 +99,7 @@ test("every link to a section of a page points to an id that page has", () => {
 });
 
 test("each table of contents lists every section of its page", () => {
-  for (const name of ["methode.html", "a-propos.html", "conditions.html"]) {
+  for (const name of ["methode.html", "a-propos.html", "conditions.html", "mentions-legales.html"]) {
     const html = read(path.join(DASHBOARD, name));
     const toc = html.match(/<details class="page-toc">[\s\S]*?<\/details>/)?.[0] || "";
     assert.match(toc, /<summary>Sommaire<\/summary>/, name);

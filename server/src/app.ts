@@ -70,6 +70,7 @@ const STATIC_FILES: Record<string, string> = {
   "/conditions": "conditions.html",
   "/methode": "methode.html",
   "/a-propos": "a-propos.html",
+  "/mentions-legales": "mentions-legales.html",
   "/agenda": AGENDA_PAGE,
   "/app.js": "app.js",
   "/pages.js": "pages.js",
