@@ -463,6 +463,10 @@ class BuildTests(unittest.TestCase):
         )
 
 
+    def test_a_vote_whose_detail_misses_the_official_tally_is_counted(self) -> None:
+        # VTANR5L17V9001 gives an official « pour » and no nominative list.
+        self.assertEqual(self.counts["vote_tally_gaps"], 1)
+
     def test_amendments_and_questions_are_counted(self) -> None:
         self.assertEqual((self.counts["amendments"], self.counts["questions"]), (2, 2))
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM questions").fetchone()[0], 2)

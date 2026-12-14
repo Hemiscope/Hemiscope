@@ -24,6 +24,7 @@ import argparse
 import gzip
 import json
 import sqlite3
+import sys
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Sequence
 from datetime import date
@@ -38,7 +39,7 @@ from dossier_steps import dossier_flags
 from lexical_stats import DEFAULT_ALPHA0
 from ngram_distribution import ngrams
 from questions import Question, iter_questions
-from reference_data import DEFAULT_OPEN_DATA_DIR, ReferenceData, fold
+from reference_data import DEFAULT_OPEN_DATA_DIR, GROUP_CODES, ReferenceData, fold
 from speakers import SpeakerResolver
 from state_accounts import aggregate, amendment_slugs, load_aliases, load_plain, mission_code, read_dump
 from public_finance import MAIN_TAXES, PublicFinance, load_public_finance, page_of
@@ -120,6 +121,38 @@ def latest_seats(votes, by_acteur: dict[str, int]) -> list[tuple[int, int, str]]
             if pid is not None and (vote.date, vote.number) >= latest.get(pid, ("", 0, 0))[:2]:
                 latest[pid] = (vote.date, vote.number, seat)
     return [(pid, seat, date) for pid, (date, _number, seat) in sorted(latest.items())]
+
+
+CHAMBER_GROUPS = frozenset(GROUP_CODES.values())
+
+
+def vote_tally_gaps(db: sqlite3.Connection) -> list[tuple[int, str, str, int, int]]:
+    """(vote number, group, position, named voters, official tally) wherever they differ.
+
+    The named detail of a vote must add up to the official tally of each group;
+    a voter missing from the directory, or filed outside the groups of the vote,
+    shows up here.
+    """
+    gaps = []
+    for vid, number, counts in db.execute("SELECT vid, number, group_counts FROM votes ORDER BY number"):
+        official = json.loads(counts)
+        named: Counter[tuple[str, str]] = Counter()
+        for party, position, count in db.execute(
+            "SELECT party, position, COUNT(*) FROM vote_positions WHERE vid = ? GROUP BY party, position", (vid,)
+        ):
+            named[(party, position)] += count
+            named[("_total", position)] += count
+        for party in sorted(set(official) | {party for party, _position in named}):
+            if party not in official and party in CHAMBER_GROUPS:
+                # The official file left this group unnamed (organeRef « PO0 »): no tally
+                # of its own to check; the total still counts its voters.
+                continue
+            for position in ("pour", "contre", "abstention"):
+                expected = int((official.get(party) or {}).get(position, 0))
+                found = named.get((party, position), 0)
+                if found != expected:
+                    gaps.append((number, party, position, found, expected))
+    return gaps
 
 
 def load_jsonl(path: Path) -> list[dict]:
@@ -408,6 +441,7 @@ class Builder:
             for acteur_id, pid in self.db.execute("SELECT acteur_id, pid FROM politicians WHERE acteur_id != ''")
         }
         votes = reference.votes()
+        resolver = SpeakerResolver(reference)
         vote_rows, position_rows, theme_rows = [], [], []
         for vid, vote in enumerate(votes, start=1):
             dossier = dossier_for_vote(reference, vote)
@@ -419,11 +453,19 @@ class Builder:
                 json.dumps(vote.group_counts), dossier.uid if dossier else "",
             ))
             for acteur_id, position in vote.positions.items():
-                pid = by_acteur.get(acteur_id)
                 actor = reference.actor(acteur_id)
-                if pid is None or actor is None:
+                if actor is None:
+                    # Not in the directory: no name to show. The vote pages keep it
+                    # as an anonymous mark of its group; vote_tally_gaps reports it.
                     continue
-                position_rows.append((vid, pid, actor.party_on(vote.date), position))
+                pid = by_acteur.get(acteur_id)
+                if pid is None:
+                    # A deputy who votes but never spoke, under the speakers' rule.
+                    pid = by_acteur[acteur_id] = self._ensure_politician(resolver.resolve(
+                        {"acteur_id": acteur_id, "speaker": "", "date": vote.date}
+                    ))
+                party = vote.groups.get(acteur_id) or actor.party_on(vote.date)
+                position_rows.append((vid, pid, party, position))
             for theme in vote_themes(vote, dossier):
                 theme_rows.append((vid, theme))
         self.db.executemany("INSERT INTO votes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", vote_rows)
@@ -852,6 +894,7 @@ def build(
     corpus_totals = builder.add_ngrams()
     builder.add_themes(attributions)
     vote_count = builder.add_votes(reference, vote_theme_matcher())
+    tally_gaps = vote_tally_gaps(db)
     builder.add_dossiers(reference)
     amendment_count = (
         builder.add_amendments(iter_amendments(amendments_archive), reference)
@@ -883,6 +926,7 @@ def build(
         "credits": budget["credits"], "indicators": budget["indicators"],
         "court_notes": court["notes"], "court_recommendations": court["recommendations"],
         "public_spending": public["spending"],
+        "vote_tally_gaps": len({number for number, *_rest in tally_gaps}),
     }
 
 
@@ -916,6 +960,12 @@ def main() -> None:
         f"{counts['indicators']} indicators, {counts['court_notes']} Cour des comptes notes, "
         f"{counts['court_recommendations']} recommendations, {counts['public_spending']} public spending rows"
     )
+    if counts["vote_tally_gaps"]:
+        print(
+            f"Warning: {counts['vote_tally_gaps']} votes whose named detail does not add up to the official tally "
+            "(a voter missing from the AMO directory, or filed outside the groups of the vote)",
+            file=sys.stderr,
+        )
 
 
 if __name__ == "__main__":

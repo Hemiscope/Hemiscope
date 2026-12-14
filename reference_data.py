@@ -261,6 +261,9 @@ class Vote:
     group_counts: dict[str, dict[str, int]] = field(default_factory=dict)
     # Official seat number (numPlace, 1 to 650) of each listed voter.
     seats: dict[str, int] = field(default_factory=dict)
+    # Group each voter is listed under in the vote itself: authoritative, where
+    # the directory may still hold an open government mandate on that day.
+    groups: dict[str, str] = field(default_factory=dict)
 
 
 class ReferenceData:
@@ -465,6 +468,7 @@ class ReferenceData:
             seats: dict[str, int] = {}
             majority: dict[str, str] = {}
             counts: dict[str, dict[str, int]] = {}
+            listed: dict[str, str] = {}
             total = ((raw.get("syntheseVote") or {}).get("decompte")) or {}
             counts["_total"] = _vote_counts(total)
             groups = as_list(((raw.get("ventilationVotes") or {}).get("organe") or {}).get("groupes", {}).get("groupe"))
@@ -484,6 +488,8 @@ class ReferenceData:
                     for voter in as_list((nominative.get(key) or {}).get("votant")):
                         if voter.get("acteurRef"):
                             positions[voter["acteurRef"]] = label
+                            if party:
+                                listed[voter["acteurRef"]] = party
                             if _int(voter.get("numPlace")):
                                 seats[voter["acteurRef"]] = _int(voter.get("numPlace"))
             title = raw.get("titre") or ((raw.get("objet") or {}).get("libelle")) or ""
@@ -499,6 +505,7 @@ class ReferenceData:
                     group_majority=majority,
                     group_counts=counts,
                     seats=seats,
+                    groups=listed,
                 )
             )
         return votes
