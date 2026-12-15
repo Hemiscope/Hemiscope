@@ -3882,6 +3882,24 @@ button.party-pill {
   font-size: 0.86rem;
 }
 
+/* R20: the pour / contre / abstention gauge of each vote in the list. */
+.vote-pick-bar {
+  height: 10px;
+  margin: 4px 0 0;
+}
+
+.vote-pick-total {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.vote-pick-total .legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
 .vote-card {
   padding: 16px;
   border: 1px solid var(--line);

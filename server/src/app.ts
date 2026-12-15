@@ -6,7 +6,7 @@ import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
 import type { AppConfig } from "./config.ts";
 import { DEVICE_COOKIE_NAME, EMAIL_MAX_PER_DAY, EMAIL_RESEND_COOLDOWN_SECONDS } from "./config.ts";
-import { Analytics, openAnalytics, PeriodError, type Period } from "./analytics.ts";
+import { Analytics, openAnalytics, PeriodError, VOTE_SORTS, type Period, type VoteSort } from "./analytics.ts";
 import { createAuthInstance, type AuthInstance, type PendingMagicLink } from "./auth.ts";
 import { loadCommunes, searchCommunes } from "./communes.ts";
 import { bootstrapPayload, loadDashboardData, politicianMarkers, type DashboardBundle } from "./data.ts";
@@ -545,9 +545,15 @@ export async function createApp(config: AppConfig) {
       if (theme && !analytics.themeIds.has(theme)) {
         return c.json({ error: "unknown_theme" }, 400);
       }
+      const sort = c.req.query("tri") || "recents";
+      if (!(VOTE_SORTS as readonly string[]).includes(sort)) {
+        return c.json({ error: "unknown_sort" }, 400);
+      }
       return c.json(
         analytics.voteList({
           theme,
+          sort: sort as VoteSort,
+          allVoters: c.req.query("tous") === "1",
           keyOnly: c.req.query("cles") === "1",
           query: (c.req.query("q") || "").slice(0, 80),
           offset: Number(c.req.query("offset")) || 0,

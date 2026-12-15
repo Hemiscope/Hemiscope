@@ -33,6 +33,7 @@ import {
   type CourtMention,
   type MissionPage,
 } from "./budget-data.ts";
+import { BALANCE_MIN_VOTERS, balanceOf, balanceOrderSql, votersSql } from "./balance.ts";
 import { applauseGivers, leaders, CAMP_LEADERS, CAMP_ORDER, CAMPS, type ApplauseCell, type Leader, type Leaders } from "./palmares.ts";
 
 // Everything a visitor can filter by period is computed here from the monthly
@@ -67,6 +68,9 @@ const FICHE_CACHE_LIMIT = 2000;
 // few milliseconds. 300 of them keep a crawl from recomputing a page it just served, in about
 // 36 MB, where the 2,000 entries of the fiche cache would have held about 240 MB.
 export const VOTE_PAGE_CACHE_LIMIT = 300;
+
+export const VOTE_SORTS = ["recents", "anciens", "serres", "consensuels"] as const;
+export type VoteSort = (typeof VOTE_SORTS)[number];
 
 export type ThemeCatalogEntry = { id: string; label: string; type: string; parent: string | null; committee: string };
 
@@ -791,14 +795,19 @@ export class Analytics {
       isKey: Boolean(vote.is_key),
       dossier: vote.dossier_title,
       total: counts._total || null,
+      balance: balanceOf(counts._total, vote.vote_type),
       groups,
       url: voteUrl(vote.number),
     };
   }
 
-  // The « Votes » tab: public votes, newest first, by theme, key votes only or
-  // matching words of their title or text.
-  voteList(options: { theme?: string; keyOnly?: boolean; query?: string; offset?: number; limit?: number } = {}) {
+  // The « Votes » tab: public votes, newest first (or oldest first, or by
+  // balance between pour and contre, see balance.ts), by theme, key votes only
+  // or matching words of their title or text. The balance sorts leave out the
+  // votes with fewer than BALANCE_MIN_VOTERS voters unless allVoters is set.
+  voteList(
+    options: { theme?: string; keyOnly?: boolean; query?: string; sort?: VoteSort; allVoters?: boolean; offset?: number; limit?: number } = {},
+  ) {
     const where: string[] = [];
     const params: SQLInputValue[] = [];
     if (options.keyOnly) {
@@ -812,14 +821,26 @@ export class Analytics {
       where.push("(title LIKE ? OR dossier_title LIKE ?)");
       params.push(`%${word}%`, `%${word}%`);
     }
+    const sort = options.sort || "recents";
+    const byBalance = sort === "serres" || sort === "consensuels";
+    const minVoters = byBalance && !options.allVoters ? BALANCE_MIN_VOTERS : 0;
+    if (minVoters) {
+      where.push(`${votersSql} >= ?`);
+      params.push(minVoters);
+    }
+    const order = byBalance
+      ? `${balanceOrderSql(sort)}, date DESC, number DESC`
+      : sort === "anciens"
+        ? "date ASC, number ASC"
+        : "date DESC, number DESC";
     const clause = where.length ? `WHERE ${where.join(" AND ")}` : "";
     const limit = Math.min(Math.max(options.limit || 30, 1), 100);
     const offset = Math.max(options.offset || 0, 0);
     const total = (this.db.prepare(`SELECT COUNT(*) AS n FROM votes ${clause}`).get(...params) as { n: number }).n;
     const rows = this.db
-      .prepare(`SELECT * FROM votes ${clause} ORDER BY date DESC, number DESC LIMIT ? OFFSET ?`)
+      .prepare(`SELECT * FROM votes ${clause} ORDER BY ${order} LIMIT ? OFFSET ?`)
       .all(...params, limit, offset) as VoteRow[];
-    return { total, offset, votes: rows.map((vote) => ({ ...this.voteSummary(vote), themes: this.voteThemes(vote.vid) })) };
+    return { total, offset, minVoters, votes: rows.map((vote) => ({ ...this.voteSummary(vote), themes: this.voteThemes(vote.vid) })) };
   }
 
   // The home page's "latest key vote": the newest vote on a whole text or

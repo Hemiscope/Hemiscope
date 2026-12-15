@@ -568,7 +568,11 @@ searches, themes, periods and votes dim seats; they never move them.
 
 **Votes** (« Qui vote quoi ») lists the public votes, newest first, filtered by
 the theme of the toolbar, key votes only (default) or words of the title
-(`GET /api/votes?theme=&cles=1&q=&offset=`). Choosing one
+(`GET /api/votes?theme=&cles=1&q=&offset=`). Each vote carries its pour / contre /
+abstention gauge; `tri=anciens` lists the oldest first, and `tri=serres` or
+`tri=consensuels` sorts by the balance index min(pour, contre) / max(pour, contre)
+(R20, `server/src/balance.ts`), keeping only the votes with at least 30 voters
+unless `tous=1`. Choosing one
 (`/hemicycle?onglet=votes&scrutin=8280`, `GET /api/vote/8280`) colours each
 seat by the deputy's vote: pour, contre, abstention, non-votant, or « n'a pas
 pris part au vote » for a deputy the vote does not list while he or she sat
