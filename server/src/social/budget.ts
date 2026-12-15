@@ -58,7 +58,7 @@ const source = (money: PublicMoney) => `Insee, comptes nationaux ${money.year}, 
 
 export function budgetAlt(money: PublicMoney): string {
   const parts = revenueParts(money);
-  return `Anneau illustré. Sur 1 000 € de recettes publiques en ${money.year} : ${parts.map(spelled).join(", ")}. Total : 1 000 €. Source : ${source(money)}.`;
+  return `Anneau illustré. Sur 1 000 € dépensés en ${money.year} : ${parts.map(spelled).join(", ")}. Total : 1 000 €. Source : ${source(money)}.`;
 }
 
 // ---------------------------------------------------------------- ring
@@ -111,7 +111,7 @@ function art(canvas: Canvas, part: BudgetPart, x: number, y: number, size: numbe
 function centre(canvas: Canvas, cx: number, cy: number, R: number): void {
   const size = R * 0.36;
   canvas.dotText({ x: cx, y: cy + size * 0.2, text: "1 000 €", size, anchor: "middle" });
-  canvas.text({ x: cx, y: cy + size * 0.2 + R * 0.24, text: "de recettes", size: R * 0.14, fill: canvas.th.muted, anchor: "middle" });
+  canvas.text({ x: cx, y: cy + size * 0.2 + R * 0.24, text: "dépensés", size: R * 0.14, fill: canvas.th.muted, anchor: "middle" });
 }
 
 // ---------------------------------------------------------------- cards
@@ -121,7 +121,7 @@ export type BudgetCard = { name: string; format: Format; theme: ThemeName; focus
 type Slide = { theme: ThemeName; focus: BudgetPart[]; title: string; text?: string; cta?: string };
 
 const COVER_TITLE = "D'où viennent [[1 000 € publics]] ?";
-const COVER_KICKER = (year: number) => `Recettes publiques ${year}`;
+const COVER_KICKER = (year: number) => `D'où vient l'argent · ${year}`;
 const CTA = "Voir le budget";
 
 function cover(format: Format, theme: ThemeName, money: PublicMoney, parts: BudgetPart[], counter: string | null): string {
@@ -259,7 +259,7 @@ function plan(money: PublicMoney, parts: BudgetPart[]): Slide[] {
   for (let index = 0; index < chunks; index += 1) {
     const chunk = small.slice(Math.round((index * small.length) / chunks), Math.round(((index + 1) * small.length) / chunks));
     const sum = chunk.reduce((total, part) => total + part.per1000, 0);
-    slides.push({ focus: chunk, title: `Et ${euros(sum)} de [[recettes diverses]]` });
+    slides.push({ focus: chunk, title: `Et les [[${euros(sum)} restants]]` });
   }
   if (borrowing) slides.push({ focus: [borrowing], title: `ont été [[empruntés en ${money.year}]]`, text: borrowing.description });
   slides[slides.length - 1].cta = CTA;
@@ -274,9 +274,10 @@ function plan(money: PublicMoney, parts: BudgetPart[]): Slide[] {
 }
 
 function slideAlt(money: PublicMoney, slide: Slide): string {
-  const figures = slide.focus.map(spelled).join(", ");
+  // A slide that shows a description does not repeat "c'est le déficit".
+  const figures = slide.focus.map((part) => (part.kind === "borrowing" ? `${part.per1000} € empruntés` : spelled(part))).join(", ");
   const words = slide.focus.map((part) => (slide.focus.length > 1 ? `${part.label} : ${lower(part.description)}` : part.description)).join(" ");
-  return `Sur 1 000 € de recettes publiques en ${money.year} : ${figures}. ${words} Source : ${source(money)}.`;
+  return `Sur 1 000 € dépensés en ${money.year} : ${figures}. ${words} Source : ${source(money)}.`;
 }
 
 export function budgetCards(money: PublicMoney): { slides: BudgetCard[]; wide: BudgetCard } {

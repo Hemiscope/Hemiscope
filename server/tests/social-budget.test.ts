@@ -57,7 +57,7 @@ test("each part keeps its colour and drawing; borrowing is dotted, never filled"
 test("the cover's alt text spells out every figure and the source", () => {
   assert.equal(
     budgetAlt(money),
-    "Anneau illustré. Sur 1 000 € de recettes publiques en 2025 : 511 € d'impôts et taxes, 291 € de cotisations sociales, 76 € de ventes de biens et de services, 13 € de revenus du patrimoine, 20 € d'autres recettes, 89 € empruntés, c'est le déficit. Total : 1 000 €. Source : Insee, comptes nationaux 2025, via hemiscope.fr/budget.",
+    "Anneau illustré. Sur 1 000 € dépensés en 2025 : 511 € d'impôts et taxes, 291 € de cotisations sociales, 76 € de ventes de biens et de services, 13 € de revenus du patrimoine, 20 € d'autres recettes, 89 € empruntés, c'est le déficit. Total : 1 000 €. Source : Insee, comptes nationaux 2025, via hemiscope.fr/budget.",
   );
 });
 
@@ -85,11 +85,21 @@ test("the carousel: cover, the two large parts, the small ones together, then bo
   slides.forEach((slide, index) => assert.match(slide.svg, new RegExp(`>${index + 1}/5<`)));
   assert.match(slides[1].svg, />511</);
   assert.match(slides[1].svg, /impôts\u00a0et\u00a0taxes/);
-  assert.match(slides[3].svg, /Et 109 € de/);
+  assert.match(slides[3].svg, />Et les</);
+  assert.match(slides[3].svg, />109\u00a0€\u00a0restants</);
+  assert.doesNotMatch(slides.map((slide) => slide.svg).join(""), /recettes diverses/);
   assert.match(slides[4].svg, />Voir le budget</);
   assert.doesNotMatch(slides.slice(0, 4).map((slide) => slide.svg).join(""), /Voir le budget/);
   // The Nuit part is never shown on a Nuit slide.
   for (const slide of slides) if (slide.theme === "nuit") assert.ok(!slide.focus.includes("contributions"));
+  // The 1 000 € are spending (borrowing is not a revenue).
+  assert.match(slides[0].svg, />D'où vient l'argent · 2025</);
+  assert.match(slides[0].svg, />dépensés</);
+  assert.doesNotMatch(slides.map((slide) => slide.svg + slide.alt).join(""), /de recettes|recettes publiques/);
+  assert.equal(
+    slides[4].alt,
+    "Sur 1 000 € dépensés en 2025 : 89 € empruntés. Le déficit : ce que les recettes de l'année ne couvrent pas. Source : Insee, comptes nationaux 2025, via hemiscope.fr/budget.",
+  );
   for (const slide of [...slides]) assert.match(slide.alt, /Source : Insee, comptes nationaux 2025, via hemiscope\.fr\/budget\.$/);
 });
 
