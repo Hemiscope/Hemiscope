@@ -106,8 +106,9 @@ export function openStore(sqlitePath: string): Store {
       source TEXT NOT NULL,
       medium TEXT NOT NULL,
       campaign TEXT NOT NULL,
+      page TEXT NOT NULL DEFAULT '',
       visits INTEGER NOT NULL,
-      PRIMARY KEY (day, source, medium, campaign)
+      PRIMARY KEY (day, source, medium, campaign, page)
     ) WITHOUT ROWID;
     CREATE TABLE IF NOT EXISTS error_reports (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -122,7 +123,40 @@ export function openStore(sqlitePath: string): Store {
     );
     CREATE INDEX IF NOT EXISTS error_reports_status ON error_reports (status, created_at);
   `);
+  migrateCampaignVisits(db);
+  // Read-only weekly totals (weeks start on Monday) for the social media sheet.
+  db.exec(`
+    CREATE VIEW IF NOT EXISTS campaign_weeks AS
+      SELECT date(day, 'weekday 0', '-6 days') AS week, source, medium, campaign, page, SUM(visits) AS visits
+      FROM campaign_visits GROUP BY week, source, medium, campaign, page;
+  `);
   return db;
+}
+
+// Visits were first counted per day without the page (home and dashboard
+// only): those rows are kept with an empty page.
+function migrateCampaignVisits(db: Store): void {
+  const columns = db.prepare("PRAGMA table_info(campaign_visits)").all() as Array<{ name: string }>;
+  if (columns.some((column) => column.name === "page")) {
+    return;
+  }
+  db.exec(`
+    BEGIN;
+    ALTER TABLE campaign_visits RENAME TO campaign_visits_old;
+    CREATE TABLE campaign_visits (
+      day TEXT NOT NULL,
+      source TEXT NOT NULL,
+      medium TEXT NOT NULL,
+      campaign TEXT NOT NULL,
+      page TEXT NOT NULL DEFAULT '',
+      visits INTEGER NOT NULL,
+      PRIMARY KEY (day, source, medium, campaign, page)
+    ) WITHOUT ROWID;
+    INSERT INTO campaign_visits (day, source, medium, campaign, page, visits)
+      SELECT day, source, medium, campaign, '', visits FROM campaign_visits_old;
+    DROP TABLE campaign_visits_old;
+    COMMIT;
+  `);
 }
 
 // Retention promised on the /conditions page.

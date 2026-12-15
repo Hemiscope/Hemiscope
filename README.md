@@ -382,7 +382,11 @@ pages, fiches, `robots.txt`, `llms.txt`, the sitemap, scripts, images, share car
 (`/api/politician`, `/api/party`, `/api/theme`, `/api/assembly`), accounts,
 `/admin`, error answers, answers setting a cookie and campaign links
 (`utm_*`) are never marked: the quota and the campaign counts must see every
-request.
+request. A tagged link has its own cache key (Cloudflare keys on the full
+query string by default), so it always reaches the server and is counted.
+Keep it that way: a Cloudflare rule that ignores or strips the query string
+from the cache key would let the edge answer tagged visits, which would then
+go uncounted.
 
 Setup, once:
 
@@ -496,13 +500,25 @@ writes, under `outreach/visuels/`:
   would show.
 
 Every link carries `utm_source`, `utm_medium` and `utm_campaign`
-(`depute`/`lancement-deputes`, `presse`/`pqr-<dept>`). When the dashboard
-page is opened with them, the server adds one to a per-day total for that
-source, medium and campaign (`campaign_visits`: no address, no cookie, kept
-two years); link previews, crawlers and prefetches are not counted, nor more
-than 10 visits a minute from one address. `/admin`, section « Campagnes »,
-shows the last 90 days. The dashboard then drops the tags from the address
-bar, so a link shared onwards does not inherit the campaign.
+(`depute`/`lancement-deputes`, `presse`/`pqr-<dept>`). When any public page
+(home, dashboard, text, vote and deputy fiches, `/budget` and its missions,
+agenda, Méthode…: an HTML page `server/src/edge-cache.ts` lets the edge keep)
+is opened with them, the server adds one to a per-day total for that source,
+medium, campaign and page path (`campaign_visits`: no address, no cookie, no
+query string, kept two years); link previews, crawlers and prefetches are not
+counted, nor more than 10 visits a minute from one address. Rows counted
+before pages were recorded have an empty page. The read-only view
+`campaign_weeks` totals them per week (starting on Monday), source, medium,
+campaign and page:
+
+```sql
+SELECT week, source, page, SUM(visits) AS visits
+FROM campaign_weeks GROUP BY week, source, page ORDER BY week DESC, visits DESC;
+```
+
+`/admin`, section « Campagnes », shows the last 90 days, also per week and
+page. The dashboard then drops the tags from the address bar, so a link
+shared onwards does not inherit the campaign (the other pages keep them).
 
 Deputies without a page (a recent substitute who has not spoken, the
 President of the Assembly) are listed on the console and left out. The
