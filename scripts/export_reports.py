@@ -10,6 +10,9 @@ not versioned (default `analysis_outputs/exports/`), one CSV file per report:
   filed by group, the speeches per deputy and per group, and the votes linked to it;
 - `scrutins.csv`: each vote of the last --vote-days days of the window (a week by default), its result and each group's votes and cohesion;
 - `budget.csv`: the data of each chart of /budget, one row per item;
+- `constats_cour.csv`: the Cour des comptes' budget notes and reports, one row per document and one per
+  numbered recommendation, the recommendation quoted word for word as stored (court_notes.py), never
+  rewritten; its `online` column says whether the site shows the row;
 - `definitions.csv`: the text of each definition and the method version.
 
 Every report row holds a raw value, the id of its definition, its period, its official source and the
@@ -30,6 +33,7 @@ import argparse
 import csv
 import datetime as dt
 import json
+import os
 import sqlite3
 import sys
 from pathlib import Path
@@ -44,6 +48,9 @@ VOTE_DAYS = 7
 REPORT_URL = "https://www.assemblee-nationale.fr/dyn/17/comptes-rendus/seance"
 VOTE_URL = "https://www.assemblee-nationale.fr/dyn/17/scrutins/"
 AMENDMENTS_URL = "https://www.assemblee-nationale.fr/dyn/17/amendements"
+COURT_URL = "https://www.ccomptes.fr"
+# The reports /budget shows, the latest of each kind (server/src/budget-data.ts, COURT_REPORT_KINDS).
+COURT_REPORT_KINDS = ("budget_etat", "certification", "finances_publiques")
 
 # Rows carry the party at the time: GOUV for a member of the government, UNLABELED when unknown.
 # A deputy's counts leave out what they said or did as a minister (server/src/analytics.ts, AS_DEPUTY).
@@ -151,6 +158,22 @@ DEFINITIONS: list[tuple[str, str, str, str, str]] = [
      "stage = lfi) s'ils existent pour l'année, sinon proposés par le Gouvernement (stage = plf). Les "
      "comptes spéciaux et budgets annexes ne sont pas dans ce graphique.",
      "euros", "state_credits.py, server/src/budget-data.ts (budgetShares)"),
+    ("court_document", "constats_cour",
+     "Une publication de la Cour des comptes sur le budget : note d'analyse de l'exécution budgétaire d'une "
+     "mission (document_kind note_execution), rapport sur le budget de l'État (budget_etat), certification "
+     "des comptes de l'État (certification) ou situation des finances publiques (finances_publiques). La "
+     "valeur est son titre, tel que publié. published_on est la date de mise en ligne indiquée par la Cour ; "
+     "la période est l'exercice examiné. online vaut « oui » si le site la montre : la note sur sa page "
+     "mission, le dernier rapport de chaque sorte sur /budget.",
+     "texte", "court_notes.py, table court_notes"),
+    ("court_recommendation", "constats_cour",
+     "Une recommandation numérotée d'une publication de la Cour. La valeur est son texte, mot pour mot tel "
+     "qu'imprimé après son numéro (seuls les retours à la ligne et les coupures de mots en fin de ligne sont "
+     "recollés, les en-têtes et numéros de page retirés), jamais reformulé. source_url ouvre le PDF à sa page. "
+     "status et addressee sont lus dans ce texte. online vaut « oui » seulement quand le site affiche les "
+     "recommandations, c'est-à-dire une fois leur extraction mesurée à au moins 85 % de précision sur la page "
+     "Méthode. figure reste vide : la collecte n'extrait aucun chiffre des publications.",
+     "texte", "court_notes.py, table court_recommendations"),
 ]
 
 REPORTS = {
@@ -159,6 +182,9 @@ REPORTS = {
     "textes_scrutins.csv": ["text_uid", "text_title", "vote_number", "vote_date", "vote_title", *COMMON],
     "scrutins.csv": ["vote_number", "vote_date", "vote_title", "vote_type", "scope", "group", *COMMON],
     "budget.csv": ["chart", "year", "code", "label", "sector", "stage", *COMMON],
+    "constats_cour.csv": ["document_kind", "mission_slug", "mission_label", "exercise", "document_id", "document_title",
+                          "published_on", "page_url", "recommendation_number", "pdf_page", "status", "addressee", "figure",
+                          "online", *COMMON],
 }
 
 
@@ -170,6 +196,9 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--until", type=dt.date.fromisoformat, help="last day of the window (YYYY-MM-DD)")
     parser.add_argument("--vote-days", type=int, default=VOTE_DAYS,
                         help=f"days at the end of the window covered by scrutins.csv (default {VOTE_DAYS}; 0: the whole window)")
+    parser.add_argument("--court-recommendations-published", action="store_true",
+                        default=os.environ.get("COURT_RECOMMENDATIONS_PUBLISHED") == "1",
+                        help="the site shows the Cour's recommendations (as COURT_RECOMMENDATIONS_PUBLISHED=1 on the server)")
     parser.add_argument("--today", type=dt.date.fromisoformat, default=dt.date.today(), help=argparse.SUPPRESS)
     return parser.parse_args(argv)
 
@@ -458,6 +487,44 @@ class Exporter:
                                              value, mission["source_url"], stage=stage))
         return rows
 
+    # -- 5. the Cour des comptes ---------------------------------------------------------
+
+    def court(self, recommendations_published: bool = False) -> list[dict]:
+        if not self._has("court_notes"):
+            return []
+        missions = {r["slug"]: r["label"] for r in self.q("SELECT slug, label FROM missions")} if self._has("missions") else {}
+        documents = self.q("SELECT * FROM court_notes")
+        latest = {}
+        for doc in sorted(documents, key=lambda d: (d["exercise"] or 0, d["published_on"] or "", d["id"])):
+            if doc["kind"] in COURT_REPORT_KINDS and not doc["mission_slug"]:
+                latest[doc["kind"]] = doc["id"]
+        recommendations: dict[str, list[sqlite3.Row]] = {}
+        if self._has("court_recommendations"):
+            for rec in self.q("SELECT * FROM court_recommendations ORDER BY note_id, number"):
+                recommendations.setdefault(rec["note_id"], []).append(rec)
+        rows: list[dict] = []
+        for doc in sorted(documents, key=lambda d: (d["kind"] or "", d["mission_slug"], d["exercise"] or 0, d["id"])):
+            slug = doc["mission_slug"] or ""
+            shown = slug in missions if slug else latest.get(doc["kind"]) == doc["id"]
+            year = doc["exercise"]
+            period = (f"{year}-01-01", f"{year}-12-31") if year else ("", "")
+            pdf = doc["pdf_url"] or ""
+            base = {
+                "document_kind": doc["kind"] or "", "mission_slug": slug, "mission_label": missions.get(slug, ""),
+                "exercise": year or "", "document_id": doc["id"], "document_title": doc["title"] or "",
+                "published_on": doc["published_on"] or "", "page_url": doc["page_url"] or "", "figure": "",
+            }
+            rows.append({**base, "recommendation_number": "", "pdf_page": "", "status": "", "addressee": "",
+                         "online": "oui" if shown else "non",
+                         **self.common("court_document", doc["title"] or "", *period, pdf or doc["page_url"] or COURT_URL)})
+            for rec in recommendations.get(doc["id"], []):
+                rows.append({**base, "recommendation_number": rec["number"], "pdf_page": rec["page"],
+                             "status": rec["status"] or "", "addressee": rec["addressee"] or "",
+                             "online": "oui" if shown and recommendations_published else "non",
+                             **self.common("court_recommendation", rec["text"], *period,
+                                           f"{pdf}#page={rec['page']}" if pdf else doc["page_url"] or COURT_URL)})
+        return rows
+
     def _has(self, table: str) -> bool:
         return bool(self.q("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", table))
 
@@ -518,6 +585,7 @@ def main(argv: list[str] | None = None) -> int:
         "textes_scrutins.csv": linked,
         "scrutins.csv": exporter.votes(),
         "budget.csv": exporter.budget(),
+        "constats_cour.csv": exporter.court(args.court_recommendations_published),
     }
     for name, rows in outputs.items():
         write_csv(args.out / name, REPORTS[name], rows)

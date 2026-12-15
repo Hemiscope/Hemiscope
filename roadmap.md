@@ -681,7 +681,7 @@ Script reproductible : [`scripts/spike_commission_presence.py`](scripts/spike_co
 - Journal public `/corrections` (date, élément corrigé, avant / après, origine du signalement).
 - Droit de réponse : un élu se connecte par lien envoyé à son adresse `@assemblee-nationale.fr` ; sa réponse est publiée à côté de la donnée.
 - Mention « Données à jour au … » et version de méthode sur chaque vue ; export CSV de chaque vue.
-- **Fait le 11 décembre 2026 : le script d'export** `scripts/export_reports.py`, qui écrit en CSV les réactions et la parole par député·e et par groupe, les textes votés récemment, les scrutins de la semaine et les données de /budget. Chaque ligne donne la valeur brute, sa définition, sa période, sa source officielle et sa date de calcul ; `definitions.csv` donne chaque définition et la version de méthode. Reste : le téléchargement depuis chaque vue du site.
+- **Fait le 11 décembre 2026 : le script d'export** `scripts/export_reports.py`, qui écrit en CSV les réactions et la parole par député·e et par groupe, les textes votés récemment, les scrutins de la semaine, les données de /budget et les notes, rapports et recommandations de la Cour des comptes (`constats_cour.csv`, recommandations citées mot pour mot avec leur page). Chaque ligne donne la valeur brute, sa définition, sa période, sa source officielle et sa date de calcul ; `definitions.csv` donne chaque définition et la version de méthode. Reste : le téléchargement depuis chaque vue du site.
 
 ### Phase 2. Qui fait quoi (T1 - T2 2027, l'essentiel avant la présidentielle)
 

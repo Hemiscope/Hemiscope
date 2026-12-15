@@ -139,6 +139,29 @@ def build_fixture(path: Path) -> None:
         "INSERT INTO mission_credits VALUES (?, 2026, ?, 0, ?, ?)",
         [("MDA", "lfi", 2, budget), ("MEN", "lfi", 1, budget), ("M903", "lfi", 9, budget), ("MDA", "plf", 5, budget)],
     )
+    # The Cour des comptes: two mission notes (one older), an orphan note, the latest and an older report.
+    cour = "https://www.ccomptes.fr/sites/default/files/"
+    db.executemany(
+        "INSERT INTO court_notes VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        [
+            ("neb-2025-defense", "Note d’analyse de l’exécution budgétaire 2025 : Défense", "note_execution", 2025, "2026-04-22",
+             "defense", "https://www.ccomptes.fr/fr/publications/budget-2025", cour + "NEB-2026-Defense.pdf"),
+            ("neb-2024-defense", "Note d’analyse de l’exécution budgétaire 2024 : Défense", "note_execution", 2024, "2025-04-15",
+             "defense", "https://www.ccomptes.fr/fr/publications/budget-2024", cour + "NEB-2025-Defense.pdf"),
+            ("neb-2025-orpheline", "Note sans page", "note_execution", 2025, "2026-04-22", "", None, None),
+            ("certification-2025", "Certification des comptes de l'État - Exercice 2025", "certification", 2025, "2026-04-22", "",
+             "https://www.ccomptes.fr/fr/publications/certification-2025", cour + "certification-2025.pdf"),
+            ("certification-2024", "Certification des comptes de l'État - Exercice 2024", "certification", 2024, "2025-04-11", "",
+             "https://www.ccomptes.fr/fr/publications/certification-2024", cour + "certification-2024.pdf"),
+        ],
+    )
+    db.executemany(
+        "INSERT INTO court_recommendations VALUES (?, ?, ?, ?, ?, ?)",
+        [
+            ("neb-2025-defense", 2, "Fiabiliser la programmation (recommandation réitérée).", 12, "réitérée", "ministère des armées"),
+            ("neb-2025-defense", 1, "Publier le coût complet des opérations extérieures.", 11, None, None),
+        ],
+    )
     db.commit()
     db.close()
 
@@ -301,6 +324,64 @@ class ExportReportsTest(unittest.TestCase):
     def test_budget_state_missions_general_budget_voted_credits(self) -> None:
         rows = self.rows("budget.csv", chart="budget_etat_missions", definition_id="per_1000_eur")
         self.assertEqual({row["code"]: row["value"] for row in rows}, {"MDA": "667", "MEN": "333"})
+
+    # -- the Cour des comptes ---------------------------------------------------
+
+    def test_court_one_row_per_document_and_per_recommendation(self) -> None:
+        rows = self.read("constats_cour.csv")
+        documents = [r["document_id"] for r in rows if r["definition_id"] == "court_document"]
+        self.assertEqual(sorted(documents), sorted(["neb-2025-defense", "neb-2024-defense", "neb-2025-orpheline",
+                                                    "certification-2025", "certification-2024"]))
+        recommendations = self.rows("constats_cour.csv", definition_id="court_recommendation")
+        self.assertEqual([r["recommendation_number"] for r in recommendations], ["1", "2"])
+
+    def test_court_recommendation_quotes_the_text_word_for_word_with_its_page(self) -> None:
+        row = self.rows("constats_cour.csv", definition_id="court_recommendation", recommendation_number="2")[0]
+        self.assertEqual(row["value"], "Fiabiliser la programmation (recommandation réitérée).")
+        self.assertEqual(row["source_url"], "https://www.ccomptes.fr/sites/default/files/NEB-2026-Defense.pdf#page=12")
+        self.assertEqual((row["pdf_page"], row["status"], row["addressee"]), ("12", "réitérée", "ministère des armées"))
+        self.assertEqual((row["mission_slug"], row["mission_label"]), ("defense", "Défense"))
+        self.assertEqual((row["document_kind"], row["exercise"], row["published_on"]), ("note_execution", "2025", "2026-04-22"))
+        self.assertEqual((row["period_start"], row["period_end"]), ("2025-01-01", "2025-12-31"))
+        self.assertEqual(row["figure"], "")
+
+    def test_court_online_column_follows_the_site(self) -> None:
+        def online(document_id: str, definition: str = "court_document") -> str:
+            return self.rows("constats_cour.csv", definition_id=definition, document_id=document_id)[0]["online"]
+        # A mission note is on its mission page, whatever its year; a note without a mission page is not.
+        self.assertEqual(online("neb-2025-defense"), "oui")
+        self.assertEqual(online("neb-2024-defense"), "oui")
+        self.assertEqual(online("neb-2025-orpheline"), "non")
+        # /budget shows the latest report of each kind only.
+        self.assertEqual(online("certification-2025"), "oui")
+        self.assertEqual(online("certification-2024"), "non")
+        # Recommendations follow the site's precision gate, off by default.
+        self.assertEqual(online("neb-2025-defense", "court_recommendation"), "non")
+        out = Path(self.tmp.name) / "gate"
+        export.main(["--db", str(self.db), "--out", str(out), "--today", "2026-12-11", "--court-recommendations-published"])
+        with open(out / "constats_cour.csv", encoding="utf-8", newline="") as handle:
+            gated = [r for r in csv.DictReader(handle) if r["definition_id"] == "court_recommendation"]
+        self.assertEqual({r["online"] for r in gated}, {"oui"})
+
+    def test_court_document_row_names_the_document_and_links_it(self) -> None:
+        row = self.rows("constats_cour.csv", definition_id="court_document", document_id="certification-2025")[0]
+        self.assertEqual(row["value"], "Certification des comptes de l'État - Exercice 2025")
+        self.assertEqual(row["source_url"], "https://www.ccomptes.fr/sites/default/files/certification-2025.pdf")
+        self.assertEqual(row["page_url"], "https://www.ccomptes.fr/fr/publications/certification-2025")
+        self.assertEqual(row["mission_slug"], "")
+        # Without any link, the row still points to the Cour's site.
+        orphan = self.rows("constats_cour.csv", definition_id="court_document", document_id="neb-2025-orpheline")[0]
+        self.assertEqual(orphan["source_url"], "https://www.ccomptes.fr")
+
+    def test_court_rows_sorted_by_document_then_number(self) -> None:
+        keys = [(r["document_kind"], r["mission_slug"], r["exercise"], r["document_id"], r["definition_id"], r["recommendation_number"])
+                for r in self.read("constats_cour.csv")]
+        self.assertEqual(keys[:4], [
+            ("certification", "", "2024", "certification-2024", "court_document", ""),
+            ("certification", "", "2025", "certification-2025", "court_document", ""),
+            ("note_execution", "", "2025", "neb-2025-orpheline", "court_document", ""),
+            ("note_execution", "defense", "2024", "neb-2024-defense", "court_document", ""),
+        ])
 
 
 if __name__ == "__main__":
