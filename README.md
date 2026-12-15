@@ -525,6 +525,25 @@ refuses (figures that do not add up to 1 000 €, text that does not fit,
 a character the fonts lack, anything outside the safe zone) writes nothing
 and prints the reason. The script never posts anything.
 
+```bash
+npx playwright-core install chromium-headless-shell   # once
+npm run social -- question outreach/card.json
+```
+
+`question`: « Une question, une page », a question and the page of the site
+that answers it, as two 1080×1350 slides, a 1080×1920 story and a 1600×900
+image. `card.json` (keep it under `outreach/`) holds the fields of
+`QuestionCard` (`src/social/question.ts`) and `anchor`, the CSS selector of
+the answering block. The page is captured in a headless Chromium (window of
+1 280 px, density 2) driven by `playwright-core`, a dev dependency loaded by
+this command only, never by the server or the tests. The browser is not an
+npm package: the first command downloads Playwright's build of Chromium
+headless shell from Playwright's CDN into `~/.cache/ms-playwright`. On a
+bare Linux it also needs the system libraries listed by
+`npx playwright-core install-deps chromium-headless-shell` (root) and one
+fallback font known to fontconfig. No card when the page does not answer
+200 or the anchor is missing.
+
 Every link carries `utm_source`, `utm_medium` and `utm_campaign`
 (`depute`/`lancement-deputes`, `presse`/`pqr-<dept>`). When any public page
 (home, dashboard, text, vote and deputy fiches, `/budget` and its missions,
