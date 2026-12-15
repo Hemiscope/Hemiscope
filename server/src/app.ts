@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import type { IncomingMessage } from "node:http";
 import path from "node:path";
@@ -6,7 +7,7 @@ import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
 import type { AppConfig } from "./config.ts";
 import { DEVICE_COOKIE_NAME, EMAIL_MAX_PER_DAY, EMAIL_RESEND_COOLDOWN_SECONDS } from "./config.ts";
-import { Analytics, openAnalytics, PeriodError, type Period } from "./analytics.ts";
+import { Analytics, openAnalytics, PeriodError, VOTE_SORTS, type Period, type VoteSort } from "./analytics.ts";
 import { createAuthInstance, type AuthInstance, type PendingMagicLink } from "./auth.ts";
 import { loadCommunes, searchCommunes } from "./communes.ts";
 import { bootstrapPayload, loadDashboardData, politicianMarkers, type DashboardBundle } from "./data.ts";
@@ -45,7 +46,7 @@ import { buildCard, ficheCanonical, headTags, isCachedCard, renderCard, shareTar
 import { addFollow, listFollows, MAX_FOLLOWS, removeAllFollows, removeFollow, verifyUnsubscribe } from "./follows.ts";
 import { sendFollowAlerts, type AlertRun } from "./alerts.ts";
 import { escapeHtml } from "./mailer.ts";
-import { campaignOf, campaignReport, isCrawler, recordCampaignVisit } from "./campaigns.ts";
+import { campaignOf, campaignReport, isCrawler, isPublicPage, recordCampaignVisit } from "./campaigns.ts";
 import { closeReport, createReport, listReports, notifyReport, parseReport, REPORTS_PER_HOUR, type Report } from "./reports.ts";
 import { LANDING_PAGE, opensDashboard, withLandingFigures } from "./landing.ts";
 import { hearingList, openAgenda, parisToday } from "./agenda.ts";
@@ -312,6 +313,22 @@ export async function createApp(config: AppConfig) {
     }
   });
 
+  // Counts a visit brought by a tagged link (utm_*) on any public page. Tagged
+  // answers are never kept at the edge, so every such visit reaches here.
+  app.use("*", async (c, next) => {
+    await next();
+    const url = new URL(c.req.url);
+    const campaign = campaignOf(url.searchParams);
+    if (
+      campaign &&
+      isPublicPage(url.pathname, c.res) &&
+      !isCrawler(c.req.raw) &&
+      !ipRateLimited(db, config.secret, "campaign", requestIp(), CAMPAIGN_VISITS_PER_MINUTE)
+    ) {
+      recordCampaignVisit(db, campaign, url.pathname);
+    }
+  });
+
   // Marks answers the Cloudflare edge may keep; see edge-cache.ts.
   app.use("*", async (c, next) => {
     await next();
@@ -545,9 +562,15 @@ export async function createApp(config: AppConfig) {
       if (theme && !analytics.themeIds.has(theme)) {
         return c.json({ error: "unknown_theme" }, 400);
       }
+      const sort = c.req.query("tri") || "recents";
+      if (!(VOTE_SORTS as readonly string[]).includes(sort)) {
+        return c.json({ error: "unknown_sort" }, 400);
+      }
       return c.json(
         analytics.voteList({
           theme,
+          sort: sort as VoteSort,
+          allVoters: c.req.query("tous") === "1",
           keyOnly: c.req.query("cles") === "1",
           query: (c.req.query("q") || "").slice(0, 80),
           offset: Number(c.req.query("offset")) || 0,
@@ -1021,22 +1044,18 @@ export async function createApp(config: AppConfig) {
 
   // Sending takes a while (the mail API is rate limited): the job runs in the
   // background and GET /api/admin/alerts reports it.
-  app.post("/api/admin/alerts/send", async (c) => {
-    const check = await requireAdmin(c, true);
-    if ("response" in check) {
-      return check.response;
-    }
+  function startAlertJob(startedBy: string): { job: AlertJob } | { error: string; status: 400 | 409 | 503 } {
     if (!config.hasMailer) {
-      return c.json({ error: "mailer_missing" }, 400);
+      return { error: "mailer_missing", status: 400 };
     }
     if (alertJob && !alertJob.finishedAt) {
-      return c.json({ error: "already_running", job: alertJob }, 409);
+      return { error: "already_running", status: 409 };
     }
     const analytics = openAnalytics(config.analyticsPath);
     if (!analytics) {
-      return c.json({ error: "analytics_missing" }, 503);
+      return { error: "analytics_missing", status: 503 };
     }
-    const job: AlertJob = { startedAt: new Date().toISOString(), startedBy: check.admin.email, finishedAt: null, run: null, error: null };
+    const job: AlertJob = { startedAt: new Date().toISOString(), startedBy, finishedAt: null, run: null, error: null };
     alertJob = job;
     sendFollowAlerts(config, db, analytics, bundleOrNull(config))
       .then((run) => {
@@ -1048,7 +1067,69 @@ export async function createApp(config: AppConfig) {
       .finally(() => {
         job.finishedAt = new Date().toISOString();
       });
-    return c.json({ ok: true, job });
+    return { job };
+  }
+
+  app.post("/api/admin/alerts/send", async (c) => {
+    const check = await requireAdmin(c, true);
+    if ("response" in check) {
+      return check.response;
+    }
+    const started = startAlertJob(check.admin.email);
+    if ("error" in started) {
+      return c.json({ error: started.error, ...(started.status === 409 ? { job: alertJob } : {}) }, started.status);
+    }
+    return c.json({ ok: true, job: started.job });
+  });
+
+  // The data refresh workflow sends the alerts once the server runs the corpus
+  // it just built. It holds a bearer token instead of an admin session; without
+  // ALERTS_CRON_TOKEN, or with another token, the route is an unknown path.
+  function cronAllowed(c: Context): boolean {
+    const expected = Buffer.from(config.alertsCronToken);
+    const given = Buffer.from((c.req.header("authorization") || "").replace(/^Bearer\s+/i, ""));
+    return expected.length > 0 && expected.length === given.length && timingSafeEqual(expected, given);
+  }
+
+  // What the public Actions log shows: counts only, never an address.
+  function cronJob(job: AlertJob | null) {
+    if (!job) {
+      return null;
+    }
+    const run = job.run && { through: job.run.through, recipients: job.run.recipients, sent: job.run.sent, failed: job.run.failed, upToDate: job.run.upToDate };
+    return { startedAt: job.startedAt, startedBy: job.startedBy === "cron" ? "cron" : "admin", finishedAt: job.finishedAt, run, error: job.error };
+  }
+
+  app.get("/api/cron/alerts", (c) => {
+    if (!cronAllowed(c)) {
+      return c.json({ error: "not_found" }, 404);
+    }
+    return c.json({ job: cronJob(alertJob) });
+  });
+
+  // `through` is the last corpus day of the database the workflow published:
+  // until the server runs it (or a newer one), nothing is sent.
+  app.post("/api/cron/alerts", async (c) => {
+    if (!cronAllowed(c)) {
+      return c.json({ error: "not_found" }, 404);
+    }
+    const body = (await c.req.json().catch(() => ({}))) as { through?: unknown };
+    const expected = typeof body?.through === "string" ? body.through : "";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(expected)) {
+      return c.json({ error: "through_required" }, 400);
+    }
+    if (!config.hasMailer) {
+      return c.json({ error: "mailer_missing" }, 400);
+    }
+    const through = openAnalytics(config.analyticsPath)?.meta.lastDate || "";
+    if (through < expected) {
+      return c.json({ error: "stale", through }, 409);
+    }
+    const started = startAlertJob("cron");
+    if ("error" in started) {
+      return c.json({ error: started.error, job: cronJob(alertJob) }, started.status);
+    }
+    return c.json({ ok: true, job: cronJob(started.job) });
   });
 
   app.get("/api/admin/reports", async (c) => {
@@ -1278,10 +1359,6 @@ export async function createApp(config: AppConfig) {
       if (relative === "index.html" || relative === LANDING_PAGE) {
         const analytics = openAnalytics(config.analyticsPath);
         const bundle = bundleOrNull(config);
-        const campaign = campaignOf(query);
-        if (campaign && !isCrawler(c.req.raw) && !ipRateLimited(db, config.secret, "campaign", requestIp(), CAMPAIGN_VISITS_PER_MINUTE)) {
-          recordCampaignVisit(db, campaign);
-        }
         const target = shareTarget(query, bundle, analytics);
         const canonical = ficheCanonical(config.baseURL, query, analytics, bundle?.partyOrder || []);
         let html = withHeadTags(withSiteChrome(readFileSync(absolute, "utf8"), page, false, hasBudget()), headTags(config.baseURL, target, bundle, analytics, canonical));

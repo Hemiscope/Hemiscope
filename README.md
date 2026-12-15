@@ -181,6 +181,18 @@ uv run python build_agenda_db.py
   precision in `hearings.py`; samples in `themes/gold/hearing_*_sample.jsonl`),
   served by `/api/auditions` to the « Auditions » tab. It only needs
   `download_open_data.py --only amo dossiers agenda`, so it can run on its own.
+- `scripts/export_reports.py` exports derived data as CSV files (roadmap R13)
+  from `analytics.sqlite`, into `analysis_outputs/exports/` (not versioned):
+  interruptions, applause, protests, speeches and words per deputy and group
+  (window and legislature), amendments, speeches and votes of the texts voted
+  in the window, the votes of its last 7 days with each group's position and
+  cohesion, and the data of each /budget chart. Each row holds a raw value, a
+  definition id, its period, its official source and the computation date;
+  `definitions.csv` gives each definition and the method version. No rank:
+  files are sorted by group, then name.
+  `--since`/`--until` set the window (default: the 28 days ending on the latest
+  date of the database), `--vote-days` the days of votes (0: whole window),
+  `--db` and `--out` the paths.
 
 `uv run --extra topics --with pytest pytest -q` runs the Python tests (add `--extra court` to also run the one
 that reads a PDF with pypdf; CI does).
@@ -370,7 +382,11 @@ pages, fiches, `robots.txt`, `llms.txt`, the sitemap, scripts, images, share car
 (`/api/politician`, `/api/party`, `/api/theme`, `/api/assembly`), accounts,
 `/admin`, error answers, answers setting a cookie and campaign links
 (`utm_*`) are never marked: the quota and the campaign counts must see every
-request.
+request. A tagged link has its own cache key (Cloudflare keys on the full
+query string by default), so it always reaches the server and is counted.
+Keep it that way: a Cloudflare rule that ignores or strips the query string
+from the cache key would let the edge answer tagged visits, which would then
+go uncounted.
 
 Setup, once:
 
@@ -429,13 +445,25 @@ data disk is only mounted at runtime (Render), start with
 missing or older than 30 days, and a failed download never blocks the start. Request counts and
 locations are kept 12 months and deleted with the account.
 
+Automatic sending: the last step of `.github/workflows/refresh-data.yml` reads
+the last corpus day of the new database, then calls `POST /api/cron/alerts`
+with `Authorization: Bearer $ALERTS_CRON_TOKEN` and `{"through": "<day>"}`.
+The server answers 409 `stale` while it still runs an older database: the step
+retries for up to 45 minutes, then fails without sending anything. It then
+polls `GET /api/cron/alerts` and logs the counts (sent, failed, up to date),
+never an address. A second call in the same week sends nothing new: each
+follow remembers the last corpus day already reported. Without
+`ALERTS_CRON_TOKEN` on the server the route answers 404; without the
+`ALERTS_CRON_TOKEN` secret in the `production` environment the step is skipped.
+
 ### « Suivre mon député » alerts
 
 A signed-in account can follow up to 10 deputies (`GET/POST /api/follows`,
 `DELETE /api/follows/:id`); an anonymous visitor who clicks « Suivre » goes
 through the email form and the follow is applied when the link is opened.
-After each corpus update, send the alerts from `/admin` (section « Alertes »)
-or from the command line:
+The Monday « Refresh data » workflow sends them on its own once Render serves
+the database it just built (see below). They can also be sent from `/admin`
+(section « Alertes ») or from the command line:
 
 ```bash
 cd server
@@ -483,14 +511,59 @@ writes, under `outreach/visuels/`:
 - `groupes/`: one landscape card per group, with the phrase the site itself
   would show.
 
+```bash
+npm run social -- budget
+```
+
+writes the social-media cards of a template under `outreach/reseaux/<template>/`
+(ignored by git), from the analytics database: one PNG per card, its alt
+text (`.alt.txt`, every figure spelled out with the source) and `liens.txt`,
+the page link tagged for Instagram, X and Bluesky. `budget`: the illustrated
+carousel of where 1 000 € of public money come from (five 1080×1350 slides)
+and one 1600×900 image, with the labels of `/budget`. A card the generator
+refuses (figures that do not add up to 1 000 €, text that does not fit,
+a character the fonts lack, anything outside the safe zone) writes nothing
+and prints the reason. The script never posts anything.
+
+```bash
+npx playwright-core install chromium-headless-shell   # once
+npm run social -- question outreach/card.json
+```
+
+`question`: « Une question, une page », a question and the page of the site
+that answers it, as two 1080×1350 slides, a 1080×1920 story and a 1600×900
+image. `card.json` (keep it under `outreach/`) holds the fields of
+`QuestionCard` (`src/social/question.ts`) and `anchor`, the CSS selector of
+the answering block. The page is captured in a headless Chromium (window of
+1 280 px, density 2) driven by `playwright-core`, a dev dependency loaded by
+this command only, never by the server or the tests. The browser is not an
+npm package: the first command downloads Playwright's build of Chromium
+headless shell from Playwright's CDN into `~/.cache/ms-playwright`. On a
+bare Linux it also needs the system libraries listed by
+`npx playwright-core install-deps chromium-headless-shell` (root) and one
+fallback font known to fontconfig. No card when the page does not answer
+200 or the anchor is missing.
+
 Every link carries `utm_source`, `utm_medium` and `utm_campaign`
-(`depute`/`lancement-deputes`, `presse`/`pqr-<dept>`). When the dashboard
-page is opened with them, the server adds one to a per-day total for that
-source, medium and campaign (`campaign_visits`: no address, no cookie, kept
-two years); link previews, crawlers and prefetches are not counted, nor more
-than 10 visits a minute from one address. `/admin`, section « Campagnes »,
-shows the last 90 days. The dashboard then drops the tags from the address
-bar, so a link shared onwards does not inherit the campaign.
+(`depute`/`lancement-deputes`, `presse`/`pqr-<dept>`). When any public page
+(home, dashboard, text, vote and deputy fiches, `/budget` and its missions,
+agenda, Méthode…: an HTML page `server/src/edge-cache.ts` lets the edge keep)
+is opened with them, the server adds one to a per-day total for that source,
+medium, campaign and page path (`campaign_visits`: no address, no cookie, no
+query string, kept two years); link previews, crawlers and prefetches are not
+counted, nor more than 10 visits a minute from one address. Rows counted
+before pages were recorded have an empty page. The read-only view
+`campaign_weeks` totals them per week (starting on Monday), source, medium,
+campaign and page:
+
+```sql
+SELECT week, source, page, SUM(visits) AS visits
+FROM campaign_weeks GROUP BY week, source, page ORDER BY week DESC, visits DESC;
+```
+
+`/admin`, section « Campagnes », shows the last 90 days, also per week and
+page. The dashboard then drops the tags from the address bar, so a link
+shared onwards does not inherit the campaign (the other pages keep them).
 
 Deputies without a page (a recent substitute who has not spoken, the
 President of the Assembly) are listed on the console and left out. The
@@ -508,6 +581,7 @@ Environment (`server/.env`):
 | `EMAIL_DAILY_LIMIT` | Sign-in links sent per 24 hours, all addresses together (default 200) |
 | `SIGNUP_NOTIFY_EMAIL` | Recipient of the new-account notification (no default: empty or `off` disables it) |
 | `ADMIN_EMAILS` | Comma-separated accounts allowed on `/admin` (empty disables it) |
+| `ALERTS_CRON_TOKEN` | Bearer token of `POST /api/cron/alerts`, the same value as the `ALERTS_CRON_TOKEN` secret of the GitHub `production` environment (empty closes the route) |
 | `GEOIP_DB_PATH` | MMDB file for the admin geography (default `server/data/geoip.mmdb`, see `npm run geoip`) |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Optional captcha on the email form (both or neither) |
 | `ANALYTICS_DB_PATH` | Defaults to `analysis_outputs/analytics.sqlite` |
@@ -556,7 +630,11 @@ searches, themes, periods and votes dim seats; they never move them.
 
 **Votes** (« Qui vote quoi ») lists the public votes, newest first, filtered by
 the theme of the toolbar, key votes only (default) or words of the title
-(`GET /api/votes?theme=&cles=1&q=&offset=`). Choosing one
+(`GET /api/votes?theme=&cles=1&q=&offset=`). Each vote carries its pour / contre /
+abstention gauge; `tri=anciens` lists the oldest first, and `tri=serres` or
+`tri=consensuels` sorts by the balance index min(pour, contre) / max(pour, contre)
+(R20, `server/src/balance.ts`), keeping only the votes with at least 30 voters
+unless `tous=1`. Choosing one
 (`/hemicycle?onglet=votes&scrutin=8280`, `GET /api/vote/8280`) colours each
 seat by the deputy's vote: pour, contre, abstention, non-votant, or « n'a pas
 pris part au vote » for a deputy the vote does not list while he or she sat

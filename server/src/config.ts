@@ -63,6 +63,8 @@ export type AppConfig = {
   signupNotifyEmail: string;
   // Signed-in accounts allowed on /admin. Empty disables the admin pages.
   adminEmails: string[];
+  // Bearer token of POST /api/cron/alerts, called by the data refresh workflow. Empty closes the route.
+  alertsCronToken: string;
   geoipPath: string;
   freeRequestLimit: number;
   // Text descriptions are published without a human read (decision of 1 December 2026), each labelled as
@@ -245,6 +247,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     turnstileSecretKey,
     signupNotifyEmail: parseNotifyEmail(env.SIGNUP_NOTIFY_EMAIL),
     adminEmails: parseEmailList(env.ADMIN_EMAILS),
+    alertsCronToken: (env.ALERTS_CRON_TOKEN || "").trim(),
     geoipPath: path.resolve(env.GEOIP_DB_PATH || path.join(dataDir, "geoip.mmdb")),
     freeRequestLimit: Math.max(1, Number(env.FREE_REQUEST_LIMIT || FREE_REQUEST_LIMIT_DEFAULT) || FREE_REQUEST_LIMIT_DEFAULT),
     showUnreviewedTexts: env.TEXTS_SHOW_UNREVIEWED !== "0",

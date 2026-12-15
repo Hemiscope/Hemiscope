@@ -670,6 +670,7 @@ Script reproductible : [`scripts/spike_commission_presence.py`](scripts/spike_co
 - Formules, cas limites et noms à l'écran : `docs/plans/2026-12-03-jauges-et-veille-lobbying.md` § 1. Aucune IA, aucune nouvelle donnée.
 - *Fait quand* : les deux formules et leurs limites sont sur la page Méthode, avec leur version ; chaque jauge montre ses chiffres bruts.
 - À livrer avec le site Hemiscope, avant mi-janvier 2027. Le filtre par thème de l'onglet Textes vient du fil « Filtrer les textes par thème ».
+- **Fait le 11 décembre 2026 : l'onglet Votes** (jauge pour, contre, abstention sur chaque scrutin de la liste, tris « les plus serrés », « les plus consensuels », « les plus récents », « les plus anciens », seuil de 30 votants avec une case pour tout voir, méthode version 1 sur la page Méthode).
 - **Fait le 11 décembre 2026 : l'onglet Textes** (jauge « débattu » de 0 à 100 avec ses trois chiffres bruts, tris « les plus débattus », « les moins débattus », « les plus récents », « les plus anciens », option « exclure le budget », méthode version 1 sur la page Méthode).
 
 **R14. Pédagogie.** **S**
@@ -680,6 +681,7 @@ Script reproductible : [`scripts/spike_commission_presence.py`](scripts/spike_co
 - Journal public `/corrections` (date, élément corrigé, avant / après, origine du signalement).
 - Droit de réponse : un élu se connecte par lien envoyé à son adresse `@assemblee-nationale.fr` ; sa réponse est publiée à côté de la donnée.
 - Mention « Données à jour au … » et version de méthode sur chaque vue ; export CSV de chaque vue.
+- **Fait le 11 décembre 2026 : le script d'export** `scripts/export_reports.py`, qui écrit en CSV les réactions et la parole par député·e et par groupe, les textes votés récemment, les scrutins de la semaine et les données de /budget. Chaque ligne donne la valeur brute, sa définition, sa période, sa source officielle et sa date de calcul ; `definitions.csv` donne chaque définition et la version de méthode. Reste : le téléchargement depuis chaque vue du site.
 
 ### Phase 2. Qui fait quoi (T1 - T2 2027, l'essentiel avant la présidentielle)
 

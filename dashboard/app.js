@@ -85,6 +85,10 @@ const state = {
   voteNumber: null,
   voteKeyOnly: true,
   voteQuery: "",
+  // Order of the list (VOTE_SORT_LABELS) and, for the balance sorts, whether
+  // the votes with few voters are kept.
+  voteSort: "recents",
+  voteAllVoters: false,
   // « Textes » tab: words searched in the titles, and how many texts are shown.
   textQuery: "",
   textsShown: 20,
@@ -1798,6 +1802,7 @@ const POSITION_LABELS = {
   abstention: "Abstention",
   "non-votant": "Non-votant",
   absent: "Absent·e",
+  aucun: "Aucun vote",
 };
 
 function positionBadge(position, prefix = "") {
@@ -3041,6 +3046,20 @@ const VOTE_STATUS_LABELS = {
   "sans-vote": "N'a pas pris part au vote",
   "hors-mandat": "Pas député à cette date",
 };
+// The orders of the list; the balance index is server/src/balance.ts (R20).
+const VOTE_SORT_LABELS = {
+  recents: "Les plus récents",
+  anciens: "Les plus anciens",
+  serres: "Les votes les plus serrés",
+  consensuels: "Les plus consensuels",
+};
+const VOTE_SORT_NOTES = {
+  recents: "du plus récent au plus ancien",
+  anciens: "du plus ancien au plus récent",
+  serres: "du plus serré au plus consensuel (équilibre pour / contre)",
+  consensuels: "du plus consensuel au plus serré (équilibre pour / contre)",
+};
+const isBalanceSort = () => state.voteSort === "serres" || state.voteSort === "consensuels";
 const voteLists = new Map();
 const voteDetails = new Map();
 const voteStatus = new Map();
@@ -3056,6 +3075,12 @@ function voteListKey(offset = 0) {
   }
   if (state.voteQuery.trim()) {
     params.set("q", state.voteQuery.trim());
+  }
+  if (state.voteSort !== "recents") {
+    params.set("tri", state.voteSort);
+  }
+  if (isBalanceSort() && state.voteAllVoters) {
+    params.set("tous", "1");
   }
   if (offset) {
     params.set("offset", String(offset));
@@ -3113,7 +3138,7 @@ async function loadVotes() {
     tasks.push(
       fetchVoteJson(key)
         .then((page) => {
-          voteLists.set(key, { total: page.total, votes: page.votes });
+          voteLists.set(key, { total: page.total, minVoters: page.minVoters || 0, votes: page.votes });
           voteStatus.delete(key);
         })
         .catch(() => voteStatus.set(key, "error")),
@@ -3211,18 +3236,53 @@ function voteCard(vote) {
         <span data-style="width:${((total.contre / sum) * 100).toFixed(2)}%;" class="vote-mark vote-contre"></span>
         <span data-style="width:${((total.abstention / sum) * 100).toFixed(2)}%;" class="vote-mark vote-abstention"></span>
       </div>
-      ${sectionTitle("Position de chaque groupe", "La position majoritaire parmi les membres du groupe qui ont voté ; « Partagé » quand aucune ne l'emporte. Survolez un groupe pour son décompte.")}
+      ${sectionTitle("Position de chaque groupe", "La position majoritaire parmi les membres du groupe qui ont voté ; « Partagé » quand aucune ne l'emporte, « Aucun vote » quand aucun membre n'a voté. Survolez un groupe pour son décompte.")}
       ${voteGroupGrid(vote)}
       ${themes ? `<p class="source-note">Thème : ${themes}</p>` : ""}
       <p class="vote-foot">
         <span>Ne pas voter peut avoir de nombreuses raisons (commission, délégation, mission) : voir la méthode.</span>
-        <span class="vote-foot-links"><a href="/scrutin/${vote.number}">Voir la fiche</a><a href="${escapeHtml(vote.url)}" target="_blank" rel="noopener">Scrutin n° ${vote.number} ↗</a></span>
+        <span class="vote-foot-links"><a class="share-button fiche-link" href="/scrutin/${vote.number}">Voir la fiche du scrutin</a><a href="${escapeHtml(vote.url)}" target="_blank" rel="noopener">Scrutin n° ${vote.number} ↗</a></span>
       </p>
     </article>`;
 }
 
+// The pour / contre / abstention gauge of a vote in the list, each segment next
+// to its label and count. A motion of censure only records the votes for it:
+// no gauge, its count only.
+function voteGauge(vote) {
+  const total = vote.total;
+  if (!total) {
+    return "";
+  }
+  if (vote.type === "MOC") {
+    return `<span class="vote-pick-total">${fmtInt(total.pour)} voix pour la motion de censure</span>`;
+  }
+  const voters = total.pour + total.contre + total.abstention;
+  const width = (count) => ((count / Math.max(1, voters)) * 100).toFixed(2);
+  const segments = [
+    ["pour", total.pour, "pour"],
+    ["contre", total.contre, "contre"],
+    ["abstention", total.abstention, total.abstention > 1 ? "abstentions" : "abstention"],
+  ];
+  const balance = vote.balance
+    ? ` · équilibre pour / contre ${vote.balance.index.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    : "";
+  return `
+      <span class="vote-bar vote-pick-bar" aria-hidden="true">
+        ${segments.map(([status, count]) => `<span data-style="width:${width(count)}%;" class="vote-mark vote-${status}"></span>`).join("")}
+      </span>
+      <span class="vote-pick-total">
+        ${segments
+          .map(
+            ([status, count, label]) =>
+              `<span class="legend-item"><span class="swatch vote-mark vote-${status}"></span>${fmtInt(count)} ${label}</span>`,
+          )
+          .join("")}
+        <span>${plural(voters, "votant", "votants")}${balance}</span>
+      </span>`;
+}
+
 function voteListRow(vote) {
-  const total = vote.total ? `${fmtInt(vote.total.pour)} pour, ${fmtInt(vote.total.contre)} contre` : "";
   return `
     <button type="button" class="vote-pick" data-select-vote="${vote.number}">
       <span class="vote-head">
@@ -3232,7 +3292,7 @@ function voteListRow(vote) {
       </span>
       <span class="vote-pick-title">${escapeHtml(vote.dossier || capitalize(voteTitle(vote)))}</span>
       ${vote.dossier ? `<span class="vote-pick-object">${escapeHtml(capitalize(voteTitle(vote)))}</span>` : ""}
-      <span class="vote-pick-total">${escapeHtml(total)}</span>
+      ${voteGauge(vote)}
     </button>`;
 }
 
@@ -3265,6 +3325,22 @@ function renderVotesPanel() {
         <input type="checkbox" data-vote-key ${state.voteKeyOnly ? "checked" : ""} />
         <span>Votes clés seulement (ensemble d'un texte, motions de censure)</span>
       </label>
+      <label class="field">
+        <span>Trier</span>
+        <select data-vote-sort>
+          ${Object.entries(VOTE_SORT_LABELS)
+            .map(([value, label]) => `<option value="${value}" ${state.voteSort === value ? "selected" : ""}>${escapeHtml(label)}</option>`)
+            .join("")}
+        </select>
+      </label>
+      ${
+        isBalanceSort()
+          ? `<label class="toggle-field">
+        <input type="checkbox" data-vote-all-voters ${state.voteAllVoters ? "checked" : ""} />
+        <span>Inclure les scrutins de moins de 30 votants</span>
+      </label>`
+          : ""
+      }
     </div>`;
   let body = `<p class="source-note loading-note">Chargement des scrutins…</p>`;
   if (list) {
@@ -3273,7 +3349,7 @@ function renderVotesPanel() {
         ? `<button type="button" class="gate-secondary" data-vote-more="true">Afficher plus (${fmtInt(list.total - list.votes.length)} restants)</button>`
         : "";
     body = list.votes.length
-      ? `<p class="source-note">${plural(list.total, "scrutin", "scrutins")}, du plus récent au plus ancien. Choisissez-en un pour voir le vote de chaque député dans l'hémicycle.</p>
+      ? `<p class="source-note">${plural(list.total, "scrutin", "scrutins")}${list.minVoters ? ` d'au moins ${fmtInt(list.minVoters)} votants` : ""}, ${VOTE_SORT_NOTES[state.voteSort]}. Choisissez-en un pour voir le vote de chaque député dans l'hémicycle.${isBalanceSort() ? ` <a href="${METHOD_URL}#equilibre">Comment l'équilibre est calculé</a>` : ""}</p>
          <div class="vote-picks">${list.votes.map(voteListRow).join("")}</div>${more}`
       : note("Aucun scrutin ne correspond.");
   } else if (status === "error") {
@@ -3357,7 +3433,7 @@ function textFinalVote(text) {
     .join("");
   return `
     <div class="text-final-vote">
-      ${sectionTitle("Vote sur l'ensemble du texte", "La position majoritaire parmi les membres de chaque groupe qui ont voté ; « Partagé » quand aucune ne l'emporte.", "h4")}
+      ${sectionTitle("Vote sur l'ensemble du texte", "La position majoritaire parmi les membres de chaque groupe qui ont voté ; « Partagé » quand aucune ne l'emporte, « Aucun vote » quand aucun membre n'a voté.", "h4")}
       <p class="vote-head">
         <span class="vote-date">${escapeHtml(fmtDate(vote.date))}</span>
         ${vote.adopted ? `<span class="vote-result is-adopted">Adopté</span>` : `<span class="vote-result is-rejected">Rejeté</span>`}
@@ -3500,7 +3576,7 @@ function textCard(text) {
     ? `<a href="${escapeHtml(text.url)}" target="_blank" rel="noopener">Fiche du dossier sur assemblee-nationale.fr ↗</a>`
     : "";
   // A text whose dossier is missing from the analytics base has no page.
-  const page = text.hasPage ? `<a href="/texte/${encodeURIComponent(text.uid)}">Voir la fiche</a>` : "";
+  const page = text.hasPage ? `<a class="share-button fiche-link" href="/texte/${encodeURIComponent(text.uid)}">Voir la fiche du texte</a>` : "";
   const link = page || official ? `<span class="vote-foot-links">${page}${official}</span>` : "";
   const meta = [text.procedure, text.domain?.label].filter(Boolean).join(" · ");
   return `
@@ -4255,6 +4331,14 @@ dialogContent.addEventListener("change", handlePanelChange);
 analysisContent.addEventListener("change", (event) => {
   if (event.target.matches("[data-vote-key]")) {
     state.voteKeyOnly = event.target.checked;
+    commit();
+  }
+  if (event.target.matches("[data-vote-sort]") && event.target.value in VOTE_SORT_LABELS) {
+    state.voteSort = event.target.value;
+    commit();
+  }
+  if (event.target.matches("[data-vote-all-voters]")) {
+    state.voteAllVoters = event.target.checked;
     commit();
   }
   if (event.target.matches("[data-text-sort]") && event.target.value in TEXT_SORT_LABELS) {

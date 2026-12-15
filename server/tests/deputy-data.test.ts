@@ -1,0 +1,50 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { startTestApp } from "./helpers.ts";
+
+// What Hemiscope does with the deputies' personal data (GDPR art. 14): a
+// section of the terms, linked from their table of contents and from the
+// method page.
+
+function sectionOf(html: string, id: string): string {
+  return html.match(new RegExp(`<section[^>]*id="${id}"[\\s\\S]*?</section>`))?.[0] || "";
+}
+
+test("the terms explain what is done with the deputies' data", async () => {
+  const { request } = await startTestApp();
+  const terms = await (await request("/conditions")).text();
+  assert.match(terms, /les données que nous traitons \(les vôtres et celles des député·es\) et vos droits\./);
+
+  const toc = terms.match(/<nav aria-label="Sommaire">[\s\S]*?<\/nav>/)?.[0] || "";
+  const entries = toc.match(/<li>[\s\S]*?<\/li>/g) || [];
+  assert.equal(entries.at(-1), '<li><a href="#donnees-deputes">Données des député·es</a></li>', "last entry of the contents");
+
+  const section = sectionOf(terms, "donnees-deputes");
+  assert.ok(section, "the section exists");
+  assert.match(section, /<h2>8\. Données des député·es<\/h2>/);
+  assert.ok(terms.indexOf('id="contenus"') < terms.indexOf('id="donnees-deputes"'), "after section 7");
+  assert.match(section, /<table class="terms-table">/);
+  assert.match(section, /<a href="\/mentions-legales">mentions légales<\/a>/);
+  assert.match(section, /href="\/methode"/);
+  assert.match(section, /RGPD, article 6\.1\.f/);
+  assert.match(section, /RGPD, article 9\.2\.e/);
+  assert.match(section, /RGPD, articles 17\.3\.a et 21/);
+  assert.match(section, /RGPD, article 12\.3/);
+  assert.match(section, /sous 48 heures/);
+  assert.match(section, /<strong>aucune photo<\/strong>/);
+  assert.match(section, /OpenRouter et Anthropic/);
+  assert.match(section, /href="https:\/\/www\.cnil\.fr\/fr\/plaintes"/);
+  assert.match(section, /href="mailto:info@hemiscope\.fr"/);
+  // The private parts of the lawyer's draft stay private.
+  assert.doesNotMatch(section, /registre des traitements|Juriste|à vérifier/i);
+  assert.doesNotMatch(terms, /a-propos#mentions-legales/);
+});
+
+test("the method page sends to the deputies' data section", async () => {
+  const { request } = await startTestApp();
+  const method = await (await request("/methode")).text();
+  assert.match(
+    method,
+    /Les données des député·es sont des données personnelles : ce que nous en faisons et leurs droits sont expliqués\s+dans nos <a href="\/conditions#donnees-deputes">conditions<\/a>\./,
+  );
+});

@@ -23,6 +23,36 @@ test("the vote catalogue lists public votes, newest first, by theme, key votes o
   assert.equal((await app.request("/api/votes?theme=inconnu")).status, 400);
 });
 
+test("the vote catalogue sorts by balance between pour and contre, or by date", async () => {
+  const app = await startTestApp();
+  const numbers = async (query: string) =>
+    ((await (await app.request(`/api/votes?${query}`)).json()).votes as Array<{ number: number }>).map((vote) => vote.number);
+
+  const all = await (await app.request("/api/votes?tri=serres&tous=1")).json();
+  assert.equal(all.total, 5);
+  // 6-6, then 9-3, 11-2 and 12-0; the motion of censure has no index and comes last.
+  assert.deepEqual(all.votes.map((vote: { number: number }) => vote.number), [104, 105, 101, 103, 102]);
+  assert.deepEqual(all.votes[0].balance, { index: 1, abstention: 0, voters: 12 });
+  assert.equal(all.votes[1].balance.index, 0.33);
+  assert.equal(all.votes[4].balance, null);
+
+  assert.deepEqual(await numbers("tri=consensuels&tous=1"), [103, 101, 105, 104, 102]);
+  assert.deepEqual(await numbers("tri=anciens"), [102, 101, 104, 103, 105]);
+  assert.deepEqual(await numbers("tri=recents"), [105, 103, 104, 101, 102]);
+  // Combined with the other filters.
+  assert.deepEqual(await numbers("tri=serres&tous=1&q=mourir"), [104, 105, 101]);
+  assert.deepEqual(await numbers("tri=serres&tous=1&cles=1"), [101, 102]);
+
+  // By default the balance sorts leave out the votes with fewer than 30 voters:
+  // none of the fixture's.
+  const closest = await (await app.request("/api/votes?tri=serres")).json();
+  assert.equal(closest.total, 0);
+  assert.equal(closest.minVoters, 30);
+  assert.equal((await (await app.request("/api/votes?tri=recents")).json()).minVoters, 0);
+
+  assert.equal((await app.request("/api/votes?tri=pires")).status, 400);
+});
+
 test("a vote gives every listed deputy's position and each group's tally", async () => {
   const app = await startTestApp();
   const vote = await (await app.request("/api/vote/101")).json();

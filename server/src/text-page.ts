@@ -1,7 +1,7 @@
 import type { DossierPage, DossierStep, VoteKind, VotePage } from "./analytics.ts";
 import type { DashboardBundle } from "./data.ts";
 import {
-  agree, aiNotice, aiQuotesNotice, breadcrumbLd, frenchDate, hemicycleSvg, icon, iconSprite, notFoundPage, pageHead, resultBar,
+  agree, aiNotice, aiQuotesNotice, breadcrumbLd, frenchDate, groupPositionLabel, hemicycleSvg, icon, iconSprite, notFoundPage, pageHead, resultBar,
   sourcesSection, voteSprite, type Seat,
 } from "./fiche-parts.ts";
 import type { CourtMention } from "./budget-data.ts";
@@ -187,10 +187,11 @@ export function laneLabel(step: { chamber: DossierStep["chamber"]; title: string
 
 function stepHtml(step: DossierStep, column: number): string {
   const range = step.end ? `${time(step.date, { short: true })} au ${time(step.end, { short: true })}` : time(step.date, { short: true });
-  const when = step.current ? `${range}, vous êtes ici` : range;
+  const when = step.current ? `${range}, vous êtes ici` : step.planned ? `${range}, à venir` : range;
   const vote = step.voteNumber ? `${step.detail ? ". " : ""}<a href="/scrutin/${step.voteNumber}">Le vote</a>` : "";
   const result = step.detail || vote ? `<span class="stp__res">${escapeHtml(step.detail)}${vote}</span>` : "";
-  return `<div class="stp lane-${laneOf(step.chamber)} stp--c${column}${step.current ? " stp--now" : ""}"><span class="stp__dot"></span>`
+  const state = step.current ? " stp--now" : step.planned ? " stp--planned" : "";
+  return `<div class="stp lane-${laneOf(step.chamber)} stp--c${column}${state}"><span class="stp__dot"></span>`
     + `<span class="stp__lane">${laneLabel(step)}</span><span class="stp__when">${when}</span>`
     + `<span class="stp__what">${escapeHtml(step.title)}</span>${result}</div>`;
 }
@@ -358,7 +359,7 @@ function quoteFigure(item: Quote, cls: string): string {
 function groupVote(party: string, vote: GroupVote | null): string {
   if (!vote || !vote.positions.has(party)) return "";
   const position = vote.positions.get(party) || "";
-  const label = position ? `${mark(position)}<b>${capitalise(position)}</b>` : "<b>Partagé</b>";
+  const label = `${position && position !== "aucun" ? mark(position) : ""}<b>${groupPositionLabel(position)}</b>`;
   return `<span class="gvote">Vote le ${escapeHtml(frenchDate(vote.date, { short: true }))}&nbsp;: ${label}</span>`;
 }
 

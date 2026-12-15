@@ -23,7 +23,7 @@ import {
   type WordingKey,
   type WordingSubject,
 } from "./flavor.ts";
-import { frenchDate, majorityThreshold, voteLabel, type VoteCounts, type VotePosition } from "./fiche-parts.ts";
+import { frenchDate, majorityThreshold, voteLabel, type GroupPosition, type VoteCounts, type VotePosition } from "./fiche-parts.ts";
 import {
   BudgetData,
   courtCitationsPublished,
@@ -33,6 +33,7 @@ import {
   type CourtMention,
   type MissionPage,
 } from "./budget-data.ts";
+import { BALANCE_MIN_VOTERS, balanceOf, balanceOrderSql, votersSql } from "./balance.ts";
 import { DEBATE_METHOD_VERSION, debateScores, isBudgetText } from "./debate.ts";
 import { applauseGivers, leaders, CAMP_LEADERS, CAMP_ORDER, CAMPS, type ApplauseCell, type Leader, type Leaders } from "./palmares.ts";
 
@@ -68,6 +69,9 @@ const FICHE_CACHE_LIMIT = 2000;
 // few milliseconds. 300 of them keep a crawl from recomputing a page it just served, in about
 // 36 MB, where the 2,000 entries of the fiche cache would have held about 240 MB.
 export const VOTE_PAGE_CACHE_LIMIT = 300;
+
+export const VOTE_SORTS = ["recents", "anciens", "serres", "consensuels"] as const;
+export type VoteSort = (typeof VOTE_SORTS)[number];
 
 export type ThemeCatalogEntry = { id: string; label: string; type: string; parent: string | null; committee: string };
 
@@ -132,7 +136,7 @@ export type VotePage = {
   themes: Array<{ id: string; label: string }>;
   counts: VoteCounts;
   threshold: number;
-  groups: Array<{ party: string; pour: number; contre: number; abstention: number; nonVotants: number; position: "pour" | "contre" | "abstention" | "" }>;
+  groups: Array<{ party: string; pour: number; contre: number; abstention: number; nonVotants: number; position: GroupPosition }>;
   seats: Array<{ id: string; name: string; party: string; seat: number | null; position: VotePosition }>;
   dossier: { uid: string; title: string; reading: string; promulgated: string } | null;
   sameDay: Array<{ number: number; label: string; adopted: boolean; pour: number; contre: number; abstention: number }>;
@@ -149,6 +153,8 @@ export type DossierStep = {
   detail: string;
   voteNumber: number | null;
   current: boolean;
+  // On the agenda of a day after the data: told « à venir », never as done.
+  planned: boolean;
 };
 // What a vote puts to the chamber, for « sur les articles, les amendements... »: read from its
 // official title, whose typos (« l'amendemement », « l'aticle ») are those of the source.
@@ -816,14 +822,19 @@ export class Analytics {
       isKey: Boolean(vote.is_key),
       dossier: vote.dossier_title,
       total: counts._total || null,
+      balance: balanceOf(counts._total, vote.vote_type),
       groups,
       url: voteUrl(vote.number),
     };
   }
 
-  // The « Votes » tab: public votes, newest first, by theme, key votes only or
-  // matching words of their title or text.
-  voteList(options: { theme?: string; keyOnly?: boolean; query?: string; offset?: number; limit?: number } = {}) {
+  // The « Votes » tab: public votes, newest first (or oldest first, or by
+  // balance between pour and contre, see balance.ts), by theme, key votes only
+  // or matching words of their title or text. The balance sorts leave out the
+  // votes with fewer than BALANCE_MIN_VOTERS voters unless allVoters is set.
+  voteList(
+    options: { theme?: string; keyOnly?: boolean; query?: string; sort?: VoteSort; allVoters?: boolean; offset?: number; limit?: number } = {},
+  ) {
     const where: string[] = [];
     const params: SQLInputValue[] = [];
     if (options.keyOnly) {
@@ -837,14 +848,26 @@ export class Analytics {
       where.push("(title LIKE ? OR dossier_title LIKE ?)");
       params.push(`%${word}%`, `%${word}%`);
     }
+    const sort = options.sort || "recents";
+    const byBalance = sort === "serres" || sort === "consensuels";
+    const minVoters = byBalance && !options.allVoters ? BALANCE_MIN_VOTERS : 0;
+    if (minVoters) {
+      where.push(`${votersSql} >= ?`);
+      params.push(minVoters);
+    }
+    const order = byBalance
+      ? `${balanceOrderSql(sort)}, date DESC, number DESC`
+      : sort === "anciens"
+        ? "date ASC, number ASC"
+        : "date DESC, number DESC";
     const clause = where.length ? `WHERE ${where.join(" AND ")}` : "";
     const limit = Math.min(Math.max(options.limit || 30, 1), 100);
     const offset = Math.max(options.offset || 0, 0);
     const total = (this.db.prepare(`SELECT COUNT(*) AS n FROM votes ${clause}`).get(...params) as { n: number }).n;
     const rows = this.db
-      .prepare(`SELECT * FROM votes ${clause} ORDER BY date DESC, number DESC LIMIT ? OFFSET ?`)
+      .prepare(`SELECT * FROM votes ${clause} ORDER BY ${order} LIMIT ? OFFSET ?`)
       .all(...params, limit, offset) as VoteRow[];
-    return { total, offset, votes: rows.map((vote) => ({ ...this.voteSummary(vote), themes: this.voteThemes(vote.vid) })) };
+    return { total, offset, minVoters, votes: rows.map((vote) => ({ ...this.voteSummary(vote), themes: this.voteThemes(vote.vid) })) };
   }
 
   // The home page's "latest key vote": the newest vote on a whole text or
@@ -973,7 +996,7 @@ export class Analytics {
         contre,
         abstention,
         nonVotants: Math.max(slots - pour - contre - abstention, 0),
-        position: position === "pour" || position === "contre" || position === "abstention" ? position : "",
+        position: position === "pour" || position === "contre" || position === "abstention" || position === "aucun" ? position : "",
       });
       seats.push(...list);
       seated += list.length;
@@ -1132,6 +1155,9 @@ export class Analytics {
       const [prefix, ...rest] = step.code.split("-");
       return { ...step, prefix, kind: rest.join("-") };
     });
+    // The data tell what happened up to the day they were built (or today, if the clock is behind):
+    // a later date is only on the agenda.
+    const asOf = [this.meta.builtOn || today, today].sort()[0];
     const range = (dates: string[]) => {
       const sorted = [...dates].sort();
       return { date: sorted[0], end: sorted[sorted.length - 1] !== sorted[0] ? sorted[sorted.length - 1] : "" };
@@ -1148,7 +1174,7 @@ export class Analytics {
       const others = cosigners.length ? `${cosigners.length} cosignataire${cosigners.length > 1 ? "s" : ""}` : "";
       built.push({
         chamber: chamberOf(filing.chamber), date: filing.date, end: "", title: "Dépôt",
-        detail: names ? `Par ${names}${others ? ` et ${others}` : ""}` : "", voteNumber: null, current: false, phase: "depot", reading: "",
+        detail: names ? `Par ${names}${others ? ` et ${others}` : ""}` : "", voteNumber: null, current: false, planned: false, phase: "depot", reading: "",
       });
     }
     const meetingsOf = new Map<string, typeof stepRows>();
@@ -1160,7 +1186,7 @@ export class Analytics {
       const days = `${meetings.length} réunion${meetings.length > 1 ? "s" : ""}`;
       built.push({
         chamber: chamberOf(meetings[0].chamber), ...range(meetings.map((meeting) => meeting.date)), title: "Commission",
-        detail: report ? `${days}, rapport déposé le ${frenchDate(report)}` : days, voteNumber: null, current: false, phase: "commission", reading: "",
+        detail: report ? `${days}, rapport déposé le ${frenchDate(report)}` : days, voteNumber: null, current: false, planned: false, phase: "commission", reading: "",
       });
     }
     const sittings = new Map<string, { chamber: "AN" | "SN"; prefix: string; dates: string[] }>();
@@ -1188,29 +1214,32 @@ export class Analytics {
       built.push({
         chamber: sitting.chamber, date, end, title: reading ? `${reading} ${place}` : sitting.chamber === "AN" ? "Séance" : "Séance au Sénat",
         detail: decisive && result ? `${decisive.adopted ? "Adopté" : "Rejeté"}, ${result.pour} voix pour, ${result.contre} contre` : "",
-        voteNumber: decisive ? decisive.number : null, current: false, phase: "seance", reading,
+        voteNumber: decisive ? decisive.number : null, current: false, planned: false, phase: "seance", reading,
       });
     }
     if (cmpDates.length) {
       built.push({
-        chamber: "CMP", ...range(cmpDates), title: "Commission mixte paritaire", detail: "", voteNumber: null, current: false, phase: "cmp", reading: "",
+        chamber: "CMP", ...range(cmpDates), title: "Commission mixte paritaire", detail: "", voteNumber: null, current: false, planned: false, phase: "cmp", reading: "",
       });
     }
     if (row.cc_referral || row.cc_decision) {
       const start = row.cc_referral || row.cc_decision;
       built.push({
         chamber: "CC", date: start, end: row.cc_decision && row.cc_decision !== start ? row.cc_decision : "",
-        title: "Conseil constitutionnel", detail: row.cc_decision_label, voteNumber: null, current: false, phase: "cc", reading: "",
+        title: "Conseil constitutionnel", detail: row.cc_decision_label, voteNumber: null, current: false, planned: false, phase: "cc", reading: "",
       });
     }
     if (row.promulgated) {
       built.push({
-        chamber: "CC", date: row.promulgated, end: "", title: "Promulgation", detail: "", voteNumber: null, current: false, phase: "promulgation", reading: "",
+        chamber: "CC", date: row.promulgated, end: "", title: "Promulgation", detail: "", voteNumber: null, current: false, planned: false, phase: "promulgation", reading: "",
       });
     }
     built.sort((a, b) => a.date.localeCompare(b.date) || PHASE_RANK[a.phase] - PHASE_RANK[b.phase]);
-    if (built.length) built[built.length - 1].current = true;
+    for (const step of built) step.planned = step.date > asOf;
+    const held = built.filter((step) => !step.planned);
+    if (held.length) held[held.length - 1].current = true;
     const last = built[built.length - 1];
+    const coming = built.find((step) => step.planned);
     const steps: DossierStep[] = built.map(({ phase: _phase, reading: _reading, ...step }) => step);
 
     // Where it stands, and what comes next.
@@ -1225,7 +1254,8 @@ export class Analytics {
     if (row.promulgated) {
       status = { label: "Promulgué", date: row.promulgated, isLaw: true, rejected: false };
     } else if (last) {
-      const when = last.end || last.date;
+      // A step still under way on the data day is dated by its first day, never by a day to come.
+      const when = last.end && last.end > asOf ? last.date : last.end || last.date;
       if (last.phase === "cc") {
         status = row.cc_decision
           ? { label: "Examiné par le Conseil constitutionnel", date: row.cc_decision, isLaw: false, rejected: false }
@@ -1252,6 +1282,19 @@ export class Analytics {
       } else {
         status = { label: `Déposé ${last.chamber === "SN" ? "au Sénat" : "à l'Assemblée"}`, date: when, isLaw: false, rejected: false };
         next = { title: "Examen en commission", detail: "Une commission l'examine avant la séance." };
+      }
+      // A step on the agenda is where the text stands: told as planned, on the day it is set for.
+      if (coming) {
+        const place = coming.chamber === "SN" ? "au Sénat" : "à l'Assemblée";
+        const label =
+          coming.phase === "seance"
+            ? `Examen prévu ${place}${inReading(coming)}`
+            : coming.phase === "commission"
+              ? `Examen prévu en commission ${place}`
+              : coming.phase === "cmp"
+                ? "Réunion prévue de la commission mixte paritaire"
+                : `Étape prévue : ${coming.title}`;
+        status = { label, date: coming.date, isLaw: false, rejected: false };
       }
     }
 
@@ -1650,7 +1693,10 @@ export class Analytics {
     const ranked = (["pour", "contre", "abstention"] as const)
       .map((key) => [Number(group[key] || 0), key] as const)
       .sort((a, b) => b[0] - a[0]);
-    if (ranked[0][0] === 0 || ranked[0][0] === ranked[1][0]) {
+    if (ranked[0][0] === 0) {
+      return "aucun";
+    }
+    if (ranked[0][0] === ranked[1][0]) {
       return "";
     }
     return ranked[0][1];

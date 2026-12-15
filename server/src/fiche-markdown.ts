@@ -11,7 +11,7 @@ import {
   ACTIVITY_LEAD, activityTexts, bundled, DEPUTY_COURT_TITLE, DEPUTY_QUESTIONS, deputyCourtLead, deviationsLead, hasDeputyCourt, type DeputyCourt, displayName, groupPosition, officialUrl, percent, seatLayout,
   talkTexts, voiceOf,
 } from "./deputy-page.ts";
-import { agree, frenchDate, type VotePosition } from "./fiche-parts.ts";
+import { agree, frenchDate, groupPositionLabel, type VotePosition } from "./fiche-parts.ts";
 import {
   chamberGroups, COURT_METHOD, COURT_TITLE, CRTC_LABEL, courtLead, cosignersLine, debateLead, hasCourtSection, hasMissionsSection, MISSIONS_INDEX,
   MISSIONS_LEAD, MISSIONS_TITLE, type TextExtras, debateQuestions, debateTitle, finalReading, GOVERNMENT_AUTHOR, laneLabel, nextLane, PATH_LEAD,
@@ -145,7 +145,7 @@ export function voteMarkdown(page: VotePage, context: MarkdownContext): string {
       ["Groupe", "Position du groupe", "Pour", "Contre", "Abstentions", "N'ont pas voté"],
       page.groups.map((group) => [
         groupName(partyOf(parties, group.party)),
-        group.position ? capitalise(group.position) : "Partagé",
+        groupPositionLabel(group.position),
         String(group.pour), String(group.contre), String(group.abstention), String(group.nonVotants),
       ]),
     ),
@@ -246,7 +246,7 @@ function pathMarkdown(page: DossierPage, baseURL: string): string {
     const range = isDay(step.date)
       ? (step.end && isDay(step.end) ? `du ${frenchDate(step.date)} au ${frenchDate(step.end)}` : `le ${frenchDate(step.date)}`)
       : "";
-    const when = [range, step.current ? "vous êtes ici" : ""].filter(Boolean).join(", ");
+    const when = [range, step.current ? "vous êtes ici" : step.planned ? "à venir" : ""].filter(Boolean).join(", ");
     const detail = [step.detail ? markdownText(step.detail) : "", step.voteNumber ? link("Le vote", `${baseURL}/scrutin/${step.voteNumber}`) : ""].filter(Boolean).join(". ");
     return `- **${laneLabel(step)}**${when ? `, ${when}` : ""} : ${markdownText(step.title)}${detail ? `. ${detail}` : ""}`;
   });
@@ -297,8 +297,7 @@ function groupsMarkdown(page: DossierPage, context: MarkdownContext, parties: Ma
   const positions = new Map((finalVote?.groups || []).map((group) => [group.party, group.position]));
   const voteOf = (party: string) => {
     if (!finalVote || !positions.has(party)) return "";
-    const position = positions.get(party);
-    return position ? capitalise(position) : "Partagé";
+    return groupPositionLabel(positions.get(party) || "");
   };
   const voteNote = finalVote ? `, à côté du vote du groupe le ${frenchDate(finalVote.date)}` : "";
   const headers = ["Groupe", "Sièges", ...(finalVote ? [`Vote du groupe le ${frenchDate(finalVote.date)}`] : [])];

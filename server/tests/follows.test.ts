@@ -158,3 +158,97 @@ test("admins preview the next alerts and see the most followed deputies", async 
   assert.equal((await send.json()).error, "mailer_missing");
   assert.equal((await reader.request("/api/admin/alerts")).status, 404);
 });
+
+// The Monday data refresh sends the alerts once the server runs the new
+// corpus: a machine token, no admin session.
+const CRON_TOKEN = "cron-token-for-tests-0123456789abcdef";
+
+async function cronApp(t: import("node:test").TestContext, env: Record<string, string> = { ALERTS_CRON_TOKEN: CRON_TOKEN }) {
+  const started = await startTestApp({}, env);
+  const reader = started.client(ownIp());
+  await reader.signIn("cron-fan@example.org");
+  await follow(reader.request, BOB);
+  started.db.prepare("UPDATE follows SET notified_through = '2025-01-31'").run();
+  // Sign-in links are shown on screen without a mailer: switch it on afterwards.
+  Object.assign(started.config, { hasMailer: true, resendApiKey: "re_test", emailFrom: "Hemiscope <alertes@example.org>" });
+  const sent: string[] = [];
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    assert.equal(String(input), "https://api.resend.com/emails");
+    sent.push(JSON.parse(String(init?.body)).to);
+    return new Response("{}", { status: 200 });
+  });
+  const machine = started.client();
+  const through = openAnalytics(started.config.analyticsPath)?.meta.lastDate || "";
+  const post = (body: unknown, token = CRON_TOKEN) =>
+    machine.request("/api/cron/alerts", {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  const status = async (token = CRON_TOKEN) => machine.request("/api/cron/alerts", { headers: { authorization: `Bearer ${token}` } });
+  async function finished() {
+    for (let i = 0; i < 100; i += 1) {
+      const job = (await (await status()).json()).job;
+      if (job?.finishedAt) {
+        return job;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    throw new Error("the alert job never finished");
+  }
+  return { started, machine, sent, through, post, status, finished };
+}
+
+test("the cron token sends the alerts once, and reports them without any address", async (t) => {
+  const { sent, through, post, finished } = await cronApp(t);
+  assert.ok(through);
+
+  const first = await post({ through });
+  assert.equal(first.status, 200);
+  const job = await finished();
+  assert.equal(job.startedBy, "cron");
+  assert.equal(job.run.sent, 1);
+  assert.equal(job.run.failed, 0);
+  assert.equal(job.run.through, through);
+  assert.deepEqual(sent, ["cron-fan@example.org"]);
+  assert.doesNotMatch(JSON.stringify(job), /@/, "the public Actions log never shows an address");
+
+  assert.equal((await post({ through })).status, 200);
+  const again = await finished();
+  assert.equal(again.run.sent, 0);
+  assert.equal(again.run.upToDate, 1);
+  assert.equal(sent.length, 1, "a second call in the same week sends no duplicate");
+});
+
+test("the cron route refuses an older corpus than the one just built", async (t) => {
+  const { sent, through, post, status } = await cronApp(t);
+  const ahead = await post({ through: "2999-12-31" });
+  assert.equal(ahead.status, 409);
+  assert.deepEqual(await ahead.json(), { error: "stale", through });
+  assert.equal((await post({})).status, 400, "the expected corpus day is required");
+  assert.equal((await (await status()).json()).job, null);
+  assert.equal(sent.length, 0);
+});
+
+test("the cron route is a 404 without the right token or without ALERTS_CRON_TOKEN", async (t) => {
+  const open = await cronApp(t);
+  assert.equal((await open.post({ through: open.through }, "wrong")).status, 404);
+  assert.equal((await open.post({ through: open.through }, "")).status, 404);
+  assert.equal((await open.status("wrong")).status, 404);
+  const anonymous = await open.machine.request("/api/cron/alerts", { method: "POST" });
+  assert.equal(anonymous.status, 404);
+
+  const closed = await cronApp(t, {});
+  assert.equal((await closed.post({ through: closed.through }, "")).status, 404);
+  assert.equal((await closed.post({ through: closed.through })).status, 404);
+  assert.equal((await closed.status()).status, 404);
+  assert.equal(open.sent.length + closed.sent.length, 0);
+});
+
+test("the cron route says so when no mailer is configured", async (t) => {
+  const { started, through, post } = await cronApp(t);
+  started.config.hasMailer = false;
+  const response = await post({ through });
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error, "mailer_missing");
+});
