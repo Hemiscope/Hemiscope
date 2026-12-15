@@ -91,8 +91,12 @@ def load_jsonl(path: Path) -> list[dict[str, str]]:
         return [json.loads(line) for line in handle if line.strip()]
 
 
-def cr_url(session_uid: str) -> str:
-    return CR_URL.format(session=session_uid) if session_uid else ""
+def cr_url(session_uid: str, anchor: str = "") -> str:
+    """The sitting's report, opened at the speech when its paragraph anchor is known."""
+    if not session_uid:
+        return ""
+    url = CR_URL.format(session=session_uid)
+    return f"{url}#{anchor}" if anchor.isdigit() else url
 
 
 # -- lexicon ---------------------------------------------------------------
@@ -479,6 +483,7 @@ def attribute(
             "speech_id": speech.raw["speech_id"],
             "date": speech.raw.get("date", ""),
             "session_uid": speech.raw.get("session_uid", ""),
+            "anchor": speech.raw.get("anchor", ""),
             "acteur_id": speech.raw.get("acteur_id", ""),
             "politician_id": speech.person_id,
             "speaker": speech.speaker,
@@ -544,7 +549,7 @@ def excerpt_record(item: dict[str, object]) -> dict[str, object]:
         "debate": item["debate_title"],
         "dossier": item["dossier_title"],
         "method": item["method"],
-        "url": cr_url(str(item["session_uid"])),
+        "url": cr_url(str(item["session_uid"]), str(item.get("anchor") or "")),
     }
 
 
