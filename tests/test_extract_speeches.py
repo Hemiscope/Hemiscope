@@ -112,6 +112,14 @@ class AgendaContextTests(unittest.TestCase):
         self.assertEqual(falorni["bill_number"], "1100")
         self.assertEqual(falorni["article"], "")
 
+    def test_anchor_is_the_first_paragraph_of_the_speech(self) -> None:
+        # The report page gives each paragraph its id_syceron as HTML id: the link
+        # must open the speech itself, not the top of a sitting with several texts.
+        by_speaker = {record["speaker"]: record for record in self.records()}
+        self.assertEqual(by_speaker["Mme Justine Gruet"]["anchor"], "110")
+        self.assertEqual(by_speaker["M. Olivier Falorni"]["anchor"], "210")
+        self.assertEqual(by_speaker["Mme Astrid Panosyan-Bouvet"]["anchor"], "")
+
 
 if __name__ == "__main__":
     unittest.main()

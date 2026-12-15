@@ -49,11 +49,11 @@ def build_fixture(path: Path) -> None:
         (6, 5, "RN", "2026-12-01", "S1", 7),
     ]
     db.executemany(
-        "INSERT INTO speeches VALUES (?, ?, ?, ?, ?, substr(?, 1, 7), ?, 'Débat', '', '', ?, ?)",
+        "INSERT INTO speeches VALUES (?, ?, ?, ?, ?, substr(?, 1, 7), ?, 'Débat', '', '', ?, ?, '')",
         [(sid, f"sp{sid}", pid, party, date, date, session, words, words) for sid, pid, party, date, session, words in speeches],
     )
     db.executemany(
-        "INSERT INTO interruptions VALUES (?, ?, ?, ?, ?, 'Débat', 'Très bien !', 'très bien', 2, 1)",
+        "INSERT INTO interruptions VALUES (?, ?, ?, ?, ?, 'Débat', 'Très bien !', 'très bien', 2, 1, '')",
         [
             (1, 1, "RN", "2026-12-01", "S1"),
             (2, 1, "RN", "2026-12-03", "S3"),  # a sitting where Anne only interrupted
@@ -62,7 +62,7 @@ def build_fixture(path: Path) -> None:
         ],
     )
     db.executemany(
-        "INSERT INTO reactions VALUES (?, ?, ?, ?, 'S1', 'Débat', ?, 'q', 'q', 'd', ?, ?)",
+        "INSERT INTO reactions VALUES (?, ?, ?, ?, 'S1', 'Débat', ?, 'q', 'q', 'd', ?, ?, '')",
         [
             (1, 1, "RN", "2026-12-01", "applaudissement", "RN,UDR", 0),  # own camp
             (2, 1, "RN", "2026-12-01", "applaudissement", "EPR", 1),  # other camp

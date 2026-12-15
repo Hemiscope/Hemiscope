@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { Analytics, PeriodError, VOTE_PAGE_CACHE_LIMIT, voteKind } from "../src/analytics.ts";
+import { Analytics, PeriodError, reportUrl, VOTE_PAGE_CACHE_LIMIT, voteKind } from "../src/analytics.ts";
 import { median, rankAmong, wordingStandouts, WORDING_KEYS } from "../src/flavor.ts";
 import { ALICES, BOB, CARLA } from "./analytics-fixture.ts";
 import { analyticsFixturePath, phantomDeputiesFixture, PLANNED, plannedDossierFixture, REJECTED, rejectedDossierFixture } from "./helpers.ts";
@@ -710,6 +710,49 @@ test("a dossier rejected on its latest vote has no next step", () => {
   assert.deepEqual(page.status, { label: "Rejeté par l'Assemblée en première lecture", date: "2025-04-10", isLaw: false, rejected: true });
   assert.equal(page.next, null);
   rejected.close();
+});
+
+test("report links open the speech itself, not the top of the sitting", () => {
+  // A sitting often debates several texts: without the paragraph anchor the link
+  // lands on the first item of the day (bug seen on hemiscope.fr, 15 Dec 2026).
+  const report = "https://www.assemblee-nationale.fr/dyn/17/comptes-rendus/seance/";
+  assert.equal(reportUrl("CRSANR5L17S2027O1N095", "4256684"), `${report}CRSANR5L17S2027O1N095#4256684`);
+  assert.equal(reportUrl("CRSANR5L17S2027O1N095"), `${report}CRSANR5L17S2027O1N095`);
+  assert.equal(reportUrl("CRSANR5L17S2027O1N095", "x\"><script>"), `${report}CRSANR5L17S2027O1N095`);
+  assert.equal(reportUrl("", "4256684"), "");
+
+  const description = analytics.dossier("DLR5L17N1", { showUnreviewed: false })?.description;
+  assert.equal(description?.provides[0].url, `${report}CRSANR5L17S2025O1N113#9013`);
+  assert.ok(description?.groups[0].these[0].url.endsWith("#9016"));
+
+  const person = analytics.politician(ALICES[0], analytics.period());
+  assert.ok(person?.flavor);
+  assert.equal(person.flavor.interruptions.favorites[0].url, `${report}SES-A3#6003`);
+  assert.equal(person.flavor.applause?.moments[0].url, `${report}SES-A2#8002`);
+  assert.equal(person.flavor.named[0].url, `${report}SES-M2#7002`);
+  assert.ok(person.excerpts.length > 0);
+  assert.ok(person.excerpts.every((excerpt) => /#9\d{3}$/.test(excerpt.url)));
+  const page = analytics.deputyPage(ALICES[0]);
+  assert.ok(page && page.debates.length > 0);
+  assert.ok(page.debates.every((debate) => /#9\d{3}$/.test(debate.url)));
+});
+
+test("a database built before the anchors still links to the sitting", () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "hemiscope-no-anchor-"));
+  const file = path.join(dir, "analytics.sqlite");
+  copyFileSync(analyticsFixturePath(), file);
+  const db = new DatabaseSync(file);
+  for (const table of ["speeches", "interruptions", "reactions", "mentions"]) {
+    db.exec(`ALTER TABLE ${table} DROP COLUMN anchor`);
+  }
+  db.close();
+  const old = new Analytics(file);
+  const description = old.dossier("DLR5L17N1", { showUnreviewed: false })?.description;
+  assert.equal(description?.provides[0].url, "https://www.assemblee-nationale.fr/dyn/17/comptes-rendus/seance/CRSANR5L17S2025O1N113");
+  const person = old.politician(ALICES[0], old.period());
+  assert.ok(person?.flavor);
+  assert.ok(!person.flavor.interruptions.favorites[0].url.includes("#"));
+  assert.ok(old.deputyPage(ALICES[0])?.debates.every((debate) => !debate.url.includes("#")));
 });
 
 test("a step dated after the data is told as planned, not as done", () => {

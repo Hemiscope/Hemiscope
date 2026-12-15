@@ -264,7 +264,7 @@ test("deputy page shows mentions without any rank", () => withCitations("1", asy
   positions.forEach((position, index) => assert.ok(position > 0, quotes[index]));
   assert.deepEqual([...positions].sort((a, b) => a - b), positions, "newest first");
   assert.match(section, /<time datetime="2025-06-02">/);
-  assert.match(section, /href="https:\/\/www\.assemblee-nationale\.fr\/dyn\/17\/comptes-rendus\/seance\/CRSANR5L17S2025O1N118"/);
+  assert.match(section, /href="https:\/\/www\.assemblee-nationale\.fr\/dyn\/17\/comptes-rendus\/seance\/CRSANR5L17S2025O1N118#9018"/);
   assert.doesNotMatch(section, /classement|rang|le plus|la plus|meilleur|pire|record/i);
   assertSemantic(html);
   const alice = await page(ALICE);

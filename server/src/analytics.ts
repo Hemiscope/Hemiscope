@@ -258,8 +258,15 @@ const DEPUTY_FINAL_VOTES = 5;
 const DEPUTY_DEVIATIONS = 3;
 const DEPUTY_DEBATES = 4;
 
-export function reportUrl(sessionUid: string): string {
-  return sessionUid ? `${REPORT_URL}${encodeURIComponent(sessionUid)}` : "";
+// The report of a sitting, opened at one paragraph when its anchor is known. The
+// anchor is the paragraph's id_syceron, which the report page uses as HTML id: a
+// sitting often debates several texts, and its top is the first one of the day.
+export function reportUrl(sessionUid: string, anchor = ""): string {
+  if (!sessionUid) {
+    return "";
+  }
+  const page = `${REPORT_URL}${encodeURIComponent(sessionUid)}`;
+  return /^\d+$/.test(anchor) ? `${page}#${anchor}` : page;
 }
 
 export function voteUrl(number: number): string {
@@ -349,6 +356,8 @@ export class Analytics {
   private readonly hasTexts: boolean;
   private readonly hasDescriptions: boolean;
   private readonly hasGroupPositions: boolean;
+  // Tables that carry the paragraph anchor of the report (databases built before it have none).
+  private readonly anchored: Set<string>;
   // Databases built before text themes file a text only under its domain and its votes' themes.
   private readonly hasTextThemes: boolean;
   private readonly budget: BudgetData;
@@ -393,7 +402,14 @@ export class Analytics {
     this.hasGroupPositions =
       this.hasDescriptions &&
       (this.db.prepare("PRAGMA table_info(text_descriptions)").all() as Array<{ name: string }>).some((column) => column.name === "groups");
-    this.budget = new BudgetData(this.db, reportUrl, {
+    this.anchored = new Set(
+      ["speeches", "interruptions", "reactions", "mentions"].filter(
+        (name) =>
+          tables.has(name) &&
+          (this.db.prepare(`PRAGMA table_info(${name})`).all() as Array<{ name: string }>).some((column) => column.name === "anchor"),
+      ),
+    );
+    this.budget = new BudgetData(this.db, reportUrl, this.anchorOf("speeches", "s"), {
       recommendationsPublished: options.courtRecommendationsPublished ?? courtRecommendationsPublished(),
       citationsPublished: options.courtCitationsPublished ?? courtCitationsPublished(),
     });
@@ -621,7 +637,8 @@ export class Analytics {
       : "";
     const rows = this.db
       .prepare(
-        `SELECT s.speech_id AS speechId, s.date, s.session_uid AS sessionUid, s.debate_title AS debate,
+        `SELECT s.speech_id AS speechId, s.date, s.session_uid AS sessionUid, ${this.anchorOf("speeches", "s")} AS anchor,
+                s.debate_title AS debate,
                 s.party, p.id AS politicianId, p.name AS speaker, ta.theme, ta.excerpt, ta.method,
                 ta.dossier_title AS dossier
          FROM theme_attributions ta
@@ -659,7 +676,7 @@ export class Analytics {
       theme: row.theme,
       method: row.method,
       snippet: row.excerpt,
-      url: reportUrl(row.sessionUid),
+      url: reportUrl(row.sessionUid, row.anchor),
     }));
   }
 
@@ -1311,10 +1328,12 @@ export class Analytics {
         )
         .get(text.tid) as { provides: string; questions: string; groups: string; generatedOn: string; review: string } | undefined;
       if (found && (found.review === "approved" || showUnreviewed)) {
-        const lookup = this.db.prepare("SELECT session_uid AS sessionUid FROM speeches WHERE speech_id = ?");
+        const lookup = this.db.prepare(
+          `SELECT session_uid AS sessionUid, ${this.anchorOf("speeches")} AS anchor FROM speeches WHERE speech_id = ?`,
+        );
         const urlOf = (speechId: unknown) => {
-          const speech = speechId ? (lookup.get(String(speechId)) as { sessionUid: string } | undefined) : undefined;
-          return speech ? reportUrl(speech.sessionUid) : "";
+          const speech = speechId ? (lookup.get(String(speechId)) as { sessionUid: string; anchor: string } | undefined) : undefined;
+          return speech ? reportUrl(speech.sessionUid, speech.anchor) : "";
         };
         type Item = Record<string, unknown>;
         const str = (value: unknown) => (typeof value === "string" ? value : "");
@@ -1510,7 +1529,12 @@ export class Analytics {
       ? { uid: dossier.uid, title: dossier.title, filed: dossier.filedOn, cosigners: dossier.authors.cosigners, status: dossier.status.label }
       : null;
 
-    // One debate per title and day; its link opens the report of the latest sitting.
+    // One debate per title and day; its link opens the report of the latest sitting,
+    // at the deputy's first speech in it.
+    const firstSpeech = this.db.prepare(
+      `SELECT ${this.anchorOf("speeches")} AS anchor FROM speeches
+       WHERE pid = ? AND date = ? AND debate_title = ? AND session_uid = ? ORDER BY sid LIMIT 1`,
+    );
     const debates = (
       this.db
         .prepare(
@@ -1533,7 +1557,10 @@ export class Analytics {
       speeches: Number(row.speeches),
       words: Number(row.words),
       sittings: Number(row.sittings),
-      url: reportUrl(row.sessionUid || ""),
+      url: reportUrl(
+        row.sessionUid || "",
+        (firstSpeech.get(person.pid, row.date, row.title, row.sessionUid || "") as { anchor: string } | undefined)?.anchor || "",
+      ),
     }));
 
     return {
@@ -1580,6 +1607,11 @@ export class Analytics {
     return (themes.length ? themes : entries).map((entry) => ({ id: entry.id, label: entry.label }));
   }
 
+  // The SQL for a row's report anchor: the column when the table has it, "" otherwise.
+  anchorOf(table: string, alias = ""): string {
+    return this.anchored.has(table) ? `${alias ? `${alias}.` : ""}anchor` : "''";
+  }
+
   private themeVoteIds(themeId: string): Set<number> {
     return this.cached(`vote-themes:${themeId}`, () => {
       const rows = this.db.prepare("SELECT vid FROM vote_themes WHERE theme = ?").all(themeId) as Array<{ vid: number }>;
@@ -1591,7 +1623,8 @@ export class Analytics {
     const rows = this.db
       .prepare(
         `SELECT st.theme, st.stance, st.confidence, st.method, st.quote, s.date, s.debate_title AS debate,
-                s.session_uid AS sessionUid, s.party, p.id AS politicianId, p.name AS speaker
+                s.session_uid AS sessionUid, ${this.anchorOf("speeches", "s")} AS anchor, s.party, p.id AS politicianId,
+                p.name AS speaker
          FROM stances st JOIN speeches s ON s.sid = st.sid JOIN politicians p ON p.pid = s.pid
          WHERE ${where}
          ORDER BY s.date DESC`,
@@ -1628,7 +1661,7 @@ export class Analytics {
           politicianId: item.politicianId,
           party: item.party,
           method: item.method,
-          url: reportUrl(String(item.sessionUid)),
+          url: reportUrl(String(item.sessionUid), String(item.anchor)),
         })),
       };
     });
@@ -2410,11 +2443,11 @@ export class Analytics {
   private favoriteLines(where: string, params: SQLInputValue[], restWhere: string, restParams: SQLInputValue[]) {
     const rows = this.db
       .prepare(
-        `SELECT norm, quote, date, session_uid AS sessionUid, debate_title AS debate
+        `SELECT norm, quote, date, session_uid AS sessionUid, ${this.anchorOf("interruptions")} AS anchor, debate_title AS debate
          FROM interruptions WHERE keep = 1 AND ${where}`,
       )
-      .all(...params) as Array<{ norm: string; quote: string; date: string; sessionUid: string; debate: string }>;
-    const grouped = new Map<string, CountedLine & { sessions: Set<string> }>();
+      .all(...params) as Array<{ norm: string; quote: string; date: string; sessionUid: string; anchor: string; debate: string }>;
+    const grouped = new Map<string, CountedLine & { anchor: string; sessions: Set<string> }>();
     for (const row of rows) {
       const current = grouped.get(row.norm);
       if (!current) {
@@ -2426,6 +2459,7 @@ export class Analytics {
           rest: 0,
           date: row.date,
           sessionUid: row.sessionUid,
+          anchor: row.anchor,
           debate: row.debate,
           sessions: new Set([row.sessionUid]),
         });
@@ -2437,6 +2471,7 @@ export class Analytics {
         current.date = row.date;
         current.quote = row.quote;
         current.sessionUid = row.sessionUid;
+        current.anchor = row.anchor;
         current.debate = row.debate;
       }
     }
@@ -2454,7 +2489,7 @@ export class Analytics {
       rest: line.rest,
       date: line.date,
       debate: line.debate,
-      url: reportUrl(line.sessionUid),
+      url: reportUrl(line.sessionUid, line.anchor),
     }));
   }
 
@@ -2465,7 +2500,8 @@ export class Analytics {
     }
     const rows = this.db
       .prepare(
-        `SELECT r.quote, r.norm, r.detail, r.date, r.session_uid AS sessionUid, r.debate_title AS debate, p.id, p.name
+        `SELECT r.quote, r.norm, r.detail, r.date, r.session_uid AS sessionUid, ${this.anchorOf("reactions", "r")} AS anchor,
+                r.debate_title AS debate, p.id, p.name
          FROM reactions r JOIN politicians p ON p.pid = r.pid
          WHERE r.kind = 'applaudissement' AND r.other_camps >= 1 AND ${where} AND r.date BETWEEN ? AND ?
          ORDER BY r.other_camps DESC, r.date DESC
@@ -2477,6 +2513,7 @@ export class Analytics {
       detail: string;
       date: string;
       sessionUid: string;
+      anchor: string;
       debate: string;
       id: string;
       name: string;
@@ -2486,7 +2523,7 @@ export class Analytics {
       detail: row.detail,
       date: row.date,
       debate: row.debate,
-      url: reportUrl(row.sessionUid),
+      url: reportUrl(row.sessionUid, row.anchor),
       ...(withNames ? { id: row.id, name: row.name } : {}),
     }));
   }
@@ -2510,11 +2547,13 @@ export class Analytics {
       sittings: number;
     }>;
     const quoteOf = this.db.prepare(
-      `SELECT quote, date, session_uid AS sessionUid FROM mentions
+      `SELECT quote, date, session_uid AS sessionUid, ${this.anchorOf("mentions")} AS anchor FROM mentions
        WHERE pid = ? AND target_pid = ? AND date BETWEEN ? AND ? ORDER BY date DESC LIMIT 1`,
     );
     return rows.map((row) => {
-      const sample = quoteOf.get(pid, row.target, period.firstDay, period.lastDay) as { quote: string; date: string; sessionUid: string };
+      const sample = quoteOf.get(pid, row.target, period.firstDay, period.lastDay) as
+        | { quote: string; date: string; sessionUid: string; anchor: string }
+        | undefined;
       return {
         id: row.id,
         name: row.name,
@@ -2522,7 +2561,7 @@ export class Analytics {
         sittings: Number(row.sittings),
         quote: sample?.quote || "",
         date: sample?.date || "",
-        url: reportUrl(sample?.sessionUid || ""),
+        url: reportUrl(sample?.sessionUid || "", sample?.anchor || ""),
       };
     });
   }

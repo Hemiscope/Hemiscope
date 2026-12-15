@@ -171,6 +171,14 @@ class AsideExtractTests(unittest.TestCase):
         self.assertIn(("interruption", "Ce n'est pas sérieux.", 0, None), kinds)
         self.assertFalse(any("conclure" in row["quote"] for row in rows))
 
+    def test_asides_keep_the_paragraph_anchor(self) -> None:
+        _segments, meta = extract_speeches(str(FIXTURE))
+        rows = collect_asides(ET.parse(FIXTURE).getroot(), meta)
+        blague = next(row for row in rows if row["record"] == "interruption" and row["quote"] == "C'est une blague !")
+        self.assertEqual(blague["anchor"], "502")
+        applauded = next(row for row in rows if row["record"] == "reaction")
+        self.assertEqual(applauded["anchor"], "501")
+
     def test_applause_follows_the_sentence_it_answers(self) -> None:
         segments, meta = extract_speeches(str(FIXTURE))
         rows = collect_asides(ET.parse(FIXTURE).getroot(), meta)

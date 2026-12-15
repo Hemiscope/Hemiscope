@@ -282,7 +282,7 @@ test("court mentions of a dossier come from its speeches and its amendments", ()
     ],
   );
   assert.equal(mentions.items[1].quote, "La Cour des comptes l'a écrit : ces crédits ne sont pas tenus.");
-  assert.equal(mentions.items[1].url, "https://www.assemblee-nationale.fr/dyn/17/comptes-rendus/seance/CRSANR5L17S2025O1N117");
+  assert.equal(mentions.items[1].url, "https://www.assemblee-nationale.fr/dyn/17/comptes-rendus/seance/CRSANR5L17S2025O1N117#9017");
   assert.equal(analytics.courtMentionsOfDossier(PLF_DOSSIER, 1).items.length, 1);
   assert.equal(analytics.courtMentionsOfDossier(PLF_DOSSIER, 1).total, 2);
   assert.deepEqual(analytics.courtMentionsOfDossier("DLR5L17N1"), { total: 0, items: [], amendments: 0 });

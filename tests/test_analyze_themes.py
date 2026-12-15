@@ -174,6 +174,8 @@ class AttributionTests(unittest.TestCase):
             excerpts = bundle["themeExcerpts"]["emploi-chomage"]
             self.assertTrue(all(item["debate"] == "Indemnisation des chômeurs" for item in excerpts))
             self.assertTrue(all("/comptes-rendus/seance/" in item["url"] for item in excerpts))
+            # The link opens the speech, not the top of the sitting.
+            self.assertTrue(any(item["url"].endswith("#110") for item in excerpts))
 
     def test_bundle_shape(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

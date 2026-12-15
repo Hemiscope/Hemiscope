@@ -19,7 +19,7 @@ function pressAnalytics() {
   // The bill's only key vote moves to after the announcement, and Alice 0 abstains on it.
   db.prepare("UPDATE votes SET date = '2025-04-02' WHERE number = 101").run();
   db.prepare("UPDATE vote_positions SET position = 'abstention' WHERE vid = 1 AND pid = 1").run();
-  db.prepare("INSERT INTO speeches VALUES (20, 'S20', 2, 'LFI_NFP', '2025-03-11', '2025-03', 'CRSANR5L17S2025O1N200', ?, 'DISC_ARTICLES_3_1', '', 100, 60)").run(
+  db.prepare("INSERT INTO speeches VALUES (20, 'S20', 2, 'LFI_NFP', '2025-03-11', '2025-03', 'CRSANR5L17S2025O1N200', ?, 'DISC_ARTICLES_3_1', '', 100, 60, '')").run(
     "Soins palliatifs \u2013 Aide à mourir",
   );
   db.prepare("INSERT INTO theme_attributions VALUES (20, 'fin-de-vie', 'social', 'debate', NULL, '[]', '', 'Fin de vie')").run();
@@ -47,7 +47,7 @@ test("only comparable announcements count, and a filed correction is reported", 
   assert.equal(gap.stance, "favorable");
   assert.equal(gap.vote.position, "abstention");
   assert.equal(gap.vote.number, 101);
-  assert.match(gap.reportUrl, /CRSANR5L17S2025O1N113$/);
+  assert.match(gap.reportUrl, /CRSANR5L17S2025O1N113#9013$/);
   assert.equal(gap.vote.url, "https://www.assemblee-nationale.fr/dyn/17/scrutins/101");
   assert.equal(gap.correction, "filed");
 

@@ -240,7 +240,7 @@ class Builder:
                 sid, raw["speech_id"], pid, identity.party_at_speech, raw["date"], month,
                 raw.get("session_uid", ""), raw.get("debate_topic") or raw.get("point_title", ""),
                 raw.get("section_code", ""), raw.get("bill_number", ""),
-                len((raw.get("normalized_text") or "").split()), len(tokens),
+                len((raw.get("normalized_text") or "").split()), len(tokens), raw.get("anchor") or "",
             ))
             self.speech_rows.append((pid, identity.party_at_speech, month, raw.get("session_uid") or raw["date"], tokens))
             self._add_style(pid, identity.party_at_speech, month, raw.get("text") or "")
@@ -249,7 +249,7 @@ class Builder:
                     (sid, dossier.uid) for _key, _title, dossier, _number in texts_of_speech(resolver.reference, raw) if dossier
                 )
         self.db.executemany("INSERT INTO politicians VALUES (?, ?, ?, ?, ?)", politicians)
-        self.db.executemany("INSERT INTO speeches VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", speeches)
+        self.db.executemany("INSERT INTO speeches VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", speeches)
         self.db.executemany("INSERT OR IGNORE INTO speech_dossiers VALUES (?, ?)", speech_dossiers)
         self._flush_style()
 
@@ -307,7 +307,7 @@ class Builder:
                 interruptions.append((
                     len(interruptions) + 1, pid, party, row["date"], row.get("session_uid") or "",
                     row.get("debate_topic") or "", row.get("quote") or "", row.get("norm") or "",
-                    int(row.get("words") or 0), int(row.get("keep") or 0),
+                    int(row.get("words") or 0), int(row.get("keep") or 0), row.get("anchor") or "",
                 ))
             elif row.get("record") == "reaction" and pid is not None:
                 groups = list(row.get("groups") or [])
@@ -315,10 +315,10 @@ class Builder:
                 reactions.append((
                     len(reactions) + 1, pid, party, row["date"], row.get("session_uid") or "",
                     row.get("debate_topic") or "", row.get("kind") or "", row.get("quote") or "",
-                    row.get("norm") or "", row.get("detail") or "", ",".join(groups), camps,
+                    row.get("norm") or "", row.get("detail") or "", ",".join(groups), camps, row.get("anchor") or "",
                 ))
-        self.db.executemany("INSERT INTO interruptions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", interruptions)
-        self.db.executemany("INSERT INTO reactions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", reactions)
+        self.db.executemany("INSERT INTO interruptions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", interruptions)
+        self.db.executemany("INSERT INTO reactions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", reactions)
 
     def add_mentions(self, raw_speeches: list[dict], resolver: SpeakerResolver) -> None:
         # With the AMO reference, only actual people can be named, once each: a
@@ -346,8 +346,8 @@ class Builder:
             if pid is None:
                 continue
             for target, quote in find_mentions(raw.get("text") or "", index, pid):
-                rows.append((pid, target, raw["date"], raw.get("session_uid") or "", quote))
-        self.db.executemany("INSERT INTO mentions VALUES (?, ?, ?, ?, ?)", rows)
+                rows.append((pid, target, raw["date"], raw.get("session_uid") or "", quote, raw.get("anchor") or ""))
+        self.db.executemany("INSERT INTO mentions VALUES (?, ?, ?, ?, ?, ?)", rows)
 
     def add_court_citations(self, raw_speeches: list[dict]) -> int:
         """One row per sentence naming the Cour des comptes or a regional chamber, read in the kept speeches."""

@@ -541,6 +541,8 @@ def write_speech_files(
             "source_stem": src_stem,
             "date": session_date,
             "session_uid": session_meta.get("uid", ""),
+            # id_syceron of the first paragraph: the report page uses it as the HTML id.
+            "anchor": seg["paragraphs"][0].attrib.get("id_syceron", ""),
             "num_seance": session_meta.get("numSeance", ""),
             "legislature": session_meta.get("legislature", ""),
             "session": session_meta.get("session", ""),
@@ -599,6 +601,7 @@ def collect_asides(root: ET.Element, meta: dict[str, str]) -> list[dict]:
             "acteur_id": para.attrib.get("id_acteur", ""),
             "date": date,
             "session_uid": session_uid,
+            "anchor": para.attrib.get("id_syceron", ""),
             "debate_topic": debate,
         }
         if para.attrib.get("code_grammaire", "").startswith(INTERRUPTION_PREFIX):
