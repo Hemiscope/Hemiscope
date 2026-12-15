@@ -2593,7 +2593,7 @@ button.party-pill {
   font-size: 0.76rem;
 }
 
-.vote-foot a {
+.vote-foot a:not(.share-button) {
   color: var(--accent-dark);
   font-weight: 700;
 }
@@ -2601,6 +2601,7 @@ button.party-pill {
 .vote-foot-links {
   display: inline-flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 6px 14px;
 }
 

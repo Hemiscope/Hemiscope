@@ -3237,7 +3237,7 @@ function voteCard(vote) {
       ${themes ? `<p class="source-note">Thème : ${themes}</p>` : ""}
       <p class="vote-foot">
         <span>Ne pas voter peut avoir de nombreuses raisons (commission, délégation, mission) : voir la méthode.</span>
-        <span class="vote-foot-links"><a href="/scrutin/${vote.number}">Voir la fiche</a><a href="${escapeHtml(vote.url)}" target="_blank" rel="noopener">Scrutin n° ${vote.number} ↗</a></span>
+        <span class="vote-foot-links"><a class="share-button fiche-link" href="/scrutin/${vote.number}">Voir la fiche du scrutin</a><a href="${escapeHtml(vote.url)}" target="_blank" rel="noopener">Scrutin n° ${vote.number} ↗</a></span>
       </p>
     </article>`;
 }
@@ -3524,7 +3524,7 @@ function textCard(text) {
     ? `<a href="${escapeHtml(text.url)}" target="_blank" rel="noopener">Fiche du dossier sur assemblee-nationale.fr ↗</a>`
     : "";
   // A text whose dossier is missing from the analytics base has no page.
-  const page = text.hasPage ? `<a href="/texte/${encodeURIComponent(text.uid)}">Voir la fiche</a>` : "";
+  const page = text.hasPage ? `<a class="share-button fiche-link" href="/texte/${encodeURIComponent(text.uid)}">Voir la fiche du texte</a>` : "";
   const link = page || official ? `<span class="vote-foot-links">${page}${official}</span>` : "";
   const meta = [text.procedure, text.domain?.label].filter(Boolean).join(" · ");
   return `
