@@ -186,7 +186,11 @@ uv run python build_agenda_db.py
   interruptions, applause, protests, speeches and words per deputy and group
   (window and legislature), amendments, speeches and votes of the texts voted
   in the window, the votes of its last 7 days with each group's position and
-  cohesion, and the data of each /budget chart. Each row holds a raw value, a
+  cohesion, the data of each /budget chart, and the Cour des comptes' notes,
+  reports and recommendations (`constats_cour.csv`, each recommendation word for
+  word with its PDF page; its `online` column follows the site, recommendations
+  included only once `--court-recommendations-published` or
+  `COURT_RECOMMENDATIONS_PUBLISHED=1` says they are shown). Each row holds a raw value, a
   definition id, its period, its official source and the computation date;
   `definitions.csv` gives each definition and the method version. No rank:
   files are sorted by group, then name.
