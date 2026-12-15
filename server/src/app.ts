@@ -45,7 +45,7 @@ import { buildCard, ficheCanonical, headTags, isCachedCard, renderCard, shareTar
 import { addFollow, listFollows, MAX_FOLLOWS, removeAllFollows, removeFollow, verifyUnsubscribe } from "./follows.ts";
 import { sendFollowAlerts, type AlertRun } from "./alerts.ts";
 import { escapeHtml } from "./mailer.ts";
-import { campaignOf, campaignReport, isCrawler, recordCampaignVisit } from "./campaigns.ts";
+import { campaignOf, campaignReport, isCrawler, isPublicPage, recordCampaignVisit } from "./campaigns.ts";
 import { closeReport, createReport, listReports, notifyReport, parseReport, REPORTS_PER_HOUR, type Report } from "./reports.ts";
 import { LANDING_PAGE, opensDashboard, withLandingFigures } from "./landing.ts";
 import { hearingList, openAgenda, parisToday } from "./agenda.ts";
@@ -309,6 +309,22 @@ export async function createApp(config: AppConfig) {
     if (c.res.status === 200) {
       c.res.headers.set("Cache-Control", `public, max-age=${CARD_MAX_AGE_SECONDS}`);
       c.res.headers.set("Cross-Origin-Resource-Policy", "cross-origin");
+    }
+  });
+
+  // Counts a visit brought by a tagged link (utm_*) on any public page. Tagged
+  // answers are never kept at the edge, so every such visit reaches here.
+  app.use("*", async (c, next) => {
+    await next();
+    const url = new URL(c.req.url);
+    const campaign = campaignOf(url.searchParams);
+    if (
+      campaign &&
+      isPublicPage(url.pathname, c.res) &&
+      !isCrawler(c.req.raw) &&
+      !ipRateLimited(db, config.secret, "campaign", requestIp(), CAMPAIGN_VISITS_PER_MINUTE)
+    ) {
+      recordCampaignVisit(db, campaign, url.pathname);
     }
   });
 
@@ -1278,10 +1294,6 @@ export async function createApp(config: AppConfig) {
       if (relative === "index.html" || relative === LANDING_PAGE) {
         const analytics = openAnalytics(config.analyticsPath);
         const bundle = bundleOrNull(config);
-        const campaign = campaignOf(query);
-        if (campaign && !isCrawler(c.req.raw) && !ipRateLimited(db, config.secret, "campaign", requestIp(), CAMPAIGN_VISITS_PER_MINUTE)) {
-          recordCampaignVisit(db, campaign);
-        }
         const target = shareTarget(query, bundle, analytics);
         const canonical = ficheCanonical(config.baseURL, query, analytics, bundle?.partyOrder || []);
         let html = withHeadTags(withSiteChrome(readFileSync(absolute, "utf8"), page, false, hasBudget()), headTags(config.baseURL, target, bundle, analytics, canonical));
