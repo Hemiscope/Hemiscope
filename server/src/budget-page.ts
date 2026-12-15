@@ -171,7 +171,7 @@ export function renderMissionsIndex(shares: BudgetShares): string {
 // ---------- /budget with Insee's tables: public money as a whole ----------
 
 // What each revenue kind is, in plain words (public_finance.REVENUE_KINDS).
-const REVENUE_TEXT: Record<string, [string, string]> = {
+export const REVENUE_TEXT: Record<string, [string, string]> = {
   taxes: ["Impôts et taxes", "TVA, CSG, impôt sur le revenu, impôt sur les sociétés, taxe foncière…"],
   contributions: ["Cotisations sociales", "prélevées sur les salaires et les revenus d'activité, elles financent surtout la Sécurité sociale"],
   sales: ["Ventes de biens et de services", "ce que paient les usagers : cantines, transports, part des soins restant à la charge des patients…"],
