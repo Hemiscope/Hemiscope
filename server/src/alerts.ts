@@ -7,7 +7,8 @@ import type { Store } from "./store.ts";
 
 // The « Suivre mon député » email: one message per account, listing what each
 // followed deputy said and voted since the previous alert. It is sent after
-// each corpus update, from /admin or with `npm run alerts`.
+// each corpus update, by the data refresh workflow (POST /api/cron/alerts),
+// from /admin or with `npm run alerts`.
 
 type Digest = NonNullable<ReturnType<Analytics["digest"]>>;
 type Recipient = { userId: string; email: string; items: Digest[]; follows: number };
