@@ -356,3 +356,27 @@ test("a mission page shows the 50 most recent amendments of a budget, its counts
   ]);
   assert.equal(analytics.missionPage(BUDGET_SLUGS.ecologie)?.budgets[0].hidden, 0);
 });
+
+test("court reports: the latest of each report on the State budget, newest first, mission notes left out", () => {
+  const withReports = modified((db) =>
+    db.exec(`INSERT INTO court_notes VALUES
+      ('certification-2024', 'Certification des comptes de l''État - Exercice 2024', 'certification', 2024, '2025-04-11', '',
+        'https://www.ccomptes.fr/fr/publications/certification-2024', 'https://www.ccomptes.fr/sites/default/files/certification-2024.pdf'),
+      ('report-etat-2023', 'Le budget de l''État en 2023', 'budget_etat', 2023, '2024-04-10', '', NULL, NULL),
+      ('finances_publiques-2025', 'La situation et les perspectives des finances publiques', 'finances_publiques', 2025, '2025-07-02', '',
+        'https://www.ccomptes.fr/fr/publications/spfp-2025', 'https://www.ccomptes.fr/sites/default/files/spfp-2025.pdf'),
+      ('neb-orphan', 'Note sans mission', 'note_execution', 2024, '2025-04-15', '', NULL, NULL)`),
+  );
+  assert.deepEqual(withReports.courtReports(), [
+    {
+      title: "La situation et les perspectives des finances publiques", kind: "finances_publiques", exercise: 2025, publishedOn: "2025-07-02",
+      pageUrl: "https://www.ccomptes.fr/fr/publications/spfp-2025", pdfUrl: "https://www.ccomptes.fr/sites/default/files/spfp-2025.pdf",
+    },
+    {
+      title: "Certification des comptes de l'État - Exercice 2024", kind: "certification", exercise: 2024, publishedOn: "2025-04-11",
+      pageUrl: "https://www.ccomptes.fr/fr/publications/certification-2024", pdfUrl: "https://www.ccomptes.fr/sites/default/files/certification-2024.pdf",
+    },
+    { title: "Le budget de l'État en 2024", kind: "budget_etat", exercise: 2024, publishedOn: "2025-04-10", pageUrl: "", pdfUrl: "" },
+  ]);
+  assert.deepEqual(modified((db) => db.exec("DROP TABLE court_recommendations; DROP TABLE court_notes")).courtReports(), []);
+});

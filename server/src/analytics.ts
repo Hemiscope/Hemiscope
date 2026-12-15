@@ -31,6 +31,7 @@ import {
   type BudgetShares,
   type PublicMoney,
   type CourtMention,
+  type CourtReport,
   type MissionPage,
   AMENDMENT_URL,
 } from "./budget-data.ts";
@@ -443,6 +444,10 @@ export class Analytics {
 
   publicMoney(): PublicMoney | null {
     return this.cached("public-money", () => this.budget.publicMoney());
+  }
+
+  courtReports(): CourtReport[] {
+    return this.cached("budget-court-reports", () => this.budget.courtReports());
   }
 
   missions(): Array<{ slug: string; label: string; amendments: number; notes: number }> {
