@@ -203,6 +203,45 @@ export function voteLabel(title: string): string {
   return capitalise(core);
 }
 
+// R16. The number of the amendment an official vote title puts to the chamber
+// (« l'amendement n° 4 de… », « l'amendement de suppression n° 828… », « le
+// sous-amendement n° 1203… »), "" for any other vote. The source's typos
+// (« l'amendemement ») are read too.
+export function amendmentNumber(title: string): string {
+  const match = title.trim().match(/^(?:l['’]|le )(?:sous-)?amen\S* (?:de suppression )?n°\s*(\d+)/);
+  return match ? match[1] : "";
+}
+
+const ARTICLE_NAME = /l['’]article ((?:premier|liminaire|unique|\d+(?:er)?(?:-\d+)*)(?: (?:bis|ter|quater|quinquies|sexies|septies|octies|nonies|decies|[A-Z]{1,2}))*)/;
+
+// The article an amendment aims at, in a plain sentence read from the vote
+// title: suppressed, added before or after one, or amended. "" when the title
+// names no article (a sub-amendment aims at an amendment).
+export function amendmentTarget(title: string): string {
+  const core = title.trim();
+  if (!amendmentNumber(core) || /^le sous-amendement\b/.test(core)) return "";
+  const removed = core.match(new RegExp(`de suppression\\b.*?(?:de |à )${ARTICLE_NAME.source}`));
+  if (removed) return `Il propose de supprimer l'article ${removed[1]}.`;
+  const placed = core.match(new RegExp(` (à|après|avant) ${ARTICLE_NAME.source}`));
+  if (!placed) return "";
+  if (placed[1] === "à") return `Il porte sur l'article ${placed[2]}.`;
+  return `Il propose d'ajouter un article ${placed[1]} l'article ${placed[2]}.`;
+}
+
+// An author's text shown on a page: at most `limit` characters, cut on a
+// sentence end when one comes late enough, else on a word, and marked « … »
+// whenever it stops mid-sentence (amendments.py may store a cut paragraph).
+export function authorSummary(text: string, limit: number): string {
+  let summary = text.replace(/\s+/g, " ").trim();
+  if (summary.length > limit) {
+    const head = summary.slice(0, limit + 1);
+    const sentence = Math.max(...[". ", "? ", "! "].map((end) => head.lastIndexOf(end)));
+    summary = sentence >= limit * 0.4 ? head.slice(0, sentence + 1) : head.slice(0, Math.max(head.lastIndexOf(" "), 1));
+  }
+  if (summary && !/[.!?…»)]$/.test(summary)) summary = `${summary.replace(/[\s:;,–-]+$/, "")}…`;
+  return summary;
+}
+
 export function aiNotice(generatedOn: string): string {
   return `<p class="ai u-mt-4"><svg class="icon" aria-hidden="true"><use href="#i-sparkle"/></svg><span>Écrit par une IA à partir des débats, non relu. Chaque phrase cite sa source. Généré le ${escapeHtml(frenchDate(generatedOn))}. <a href="/methode">Notre méthode</a></span></p>`;
 }

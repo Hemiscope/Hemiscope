@@ -192,9 +192,12 @@ CREATE TABLE amendments (
   -- Budget amendments: the mission aimed at (missionVisee) and the euros moved (sum of positive CP).
   mission TEXT NOT NULL DEFAULT '', mission_code TEXT NOT NULL DEFAULT '', credits_moved INTEGER NOT NULL DEFAULT 0,
   -- missions.slug of that mission ("" when the amendment names none, or a code with no mission).
-  mission_slug TEXT NOT NULL DEFAULT ''
+  mission_slug TEXT NOT NULL DEFAULT '',
+  -- The day the chamber decided it (cycleDeVie.dateSort), "" when unknown: a vote page finds
+  -- the amendment it is about by dossier, number and this day (roadmap R16).
+  decided_on TEXT NOT NULL DEFAULT ''
 );
-CREATE INDEX amendments_dossier ON amendments (dossier_uid);
+CREATE INDEX amendments_dossier ON amendments (dossier_uid, number);
 CREATE INDEX amendments_mission_slug ON amendments (mission_slug);
 CREATE INDEX amendments_pid ON amendments (pid);
 -- Budget amendments: each programme an amendment takes credits from (negative) or gives them to

@@ -4,7 +4,7 @@ import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 // sets itself, the Cour des comptes' notes, the amendments filed on it, and where the Cour is cited.
 // Everything here is read, counted and quoted: no score, no ranking.
 
-const AMENDMENT_URL = "https://www.assemblee-nationale.fr/dyn/17/amendements/";
+export const AMENDMENT_URL = "https://www.assemblee-nationale.fr/dyn/17/amendements/";
 // Mission pages count the amendments of the budget's état B (credits by mission) only: the other
 // divisions (état G, état D, articles) keep their mission in the database but are not shown here.
 const ETAT_B = "(article LIKE 'ÉTAT B%' OR article LIKE 'ETAT B%')";

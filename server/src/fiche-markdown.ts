@@ -11,7 +11,7 @@ import {
   ACTIVITY_LEAD, activityTexts, bundled, DEPUTY_COURT_TITLE, DEPUTY_QUESTIONS, deputyCourtLead, deviationsLead, hasDeputyCourt, type DeputyCourt, displayName, groupPosition, officialUrl, percent, seatLayout,
   talkTexts, voiceOf,
 } from "./deputy-page.ts";
-import { agree, frenchDate, groupPositionLabel, type VotePosition } from "./fiche-parts.ts";
+import { agree, authorSummary, frenchDate, groupPositionLabel, type VotePosition } from "./fiche-parts.ts";
 import {
   chamberGroups, COURT_METHOD, COURT_TITLE, CRTC_LABEL, courtLead, cosignersLine, debateLead, hasCourtSection, hasMissionsSection, MISSIONS_INDEX,
   MISSIONS_LEAD, MISSIONS_TITLE, type TextExtras, debateQuestions, debateTitle, finalReading, GOVERNMENT_AUTHOR, laneLabel, nextLane, PATH_LEAD,
@@ -19,7 +19,7 @@ import {
 } from "./text-page.ts";
 import {
   beforeLead, constituencies, constituencyLabel, explainQuestions, groupsLead, partiesOf, partyOf, POSITION_TEXT, resultSentence,
-  SAME_DAY_SHOWN, voteHeading, voteKind, type Party,
+  amendmentOutcome, LISTED_SUMMARY, SAME_DAY_SHOWN, voteHeading, voteKind, type Party,
 } from "./vote-page.ts";
 
 export type MarkdownContext = { baseURL: string; bundle: DashboardBundle | null };
@@ -79,7 +79,7 @@ function reference(canonical: string): string {
 function sources(lines: string[], canonical: string): string {
   return [
     "## Sources",
-    lines.map((line) => `- ${line}`).join("\n"),
+    lines.filter(Boolean).map((line) => `- ${line}`).join("\n"),
     `Une erreur ? Signalez-la depuis ${link("la fiche", canonical)}, nous corrigeons et datons chaque correction.`,
   ].join("\n\n");
 }
@@ -155,12 +155,27 @@ export function voteMarkdown(page: VotePage, context: MarkdownContext): string {
   let before = "";
   if (page.dossier) {
     const textUrl = `${baseURL}/texte/${encodeURIComponent(page.dossier.uid)}`;
-    const rows = page.sameDay.slice(0, SAME_DAY_SHOWN).map((vote) => voteLine(baseURL, vote));
+    const rows = page.sameDay.slice(0, SAME_DAY_SHOWN).map((vote) => {
+      const summary = authorSummary(vote.amendment?.summary || "", LISTED_SUMMARY);
+      return voteLine(baseURL, vote) + (summary ? `\n  Selon son auteur : « ${markdownText(summary)} »` : "");
+    });
     before = [
       "## Ce qui s'est joué avant ce vote",
       beforeLead(page),
       rows.join("\n"),
       link("Voir la fiche du texte", textUrl),
+    ].filter(Boolean).join("\n\n");
+  }
+
+  let amendment = "";
+  if (page.amendment) {
+    const summary = authorSummary(page.amendment.summary, 500);
+    amendment = [
+      "## Ce que proposait l'amendement",
+      page.amendment.target ? markdownText(page.amendment.target) : "",
+      summary ? `Selon son auteur : « ${markdownText(summary)} »` : "",
+      markdownText(amendmentOutcome(page.amendment.status)),
+      link("Lire l'amendement sur le site de l'Assemblée nationale", page.amendment.url),
     ].filter(Boolean).join("\n\n");
   }
 
@@ -181,6 +196,7 @@ export function voteMarkdown(page: VotePage, context: MarkdownContext): string {
     reference(canonical),
     `Scrutin n° ${page.number} · ${tags.map(markdownText).join(" · ")} · ${when}`,
     markdownText(resultSentence(page)),
+    amendment,
     result,
     groups,
     before,
@@ -188,6 +204,7 @@ export function voteMarkdown(page: VotePage, context: MarkdownContext): string {
     explain,
     sources([
       `Résultat et votes nominatifs : ${link(`scrutin public n° ${page.number}`, page.url)}, Assemblée nationale, vote du ${frenchDate(page.date)}.`,
+      page.amendment ? `Objet de l'amendement, sort et exposé sommaire de son auteur : ${link("amendement", page.amendment.url)}, Assemblée nationale.` : "",
       page.dossierUrl ? `Parcours du texte : ${link("dossier législatif", page.dossierUrl)}. Le compte rendu officiel fait foi.` : "Le compte rendu officiel fait foi.",
     ], canonical),
   ]);

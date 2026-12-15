@@ -23,7 +23,7 @@ import {
   type WordingKey,
   type WordingSubject,
 } from "./flavor.ts";
-import { frenchDate, majorityThreshold, voteLabel, type GroupPosition, type VoteCounts, type VotePosition } from "./fiche-parts.ts";
+import { amendmentNumber, amendmentTarget, authorSummary, frenchDate, majorityThreshold, voteLabel, type GroupPosition, type VoteCounts, type VotePosition } from "./fiche-parts.ts";
 import {
   BudgetData,
   courtCitationsPublished,
@@ -32,6 +32,7 @@ import {
   type PublicMoney,
   type CourtMention,
   type MissionPage,
+  AMENDMENT_URL,
 } from "./budget-data.ts";
 import { BALANCE_MIN_VOTERS, balanceOf, balanceOrderSql, votersSql } from "./balance.ts";
 import { DEBATE_METHOD_VERSION, debateScores, isBudgetText } from "./debate.ts";
@@ -125,6 +126,12 @@ type Chamber = {
   groups: Map<string, GroupEntry>;
 };
 
+// R16: the amendment a public vote is about. summary is the first paragraph of
+// its exposé sommaire, the author's own argument, cut cleanly ("" when empty); status is its
+// outcome as published ("" when not). The source gives no opinion of the
+// committee or the Government: none is shown.
+export type VoteAmendment = { url: string; target: string; summary: string; status: string };
+
 export type VotePage = {
   number: number;
   date: string;
@@ -139,8 +146,9 @@ export type VotePage = {
   groups: Array<{ party: string; pour: number; contre: number; abstention: number; nonVotants: number; position: GroupPosition }>;
   seats: Array<{ id: string; name: string; party: string; seat: number | null; position: VotePosition }>;
   dossier: { uid: string; title: string; reading: string; promulgated: string } | null;
-  sameDay: Array<{ number: number; label: string; adopted: boolean; pour: number; contre: number; abstention: number }>;
+  sameDay: Array<{ number: number; label: string; adopted: boolean; pour: number; contre: number; abstention: number; amendment: VoteAmendment | null }>;
   dossierUrl: string | null;
+  amendment: VoteAmendment | null;
   indexable: boolean;
 };
 
@@ -357,6 +365,8 @@ export class Analytics {
   private readonly hasTexts: boolean;
   private readonly hasDescriptions: boolean;
   private readonly hasGroupPositions: boolean;
+  // Databases built before R16 have no day of decision for amendments.
+  private readonly hasDecidedOn: boolean;
   // Tables that carry the paragraph anchor of the report (databases built before it have none).
   private readonly anchored: Set<string>;
   // Databases built before text themes file a text only under its domain and its votes' themes.
@@ -404,6 +414,9 @@ export class Analytics {
     this.hasGroupPositions =
       this.hasDescriptions &&
       (this.db.prepare("PRAGMA table_info(text_descriptions)").all() as Array<{ name: string }>).some((column) => column.name === "groups");
+    this.hasDecidedOn =
+      tables.has("amendments") &&
+      (this.db.prepare("PRAGMA table_info(amendments)").all() as Array<{ name: string }>).some((column) => column.name === "decided_on");
     this.anchored = new Set(
       ["speeches", "interruptions", "reactions", "mentions"].filter(
         (name) =>
@@ -913,7 +926,34 @@ export class Analytics {
       groupsAtVote[row.id] = row.party;
     }
     const { counts } = this.groupsOf(vote);
-    return { ...this.voteSummary(vote), themes: this.voteThemes(vote.vid), counts, positions, groupsAtVote };
+    return {
+      ...this.voteSummary(vote), themes: this.voteThemes(vote.vid), counts, positions, groupsAtVote, amendment: this.amendmentOfVote(vote),
+    };
+  }
+
+  // R16. The amendment a vote is about: same dossier, the number of its title
+  // (or « I-n », « II-n », as a finance bill numbers its parts), filed by the
+  // day of the vote and decided that very day. One decided another day belongs
+  // to another reading and is never shown; an unknown day of decision (or a
+  // database built before decided_on) falls back on the latest one filed.
+  // The same rule for every author and group.
+  amendmentOfVote(vote: Pick<VoteRow, "title" | "dossier_uid" | "date">): VoteAmendment | null {
+    const number = amendmentNumber(vote.title);
+    if (!number || !vote.dossier_uid) return null;
+    const decided = this.hasDecidedOn
+      ? { where: "AND decided_on IN ('', ?)", order: "decided_on = ? DESC,", params: [vote.date] }
+      : { where: "", order: "", params: [] };
+    const row = this.db
+      .prepare(
+        `SELECT uid, summary, status FROM amendments
+         WHERE dossier_uid = ? AND number IN (?, ?, ?) AND substr(filed_on, 1, 10) <= ? ${decided.where}
+         ORDER BY ${decided.order} filed_on DESC, aid DESC LIMIT 1`,
+      )
+      .get(vote.dossier_uid, number, `I-${number}`, `II-${number}`, vote.date, ...decided.params, ...decided.params) as
+      | { uid: string; summary: string; status: string }
+      | undefined;
+    if (!row) return null;
+    return { url: `${AMENDMENT_URL}${encodeURIComponent(row.uid)}`, target: amendmentTarget(vote.title), summary: authorSummary(row.summary, 500), status: row.status };
   }
 
   // The data of a vote's page: tally, majority threshold, each group's tally and
@@ -1060,6 +1100,7 @@ export class Analytics {
           pour: Number(tally?.pour || 0),
           contre: Number(tally?.contre || 0),
           abstention: Number(tally?.abstention || 0),
+          amendment: this.amendmentOfVote(other),
         };
       });
     }
@@ -1080,6 +1121,7 @@ export class Analytics {
       dossier,
       sameDay,
       dossierUrl,
+      amendment: this.amendmentOfVote(vote),
       indexable: ENSEMBLE.test(vote.title.trim()) || vote.vote_type === "MOC" || vote.is_key === 1,
     };
   }

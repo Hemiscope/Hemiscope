@@ -281,7 +281,10 @@ test("votePage fills the members who did not vote and falls back to the default 
 test("votePage lists the other votes of the same dossier that day", () => {
   const page = analytics.votePage(101);
   assert.ok(page);
-  assert.deepEqual(page.sameDay, [{ number: 104, label: page.sameDay[0].label, adopted: false, pour: 6, contre: 6, abstention: 0 }]);
+  assert.deepEqual(page.sameDay, [
+    { number: 104, label: page.sameDay[0].label, adopted: false, pour: 6, contre: 6, abstention: 0, amendment: page.sameDay[0].amendment },
+  ]);
+  assert.ok(page.sameDay[0].amendment, "104 is a vote on amendment 7 (see vote-amendment.test.ts)");
   assert.deepEqual(page.dossier, { uid: "DLR5L17N1", title: "Fin de vie", reading: "Première lecture", promulgated: "" });
   assert.equal(page.dossierUrl, "https://www.assemblee-nationale.fr/dyn/17/dossiers/dlr5l17n1");
   const other = analytics.votePage(104);

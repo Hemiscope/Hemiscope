@@ -39,6 +39,9 @@ class Amendment:
     state: str
     filed_on: str
     summary: str
+    # cycleDeVie.dateSort, day only: when the chamber decided the amendment ("" when nil).
+    # Ties a public vote on an amendment to the amendment of its reading.
+    decided_on: str = ""
     # pointeurFragmentTexte.missionVisee: budget mission label and two-letter code ("" outside a budget text).
     mission: str = ""
     mission_code: str = ""
@@ -163,6 +166,7 @@ def amendment_from_json(raw: dict) -> Amendment:
         status=text_of(child(body, "cycleDeVie", "sort")),
         state=text_of(child(body, "cycleDeVie", "etatDesTraitements", "etat", "code")),
         filed_on=text_of(child(body, "cycleDeVie", "dateDepot")),
+        decided_on=text_of(child(body, "cycleDeVie", "dateSort"))[:10],
         summary=summary_paragraph(text_of(child(body, "corps", "contenuAuteur", "exposeSommaire"))),
         mission=text_of(child(body, "pointeurFragmentTexte", "missionVisee", "libelleMission")),
         mission_code=text_of(child(body, "pointeurFragmentTexte", "missionVisee", "codeMissionMinefi")),
