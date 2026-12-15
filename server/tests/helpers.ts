@@ -195,3 +195,23 @@ export function rejectedDossierFixture(): string {
   db.close();
   return copy;
 }
+
+// A copy of the analytics fixture (data built on 2025-07-01) with a bill whose reading of the
+// joint committee's conclusions is on the agenda of a later day: its fiches must not tell it in the past.
+export const PLANNED = { uid: "DLR5L17N7", sitting: "2025-07-14" };
+export function plannedDossierFixture(): string {
+  const copy = path.join(mkdtempSync(path.join(os.tmpdir(), "hemiscope-planned-")), "analytics.sqlite");
+  copyFileSync(analyticsFixturePath(), copy);
+  const db = new DatabaseSync(copy);
+  db.prepare("INSERT INTO dossiers VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
+    PLANNED.uid, "Titre-restaurant", "proposition", "Proposition de loi ordinaire", "CION_ECO",
+    "https://www.assemblee-nationale.fr/dyn/17/dossiers/dlr5l17n7", 0, 0, "", "", "", "",
+  );
+  const step = db.prepare("INSERT INTO dossier_steps VALUES (?, ?, ?, ?, ?, ?, ?)");
+  step.run(PLANNED.uid, 1, "AN1-DEPOT", "AN", "2025-03-01", "1er dépôt d'une initiative.", "PO838901");
+  step.run(PLANNED.uid, 2, "AN1-DEBATS-SEANCE", "AN", "2025-04-10", "Discussion en séance publique", "PO838901");
+  step.run(PLANNED.uid, 3, "CMP-DEC", "AN", "2025-06-25", "Décision de la CMP", "PO838901");
+  step.run(PLANNED.uid, 4, "CMP-DEBATS-AN-SEANCE", "AN", PLANNED.sitting, "Discussion en séance publique", "PO838901");
+  db.close();
+  return copy;
+}

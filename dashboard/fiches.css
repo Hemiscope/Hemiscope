@@ -303,7 +303,7 @@ button.linklike { display: inline; padding: 0; border: 0; background: none; font
 .stp { position: relative; z-index: 1; display: grid; grid-template-columns: 28px 1fr; gap: 2px 10px; align-content: start; padding: 10px 0 22px; }
 .stp__dot { width: 22px; height: 22px; border-radius: 50%; background: var(--brand-nuit); box-shadow: 0 0 0 4px var(--bg-page); grid-row: span 4; margin-top: 2px; }
 .stp--now .stp__dot { background: var(--brand-surligneur); box-shadow: 0 0 0 4px var(--bg-page), 0 0 0 6px var(--brand-nuit); }
-.stp--next .stp__dot { background: var(--bg-page); box-shadow: 0 0 0 4px var(--bg-page), inset 0 0 0 2px var(--border-control); }
+.stp--next .stp__dot, .stp--planned .stp__dot { background: var(--bg-page); box-shadow: 0 0 0 4px var(--bg-page), inset 0 0 0 2px var(--border-control); }
 .stp__lane { display: inline-block; font-family: var(--font-dot); font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--text-accent); grid-column: 2; }
 .stp__when { grid-column: 2; font-size: 14px; color: var(--text-muted); font-weight: 700; }
 .stp__what { grid-column: 2; font-weight: 800; line-height: 1.3; }

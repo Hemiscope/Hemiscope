@@ -246,7 +246,7 @@ function pathMarkdown(page: DossierPage, baseURL: string): string {
     const range = isDay(step.date)
       ? (step.end && isDay(step.end) ? `du ${frenchDate(step.date)} au ${frenchDate(step.end)}` : `le ${frenchDate(step.date)}`)
       : "";
-    const when = [range, step.current ? "vous êtes ici" : ""].filter(Boolean).join(", ");
+    const when = [range, step.current ? "vous êtes ici" : step.planned ? "à venir" : ""].filter(Boolean).join(", ");
     const detail = [step.detail ? markdownText(step.detail) : "", step.voteNumber ? link("Le vote", `${baseURL}/scrutin/${step.voteNumber}`) : ""].filter(Boolean).join(". ");
     return `- **${laneLabel(step)}**${when ? `, ${when}` : ""} : ${markdownText(step.title)}${detail ? `. ${detail}` : ""}`;
   });

@@ -187,10 +187,11 @@ export function laneLabel(step: { chamber: DossierStep["chamber"]; title: string
 
 function stepHtml(step: DossierStep, column: number): string {
   const range = step.end ? `${time(step.date, { short: true })} au ${time(step.end, { short: true })}` : time(step.date, { short: true });
-  const when = step.current ? `${range}, vous êtes ici` : range;
+  const when = step.current ? `${range}, vous êtes ici` : step.planned ? `${range}, à venir` : range;
   const vote = step.voteNumber ? `${step.detail ? ". " : ""}<a href="/scrutin/${step.voteNumber}">Le vote</a>` : "";
   const result = step.detail || vote ? `<span class="stp__res">${escapeHtml(step.detail)}${vote}</span>` : "";
-  return `<div class="stp lane-${laneOf(step.chamber)} stp--c${column}${step.current ? " stp--now" : ""}"><span class="stp__dot"></span>`
+  const state = step.current ? " stp--now" : step.planned ? " stp--planned" : "";
+  return `<div class="stp lane-${laneOf(step.chamber)} stp--c${column}${state}"><span class="stp__dot"></span>`
     + `<span class="stp__lane">${laneLabel(step)}</span><span class="stp__when">${when}</span>`
     + `<span class="stp__what">${escapeHtml(step.title)}</span>${result}</div>`;
 }
