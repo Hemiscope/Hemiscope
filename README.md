@@ -181,6 +181,18 @@ uv run python build_agenda_db.py
   precision in `hearings.py`; samples in `themes/gold/hearing_*_sample.jsonl`),
   served by `/api/auditions` to the « Auditions » tab. It only needs
   `download_open_data.py --only amo dossiers agenda`, so it can run on its own.
+- `scripts/export_reports.py` exports derived data as CSV files (roadmap R13)
+  from `analytics.sqlite`, into `analysis_outputs/exports/` (not versioned):
+  interruptions, applause, protests, speeches and words per deputy and group
+  (window and legislature), amendments, speeches and votes of the texts voted
+  in the window, the votes of its last 7 days with each group's position and
+  cohesion, and the data of each /budget chart. Each row holds a raw value, a
+  definition id, its period, its official source and the computation date;
+  `definitions.csv` gives each definition and the method version. No rank:
+  files are sorted by group, then name.
+  `--since`/`--until` set the window (default: the 28 days ending on the latest
+  date of the database), `--vote-days` the days of votes (0: whole window),
+  `--db` and `--out` the paths.
 
 `uv run --extra topics --with pytest pytest -q` runs the Python tests (add `--extra court` to also run the one
 that reads a PDF with pypdf; CI does).
