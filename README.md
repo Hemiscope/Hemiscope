@@ -483,6 +483,20 @@ writes, under `outreach/visuels/`:
 - `groupes/`: one landscape card per group, with the phrase the site itself
   would show.
 
+```bash
+npm run social -- budget
+```
+
+writes the social-media cards of a template under `outreach/reseaux/<template>/`
+(ignored by git), from the analytics database: one PNG per card, its alt
+text (`.alt.txt`, every figure spelled out with the source) and `liens.txt`,
+the page link tagged for Instagram, X and Bluesky. `budget`: the illustrated
+carousel of where 1 000 € of public money come from (five 1080×1350 slides)
+and one 1600×900 image, with the labels of `/budget`. A card the generator
+refuses (figures that do not add up to 1 000 €, text that does not fit,
+a character the fonts lack, anything outside the safe zone) writes nothing
+and prints the reason. The script never posts anything.
+
 Every link carries `utm_source`, `utm_medium` and `utm_campaign`
 (`depute`/`lancement-deputes`, `presse`/`pqr-<dept>`). When the dashboard
 page is opened with them, the server adds one to a per-day total for that

@@ -10,7 +10,8 @@
     "geoip": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/download-geoip.ts",
     "alerts": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/send-alerts.ts",
     "outreach": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/export-outreach.ts",
-    "visuals": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/export-visuals.ts"
+    "visuals": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/export-visuals.ts",
+    "social": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/social.ts"
   },
   "engines": {
     "node": ">=22.13.0"
