@@ -36,6 +36,11 @@ export class FontMetrics {
     return (units * size) / this.unitsPerEm;
   }
 
+  // Whether the font maps this character to a real glyph (not .notdef).
+  has(codePoint: number): boolean {
+    return this.glyphOf(codePoint) !== 0;
+  }
+
   private tables(): Map<string, Table> {
     const count = this.view.getUint16(4);
     const tables = new Map<string, Table>();
