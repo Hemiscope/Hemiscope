@@ -1,4 +1,4 @@
-import { AMENDMENTS_SHOWN, type BudgetShares, type MissionPage, type PublicMoney } from "./budget-data.ts";
+import { AMENDMENTS_SHOWN, type BudgetShares, type CourtReport, type MissionPage, type PublicMoney } from "./budget-data.ts";
 import type { DashboardBundle } from "./data.ts";
 import { breadcrumbLd, frenchDate, icon, iconSprite, notFoundPage, pageHead, sourcesSection } from "./fiche-parts.ts";
 import { escapeHtml } from "./mailer.ts";
@@ -147,7 +147,7 @@ function stateBody(shares: BudgetShares): string {
       </div>`;
 }
 
-export function renderMissionsIndex(shares: BudgetShares): string {
+export function renderMissionsIndex(shares: BudgetShares, reports: CourtReport[] = []): string {
   const year = shares.year;
   return [
     iconSprite(ICONS),
@@ -165,7 +165,27 @@ export function renderMissionsIndex(shares: BudgetShares): string {
       ${stateBody(shares)}
     </div>
   </section>`,
+    courtReportsSection(reports),
   ].join("\n");
+}
+
+// The Cour des comptes' latest reports on the State budget: title, date and links, nothing quoted from them.
+function reportBlock(report: CourtReport): string {
+  const online = report.publishedOn ? `, mis en ligne le ${time(report.publishedOn)}` : "";
+  const pdf = /^https?:\/\//.test(report.pdfUrl) ? `<a class="more" href="${escapeHtml(report.pdfUrl)}">Lire le rapport (PDF)${icon("arrow")}</a>` : "";
+  const page = /^https?:\/\//.test(report.pageUrl) ? link(report.pageUrl, "Sa page sur ccomptes.fr") : "";
+  const links = [pdf, page].filter(Boolean).join(" ");
+  return `<article class="panel bcourt">
+        <p class="bcourt__when">« ${escapeHtml(report.title || "Publication de la Cour des comptes")} », Cour des comptes${online}. Exercice ${report.exercise}.</p>
+        ${links ? `<p class="u-mt-4">${links}</p>` : ""}
+      </article>`;
+}
+
+function courtReportsSection(reports: CourtReport[]): string {
+  if (!reports.length) return "";
+  return section("h-cour", "Ce que la Cour des comptes a constaté",
+    "Chaque année, la Cour des comptes publie ses rapports sur le budget et les comptes de l'État. Voici les plus récents. Chaque page mission renvoie aussi à la note de la Cour sur cette mission.",
+    `<div class="u-mt-6">${reports.map(reportBlock).join("")}</div>`);
 }
 
 // ---------- /budget with Insee's tables: public money as a whole ----------
@@ -304,12 +324,13 @@ function taxSection(money: PublicMoney): string {
   return section("h-impot", "Comment l'impôt est dépensé", "", body);
 }
 
-export function renderPublicMoney(money: PublicMoney, shares: BudgetShares | null): string {
+export function renderPublicMoney(money: PublicMoney, shares: BudgetShares | null, reports: CourtReport[] = []): string {
   const jumps: Array<[string, string]> = [
     ["h-recettes", "D'où vient l'argent"],
     ["h-depenses", "Où il va"],
     ["h-impot", "Comment l'impôt est dépensé"],
     ...(shares ? ([["h-etat", "Ce que le Parlement vote"]] as Array<[string, string]>) : []),
+    ...(reports.length ? ([["h-cour", "Ce que la Cour a constaté"]] as Array<[string, string]>) : []),
   ];
   const state = shares
     ? section(
@@ -334,6 +355,7 @@ export function renderPublicMoney(money: PublicMoney, shares: BudgetShares | nul
     functionsSection(money),
     taxSection(money),
     state,
+    courtReportsSection(reports),
     shares ? "" : `<section class="fsec bsec"><div class="wrap"><div class="bfoot"><p>Une erreur ? <button type="button" class="linklike" data-report-subject="budget">Signalez-la</button>, nous corrigeons et datons chaque correction.</p></div></div></section>`,
   ].join("\n");
 }
@@ -653,7 +675,9 @@ function notFound(html: string): string {
   return html.replace(HEAD_SLOT, head).replace(FICHE_SLOT, notFoundPage());
 }
 
-export function withMissionsIndex(html: string, shares: BudgetShares | null, baseURL: string, money: PublicMoney | null = null): string {
+export function withMissionsIndex(
+  html: string, shares: BudgetShares | null, baseURL: string, money: PublicMoney | null = null, reports: CourtReport[] = [],
+): string {
   if (money) {
     const canonical = `${baseURL}/budget`;
     const head = pageHead({
@@ -664,7 +688,7 @@ export function withMissionsIndex(html: string, shares: BudgetShares | null, bas
       image: `${baseURL}/og/budget.png`,
       jsonLd: [breadcrumbLd([["Accueil", `${baseURL}/`], ["Budget", canonical]])],
     });
-    return html.replace(HEAD_SLOT, head).replace(FICHE_SLOT, renderPublicMoney(money, shares));
+    return html.replace(HEAD_SLOT, head).replace(FICHE_SLOT, renderPublicMoney(money, shares, reports));
   }
   if (!shares) return notFound(html);
   const canonical = `${baseURL}/budget`;
@@ -676,7 +700,7 @@ export function withMissionsIndex(html: string, shares: BudgetShares | null, bas
     image: `${baseURL}/og/budget.png`,
     jsonLd: [breadcrumbLd([["Accueil", `${baseURL}/`], ["Budget de l'État", canonical]])],
   });
-  return html.replace(HEAD_SLOT, head).replace(FICHE_SLOT, renderMissionsIndex(shares));
+  return html.replace(HEAD_SLOT, head).replace(FICHE_SLOT, renderMissionsIndex(shares, reports));
 }
 
 export function withMissionPage(

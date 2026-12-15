@@ -110,6 +110,12 @@ export type MissionPage = {
   }>;
 };
 
+// A report of the Cour des comptes on the State budget as a whole (court_notes rows without a mission):
+// its title, date and links only, never text extracted from it, so no precision gate applies.
+export type CourtReport = { title: string; kind: string; exercise: number; publishedOn: string; pageUrl: string; pdfUrl: string };
+// The reports shown on /budget, one of each kind (court_notes.py KINDS, the mission notes excepted).
+const COURT_REPORT_KINDS = ["budget_etat", "certification", "finances_publiques"];
+
 export type CourtMention = { date: string; author: string; party: string; quote: string; body: "cour" | "crtc"; url: string };
 
 export type BudgetShares = {
@@ -370,6 +376,32 @@ export class BudgetData {
         })).filter((item) => item.amount > 0),
       })),
     };
+  }
+
+  // -- the Cour's reports on the State budget -------------------------------
+
+  // The latest report of each kind (highest exercise, then latest date), newest publication first.
+  courtReports(): CourtReport[] {
+    if (!this.hasNotes) {
+      return [];
+    }
+    const kinds = COURT_REPORT_KINDS.map(() => "?").join(", ");
+    const rows = this.rows<{ title: string | null; kind: string; exercise: number; publishedOn: string | null; pageUrl: string | null; pdfUrl: string | null }>(
+      `SELECT title, kind, exercise, published_on AS publishedOn, page_url AS pageUrl, pdf_url AS pdfUrl FROM court_notes
+       WHERE mission_slug = '' AND kind IN (${kinds}) ORDER BY kind, exercise DESC, published_on DESC, id`,
+      ...COURT_REPORT_KINDS,
+    );
+    const latest = rows.filter((row, index) => index === 0 || rows[index - 1].kind !== row.kind);
+    return latest
+      .map((row) => ({
+        title: row.title || "",
+        kind: row.kind,
+        exercise: row.exercise,
+        publishedOn: row.publishedOn || "",
+        pageUrl: row.pageUrl || "",
+        pdfUrl: row.pdfUrl || "",
+      }))
+      .sort((a, b) => b.publishedOn.localeCompare(a.publishedOn) || a.kind.localeCompare(b.kind));
   }
 
   // -- missions -------------------------------------------------------------

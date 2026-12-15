@@ -1304,7 +1304,8 @@ export async function createApp(config: AppConfig) {
     const analytics = openAnalytics(config.analyticsPath);
     const shares = analytics?.budgetShares() || null;
     const money = analytics?.publicMoney() || null;
-    return htmlResponse(withMissionsIndex(budgetTemplate(), shares, config.baseURL, money), shares !== null || money !== null);
+    const reports = analytics?.courtReports() || [];
+    return htmlResponse(withMissionsIndex(budgetTemplate(), shares, config.baseURL, money, reports), shares !== null || money !== null);
   });
   app.get(`/budget/:slug{${MISSION_SLUG.source.slice(1, -1)}}`, (c) => missionPageResponse(c.req.param("slug")));
   app.get("/budget/*", () => missionPageResponse(null));
