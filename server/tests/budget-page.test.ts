@@ -115,6 +115,43 @@ test("budget index without the State's credits still shows public money", async 
   assert.doesNotMatch(html, /id="h-etat"/);
 });
 
+test("budget index lists the Cour des comptes' reports on the State budget, each with its date and links", async () => {
+  const copy = path.join(mkdtempSync(path.join(os.tmpdir(), "budget-court-")), "analytics.sqlite");
+  copyFileSync(analyticsFixturePath(), copy);
+  const db = new DatabaseSync(copy);
+  db.exec(`INSERT INTO court_notes VALUES ('certification-2024', 'Certification des comptes de l''État - Exercice 2024', 'certification', 2024,
+    '2025-04-11', '', 'https://www.ccomptes.fr/fr/publications/certification-2024', 'https://www.ccomptes.fr/sites/default/files/certification-2024.pdf')`);
+  db.close();
+  const html = await (await startTestApp({ analyticsPath: copy })).request("/budget").then((response) => response.text());
+  const court = sectionOf(html, "h-cour");
+  const plain = text(court);
+  assert.match(plain, /Ce que la Cour des comptes a constaté/);
+  assert.match(plain, /Chaque page mission renvoie aussi à la note de la Cour sur cette mission/);
+  assert.match(plain, /« Certification des comptes de l'État - Exercice 2024 », Cour des comptes, mis en ligne le 11 avril 2025 ?\. Exercice 2024\./);
+  assert.match(court, /<time datetime="2025-04-11">/);
+  assert.match(court, /<a class="more" href="https:\/\/www\.ccomptes\.fr\/sites\/default\/files\/certification-2024\.pdf">Lire le rapport \(PDF\)/);
+  assert.match(court, /href="https:\/\/www\.ccomptes\.fr\/fr\/publications\/certification-2024">Sa page sur ccomptes\.fr/);
+  // A report without links is still named, with its date.
+  assert.match(plain, /« Le budget de l'État en 2024 », Cour des comptes, mis en ligne le 10 avril 2025 ?\./);
+  // The newest first; the section comes after the State budget, and the jump list leads to it.
+  assert.ok(plain.indexOf("Certification") < plain.indexOf("Le budget de l'État en 2024"));
+  assert.ok(html.indexOf('id="h-etat"') < html.indexOf('id="h-cour"'));
+  assert.match(html, /<a href="#h-cour">Ce que la Cour a constaté<\/a>/);
+  // Only titles, dates and links: no recommendation text on this page.
+  assert.doesNotMatch(court, /<blockquote/);
+});
+
+test("budget index without any report of the Cour has no Cour section", async () => {
+  const copy = path.join(mkdtempSync(path.join(os.tmpdir(), "budget-nocourt-")), "analytics.sqlite");
+  copyFileSync(analyticsFixturePath(), copy);
+  const db = new DatabaseSync(copy);
+  db.exec("DELETE FROM court_notes WHERE mission_slug = ''");
+  db.close();
+  const html = await (await startTestApp({ analyticsPath: copy })).request("/budget").then((response) => response.text());
+  assert.doesNotMatch(html, /id="h-cour"/);
+  assert.doesNotMatch(html, /href="#h-cour"/);
+});
+
 test("budget index explains refunds and debt interest", () => {
   const shares: BudgetShares = {
     year: 2026,
