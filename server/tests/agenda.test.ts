@@ -221,6 +221,12 @@ describe("agenda download", () => {
     assert.equal(openAgenda(dest)?.meta.builtAt, "2026-11-17T05:40:00Z");
   });
 
+  test("creates the cache directory on a fresh instance", async () => {
+    const dest = path.join(mkdtempSync(path.join(os.tmpdir(), "hemiscope-agenda-dl-")), "cache", "agenda.sqlite");
+    await downloadAgenda("https://example.org/agenda.sqlite.gz", dest, respond(gzipSync(readFileSync(source))));
+    assert.equal(openAgenda(dest)?.meta.builtAt, "2026-11-17T05:40:00Z");
+  });
+
   test("keeps the current file when the download is not an agenda", async () => {
     const dest = path.join(mkdtempSync(path.join(os.tmpdir(), "hemiscope-agenda-dl-")), "agenda.sqlite");
     writeFileSync(dest, readFileSync(source));
@@ -233,13 +239,28 @@ describe("agenda download", () => {
 });
 
 describe("agenda configuration", () => {
-  test("downloads only from https, and into the data directory", () => {
-    const base = { NODE_ENV: "test", DATA_DIR: mkdtempSync(path.join(os.tmpdir(), "hemiscope-cfg-")) };
+  test("downloads only from https, and into the instance cache, never the data disk", () => {
+    const base = {
+      NODE_ENV: "test",
+      DATA_DIR: mkdtempSync(path.join(os.tmpdir(), "hemiscope-cfg-")),
+      CACHE_DIR: mkdtempSync(path.join(os.tmpdir(), "hemiscope-cache-")),
+    };
     assert.equal(loadConfig(base).agendaUrl, "");
     const config = loadConfig({ ...base, AGENDA_DB_URL: "https://example.org/agenda.sqlite.gz" });
-    assert.equal(config.agendaPath, path.join(base.DATA_DIR, "agenda.sqlite"));
+    assert.equal(config.agendaPath, path.join(base.CACHE_DIR, "agenda.sqlite"));
+    assert.equal(config.geoipPath, path.join(base.CACHE_DIR, "geoip.mmdb"));
+    assert.equal(config.cacheDir, base.CACHE_DIR);
     assert.equal(loadConfig({ ...base, AGENDA_DB_URL: "off" }).agendaUrl, "");
     assert.throws(() => loadConfig({ ...base, AGENDA_DB_URL: "http://example.org/a.gz" }), /https/);
+  });
+
+  test("the instance cache defaults to server/cache, apart from the data directory", () => {
+    const dataDir = mkdtempSync(path.join(os.tmpdir(), "hemiscope-cfg-"));
+    const config = loadConfig({ NODE_ENV: "test", DATA_DIR: dataDir, AGENDA_DB_URL: "https://example.org/a.gz" });
+    assert.equal(config.cacheDir, path.join(ROOT, "server", "cache"));
+    assert.equal(config.agendaPath, path.join(ROOT, "server", "cache", "agenda.sqlite"));
+    assert.equal(config.geoipPath, path.join(ROOT, "server", "cache", "geoip.mmdb"));
+    assert.equal(config.sqlitePath, path.join(dataDir, "auth.sqlite"));
   });
 });
 
