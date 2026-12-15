@@ -4,8 +4,7 @@
 //   npm run geoip -- --country    country precision only (about 8 MB)
 //   npm run geoip -- --if-stale   only when the file is missing, older than 30 days
 //                                 or of the other precision; never fails, so it can
-//                                 run before `npm start` on hosts whose disk is only
-//                                 mounted at runtime (Render).
+//                                 run in a build step (Render) or before `npm start`.
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";

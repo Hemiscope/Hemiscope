@@ -269,7 +269,7 @@ Open http://127.0.0.1:8000.
   it is not an analysis. The home page shows the texts of the next seven days.
   In production the server downloads `agenda.sqlite.gz` from the `data`
   release at start (when its copy is more than three hours old) and every
-  three hours, into `DATA_DIR`; a download that does not read back as an
+  three hours, into `CACHE_DIR`; a download that does not read back as an
   agenda database leaves the current file in place.
 - Three fiches are rendered by the server from `analytics.sqlite` and the
   bundle, free (not metered) and kept a day at the edge: `/scrutin/<number>`
@@ -347,6 +347,20 @@ once the Tests workflow has passed on that commit: it calls the Render deploy
 hook (`RENDER_DEPLOY_HOOK_URL`, a secret of the `production` environment, also
 used by refresh-data). Auto-Deploy stays off on the Render service, so a merge
 deploys once, and never when the tests fail.
+
+Only `auth.sqlite` (accounts and sessions) needs the persistent disk
+(`DATA_DIR`). The agenda and the DB-IP file can be downloaded again: they go
+to `CACHE_DIR`, local to the instance (default `server/cache`), and are
+fetched during the build so a new instance serves them from its first
+request:
+
+```bash
+cd server && npm ci && npm run geoip -- --country && npm run agenda
+```
+
+Neither download ever fails the build: the server fetches the agenda at
+start when it is missing, and the admin map simply stays empty without the
+DB-IP file.
 
 #### Setting TRUST_PROXY on Render
 
@@ -439,10 +453,10 @@ npm run geoip               # city precision, about 130 MB on disk and in memory
 npm run geoip -- --country  # country only, about 8 MB
 ```
 
-The running server reloads the file within 10 minutes. On hosts where the
-data disk is only mounted at runtime (Render), start with
-`npm run geoip -- --if-stale && npm start`: the file is only downloaded when
-missing or older than 30 days, and a failed download never blocks the start. Request counts and
+The running server reloads the file within 10 minutes. On Render, the build
+downloads it into `CACHE_DIR` (see « Deploying on Render »);
+`npm run geoip -- --if-stale` only downloads when the file is missing or
+older than 30 days, and never fails. Request counts and
 locations are kept 12 months and deleted with the account.
 
 Automatic sending: the last step of `.github/workflows/refresh-data.yml` reads
@@ -582,15 +596,16 @@ Environment (`server/.env`):
 | `SIGNUP_NOTIFY_EMAIL` | Recipient of the new-account notification (no default: empty or `off` disables it) |
 | `ADMIN_EMAILS` | Comma-separated accounts allowed on `/admin` (empty disables it) |
 | `ALERTS_CRON_TOKEN` | Bearer token of `POST /api/cron/alerts`, the same value as the `ALERTS_CRON_TOKEN` secret of the GitHub `production` environment (empty closes the route) |
-| `GEOIP_DB_PATH` | MMDB file for the admin geography (default `server/data/geoip.mmdb`, see `npm run geoip`) |
+| `GEOIP_DB_PATH` | MMDB file for the admin geography (default `CACHE_DIR/geoip.mmdb`, see `npm run geoip`) |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Optional captcha on the email form (both or neither) |
 | `ANALYTICS_DB_PATH` | Defaults to `analysis_outputs/analytics.sqlite` |
-| `DASHBOARD_DATA_PATH`, `DATA_DIR` | First-load bundle and server data directory |
+| `DASHBOARD_DATA_PATH`, `DATA_DIR` | First-load bundle and server data directory (`auth.sqlite`, the only file that needs a persistent disk) |
+| `CACHE_DIR` | Files the server can download again, local to the instance: agenda and DB-IP (default `server/cache`) |
 | `COURT_RECOMMENDATIONS_PUBLISHED` | Shows the Cour des comptes recommendations on mission pages. Hidden by default; set to `1` only once the Méthode page publishes a precision of at least 85 % |
 | `COURT_CITATIONS_PUBLISHED` | Shows the sentences of the debates and the amendments that cite the Cour des comptes on text and deputy pages (HTML and Markdown). Hidden by default; set to `1` only once the Méthode page publishes a precision of at least 85 % |
 | `COMMUNES_PATH` | Commune table for « Trouver mon député » (default `dashboard/data/communes.json`) |
 | `AGENDA_DB_URL` | Where the server downloads `agenda.sqlite.gz` (https). Production defaults to the `data` release of this repository; `off` disables the download. Unset elsewhere |
-| `AGENDA_DB_PATH` | The agenda database (default `DATA_DIR/agenda.sqlite` when downloading, else `analysis_outputs/agenda.sqlite`) |
+| `AGENDA_DB_PATH` | The agenda database (default `CACHE_DIR/agenda.sqlite` when downloading, else `analysis_outputs/agenda.sqlite`) |
 | `CLOUDFLARE_ZONE_ID`, `CLOUDFLARE_API_TOKEN` | Optional: purge the Cloudflare edge cache after each deploy (both or neither, see « Cloudflare edge cache ») |
 | `AUTH_TRUSTED_ORIGINS`, `ALLOW_INSECURE_HTTP` | Extra allowed origins; plain HTTP outside production |
 | `STANCE_LLM_URL`, `STANCE_LLM_MODEL`, `STANCE_LLM_KEY` | Optional LLM classifier for `analyze_stances.py` |

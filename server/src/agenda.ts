@@ -1,4 +1,5 @@
-import { existsSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { gunzipSync } from "node:zlib";
 import { voteUrl, type Analytics } from "./analytics.ts";
@@ -169,6 +170,7 @@ export async function downloadAgenda(url: string, dest: string, fetchImpl: Fetch
     throw new Error("agenda download too large");
   }
   const tmp = `${dest}.download`;
+  mkdirSync(path.dirname(dest), { recursive: true, mode: 0o700 });
   try {
     writeFileSync(tmp, gunzipSync(compressed, { maxOutputLength: MAX_DATABASE_BYTES }));
     validateAgendaFile(tmp);

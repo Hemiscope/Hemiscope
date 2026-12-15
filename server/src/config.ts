@@ -26,6 +26,9 @@ export type AppConfig = {
   port: number;
   host: string;
   dataDir: string;
+  // Files the server can download again (agenda, geoip): local to the
+  // instance, so they never need the persistent disk.
+  cacheDir: string;
   sqlitePath: string;
   // HOST and BETTER_AUTH_URL both point at this machine.
   localOnly: boolean;
@@ -149,6 +152,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const isProduction = nodeEnv === "production";
   const isTest = nodeEnv === "test";
   const dataDir = path.resolve(env.DATA_DIR || path.join(SERVER_DIR, "data"));
+  const cacheDir = path.resolve(env.CACHE_DIR || path.join(SERVER_DIR, "cache"));
   const dashboardDir = path.resolve(env.DASHBOARD_DIR || path.join(REPO_ROOT, "dashboard"));
   const dashboardDataPath = path.resolve(
     env.DASHBOARD_DATA_PATH || path.join(dashboardDir, "data", "dashboard-data.json"),
@@ -173,7 +177,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   }
   const agendaPath = path.resolve(
     env.AGENDA_DB_PATH ||
-      (agendaUrl ? path.join(dataDir, "agenda.sqlite") : path.join(REPO_ROOT, "analysis_outputs", "agenda.sqlite")),
+      (agendaUrl ? path.join(cacheDir, "agenda.sqlite") : path.join(REPO_ROOT, "analysis_outputs", "agenda.sqlite")),
   );
   const allowInsecureHttp = readBoolean(env.ALLOW_INSECURE_HTTP, !isProduction);
   const host = env.HOST || "127.0.0.1";
@@ -220,6 +224,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     port: Number(env.PORT || 8000),
     host,
     dataDir,
+    cacheDir,
     sqlitePath: path.join(dataDir, "auth.sqlite"),
     localOnly,
     dashboardDataPath,
@@ -248,7 +253,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     signupNotifyEmail: parseNotifyEmail(env.SIGNUP_NOTIFY_EMAIL),
     adminEmails: parseEmailList(env.ADMIN_EMAILS),
     alertsCronToken: (env.ALERTS_CRON_TOKEN || "").trim(),
-    geoipPath: path.resolve(env.GEOIP_DB_PATH || path.join(dataDir, "geoip.mmdb")),
+    geoipPath: path.resolve(env.GEOIP_DB_PATH || path.join(cacheDir, "geoip.mmdb")),
     freeRequestLimit: Math.max(1, Number(env.FREE_REQUEST_LIMIT || FREE_REQUEST_LIMIT_DEFAULT) || FREE_REQUEST_LIMIT_DEFAULT),
     showUnreviewedTexts: env.TEXTS_SHOW_UNREVIEWED !== "0",
     accountRequestsPerMinute: readPositiveInt(env.ACCOUNT_REQUESTS_PER_MINUTE, ACCOUNT_REQUESTS_PER_MINUTE_DEFAULT),
