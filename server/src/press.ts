@@ -222,9 +222,9 @@ Les données sont publiques (comptes rendus et scrutins de l'Assemblée national
 - La méthode : ${site}/methode
 - Qui sommes-nous : ${site}/a-propos
 
-**Contact presse :** info@maj.digital
+**Contact presse :** info@hemiscope.fr
 
-**À propos d’Hemiscope :** Hemiscope est porté par Paul Merz, au sein de MAJ Holding Sàrl, à Genève. Le projet est indépendant de tout parti. L'analyse a été menée bénévolement par des étudiants de l'Université de la Suisse italienne : Arianna Bianchini en a dirigé les travaux, avec Tze Qing Ginnie Lee et Cedric Borgers, dans l'équipe de Lonneke van der Plas. L'infrastructure et une partie du développement sont financées par MAJ Holding Sàrl.
+**À propos d’Hemiscope :** Hemiscope est un projet personnel et non commercial, édité par Paul Merz, particulier. Il n’est porté par aucune association ni aucune société, et il est indépendant de tout parti. Son hébergement est payé par MAJ Holding Sàrl, société de Paul Merz, qui n’a aucun droit de regard sur les contenus. L’analyse a été menée bénévolement par des étudiants de l’Université de la Suisse italienne : Arianna Bianchini en a dirigé les travaux, avec Tze Qing Ginnie Lee et Cedric Borgers, dans l’équipe de Lonneke van der Plas.
 `;
 }
 

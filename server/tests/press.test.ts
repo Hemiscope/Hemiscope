@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -58,8 +58,6 @@ test("only comparable announcements count, and a filed correction is reported", 
   const release = pressRelease(figures, "https://hemiscope.example", "2026-11-17");
   assert.match(release, new RegExp(`${agreeing} sur ${compared}`));
   assert.match(release, /utm_source=presse&utm_medium=email&utm_campaign=communique/);
-  assert.match(release, /info@maj\.digital/);
-  assert.match(release, /MAJ Holding Sàrl/);
   assert.match(release, /Arianna Bianchini/);
   assert.doesNotMatch(release, /\[À compléter/);
   const note = gapsNote(figures, gaps, "https://hemiscope.example");
@@ -136,4 +134,27 @@ test("without the raw scrutin files, corrections are marked unknown", () => {
   const bundle = loadDashboardData(path.resolve(import.meta.dirname, "..", "fixtures", "dashboard-data.json"));
   const { gaps } = announcedVotes(analytics, bundle, null);
   assert.equal(gaps[0].correction, "unknown");
+});
+
+test("the press release presents Hemiscope as the about page does", () => {
+  const figures = {
+    speeches: 1,
+    words: 1,
+    deputies: 1,
+    sittings: 1,
+    firstDate: "2024-07-19",
+    lastDate: "2026-10-20",
+    compared: 250,
+    agreeing: 246,
+  };
+  const release = pressRelease(figures, "https://hemiscope.example", "2026-11-17");
+  const about = readFileSync(path.resolve(import.meta.dirname, "..", "..", "dashboard", "a-propos.html"), "utf8")
+    .replace(/\s+/g, " ");
+  const hosting = "Son hébergement est payé par MAJ Holding Sàrl, société de Paul Merz, qui n’a aucun droit de regard sur les contenus.";
+  assert.ok(about.includes(hosting), "the about page states who pays for hosting");
+  assert.ok(release.includes(hosting), "the release uses the about page's hosting sentence word for word");
+  assert.ok(release.includes("**Contact presse :** info@hemiscope.fr"));
+  assert.ok(release.includes("édité par Paul Merz, particulier"));
+  assert.doesNotMatch(release, /maj\.digital/i);
+  assert.doesNotMatch(release, /au sein de MAJ Holding/);
 });
