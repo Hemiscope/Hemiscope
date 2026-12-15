@@ -480,6 +480,9 @@ export function buildAnalyticsFixture(
 const MEC_SLUG = "ecologie-developpement-et-mobilite-durables";
 export const BUDGET_SLUGS = { ecologie: MEC_SLUG, justice: "justice", culture: "culture", special: "pret-aux-etats-etrangers" };
 export const PLF_DOSSIER = "DLR5L17N10";
+// The exposé sommaire of amendment 7 (scrutin 104), first paragraph as amendments.py stores it.
+export const AMENDMENT_7_SUMMARY =
+  "Cet amendement prévoit un délai de réflexion de quinze jours entre la demande et sa confirmation. Il reprend une recommandation de la commission des affaires sociales, qui a entendu soignants et familles pendant trois mois avant de rendre son rapport.";
 
 // Budget rows: three missions of the general budget (the codes sort MCU, MEC, MJU, which is neither
 // the order of their amendment counts nor of their labels) and a special account, two years of credits,
@@ -553,6 +556,16 @@ function addBudgetRows(db: DatabaseSync): void {
   // No mission; the European court is not the Cour; a regional chamber is counted.
   insertAmendment.run(6, "AMANR5L17PO1N006", "1006", PLF_DOSSIER, "deputy", 1, "LFI_NFP", "Article 12", "Rejeté", "2025-11-05", "Demande de rapport, selon la Cour des comptes européenne.", "", "", 0, "");
   insertAmendment.run(7, "AMANR5L17PO1N007", "1007", PLF_DOSSIER, "deputy", 1, "LFI_NFP", "Article 13", "Rejeté", "2025-11-05", "Demande de rapport de la chambre régionale des comptes.", "", "", 0, "");
+  // Scrutin 104 votes amendment 7 of DLR5L17N1 on 2025-03-12 (R16): the one decided that day is
+  // the one shown; number 7 of an earlier reading, decided another day, is not. Number 2 of the same
+  // dossier and day must not be taken for « l'article 2 ».
+  const insertVoted = db.prepare(
+    `INSERT INTO amendments (aid, uid, number, dossier_uid, text_ref, author_kind, pid, party, article, status, filed_on, summary, state, decided_on)
+       VALUES (?, ?, ?, 'DLR5L17N1', '', 'deputy', 1, 'LFI_NFP', ?, ?, ?, ?, 'DI', ?)`,
+  );
+  insertVoted.run(8, "AMANR5L17PO838901B0001P0D1N000007", "7", "Article 2", "Rejeté", "2025-03-10", AMENDMENT_7_SUMMARY, "2025-03-12");
+  insertVoted.run(9, "AMANR5L17PO838901B0000P0D1N000007", "7", "Article 2", "Adopté", "2025-01-08", "Exposé d'une lecture antérieure.", "2025-01-15");
+  insertVoted.run(10, "AMANR5L17PO838901B0001P0D1N000002", "2", "Article 1er", "Rejeté", "2025-03-10", "Un autre amendement, sans rapport avec l'article 2.", "2025-03-12");
   db.prepare("INSERT INTO amendment_cosigners VALUES (?, ?, ?)").run(1, 3, "LFI_NFP");
   // Public money (Insee), 2025, in billions of euros; 2026 has spending but no revenue yet, so 2025 is shown.
   const B = 1_000_000_000;

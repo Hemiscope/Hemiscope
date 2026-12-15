@@ -1,7 +1,7 @@
-import type { VotePage } from "./analytics.ts";
+import type { VoteAmendment, VotePage } from "./analytics.ts";
 import type { DashboardBundle } from "./data.ts";
 import {
-  agree, barSegments, groupPositionLabel, breadcrumbLd, frenchDate, hemicycleSvg, highlightTail, icon, iconSprite, notFoundPage, pageHead, resultBar,
+  agree, authorSummary, barSegments, groupPositionLabel, breadcrumbLd, frenchDate, hemicycleSvg, highlightTail, icon, iconSprite, notFoundPage, pageHead, resultBar,
   sourcesSection, voteSprite, type VotePosition,
 } from "./fiche-parts.ts";
 import { escapeHtml } from "./mailer.ts";
@@ -14,6 +14,8 @@ export const VOTE_PAGE = "scrutin.html";
 const HEAD_SLOT = "<!-- head -->";
 const FICHE_SLOT = "<!-- fiche -->";
 export const SAME_DAY_SHOWN = 5;
+// Length of an amendment's summary in the list of the day's other votes.
+export const LISTED_SUMMARY = 200;
 const ICONS = ["arrow", "chev", "check", "x", "cal", "ext", "landmark", "info", "search"];
 
 export type Party = { label: string; name: string; color: string };
@@ -187,6 +189,36 @@ function result(page: VotePage): string {
   </section>`;
 }
 
+// R16. What the voted amendment proposed: the article it aims at, its
+// author's own summary, attributed as such, its outcome and its source. The
+// same block for every author and group; no summary, no quote.
+export function amendmentOutcome(status: string): string {
+  return status ? `Sort de l'amendement : ${status.toLowerCase()}.` : "";
+}
+
+function amendmentSection(amendment: VoteAmendment | null): string {
+  if (!amendment) return "";
+  const summary = authorSummary(amendment.summary, 500);
+  const quote = summary
+    ? `<figure class="cite u-mt-4"><p class="src">Selon son auteur :</p><blockquote>${escapeHtml(summary)}</blockquote></figure>`
+    : "";
+  const target = amendment.target ? `<p class="lead">${escapeHtml(amendment.target)}</p>` : "";
+  const outcome = amendmentOutcome(amendment.status);
+  return `<section class="fsec" aria-labelledby="h-amdt">
+    <div class="wrap">
+      <div class="fsec__head">
+        <h2 class="h2" id="h-amdt">Ce que proposait l'amendement</h2>
+        ${target}
+      </div>
+      <div class="panel">
+        ${quote}
+        ${outcome ? `<p class="u-mt-4">${outcome}</p>` : ""}
+        <p class="src u-mt-4">${icon("ext")}<a href="${escapeHtml(amendment.url)}">Lire l'amendement sur le site de l'Assemblée nationale</a> <a href="/methode#amendements">D'où vient ce texte</a></p>
+      </div>
+    </div>
+  </section>`;
+}
+
 function groupRow(group: VotePage["groups"][number], parties: Map<string, Party>): string {
   const party = partyOf(parties, group.party);
   const total = group.pour + group.contre + group.abstention + group.nonVotants;
@@ -233,6 +265,11 @@ export function beforeLead(page: VotePage): string {
   return `Le même jour, l'Assemblée a voté ${inWords(others + 1)} fois sur ce texte, ce scrutin compris. ${shown}`;
 }
 
+function listedSummary(amendment: VoteAmendment | null): string {
+  const summary = authorSummary(amendment?.summary || "", LISTED_SUMMARY);
+  return summary ? `<p class="vrow__x">Selon son auteur : « ${escapeHtml(summary)} »</p>` : "";
+}
+
 function beforeSection(page: VotePage): string {
   if (!page.dossier) return "";
   const textUrl = `/texte/${encodeURIComponent(page.dossier.uid)}`;
@@ -240,7 +277,9 @@ function beforeSection(page: VotePage): string {
   const lead = beforeLead(page);
   const rows = page.sameDay.slice(0, SAME_DAY_SHOWN).map((vote) =>
     `<li class="vrow">${mark(vote.adopted ? "pour" : "contre")}<p class="vrow__t"><a href="/scrutin/${vote.number}">${escapeHtml(vote.label)}</a></p>`
-    + `<p class="vrow__m"><span class="issue issue--sm">${vote.adopted ? "Adopté" : "Rejeté"}</span><span><b>${vote.pour}</b> pour, <b>${vote.contre}</b> contre, <b>${vote.abstention}</b> abst.</span></p></li>`);
+    + `<p class="vrow__m"><span class="issue issue--sm">${vote.adopted ? "Adopté" : "Rejeté"}</span><span><b>${vote.pour}</b> pour, <b>${vote.contre}</b> contre, <b>${vote.abstention}</b> abst.</span></p>`
+    + listedSummary(vote.amendment)
+    + "</li>");
   const panel = rows.length
     ? `<div class="panel">
         <ol class="vlist">${rows.join("")}</ol>
@@ -423,6 +462,9 @@ function sources(page: VotePage): string {
       ? `Parcours du texte : <a href="${escapeHtml(page.dossierUrl)}">dossier législatif</a>. Le compte rendu officiel fait foi.`
       : "Le compte rendu officiel fait foi.",
   ];
+  if (page.amendment) {
+    lines.splice(1, 0, `Objet de l'amendement, sort et exposé sommaire de son auteur : <a href="${escapeHtml(page.amendment.url)}">amendement</a>, Assemblée nationale.`);
+  }
   return sourcesSection(lines, `scrutin:${page.number}`);
 }
 
@@ -432,6 +474,7 @@ export function renderVotePage(page: VotePage, bundle: DashboardBundle | null): 
     voteSprite(),
     iconSprite(ICONS),
     hero(page, parties),
+    amendmentSection(page.amendment),
     result(page),
     groupsSection(page, parties),
     beforeSection(page),

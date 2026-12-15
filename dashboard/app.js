@@ -3207,6 +3207,21 @@ function voteGroupGrid(vote) {
     </div>`;
 }
 
+// R16: what the voted amendment proposed, in its author's words (cut by the
+// server), the article it aims at, its outcome and its source. Nothing when the
+// vote is not on a known amendment; no quote when the exposé is empty.
+function voteAmendment(amendment) {
+  if (!amendment) {
+    return "";
+  }
+  const lines = [
+    amendment.target ? `<p class="vote-card-amendment">${escapeHtml(amendment.target)}</p>` : "",
+    amendment.summary ? `<p class="vote-card-amendment">Selon son auteur : « ${escapeHtml(amendment.summary)} »</p>` : "",
+    `<p class="source-note">${amendment.status ? `Sort de l'amendement : ${escapeHtml(amendment.status.toLowerCase())}. ` : ""}<a href="${escapeHtml(amendment.url)}" target="_blank" rel="noopener">Lire l'amendement ↗</a></p>`,
+  ];
+  return lines.join("");
+}
+
 function voteCard(vote) {
   const total = vote.total || { pour: 0, contre: 0, abstention: 0 };
   const sum = Math.max(1, total.pour + total.contre + total.abstention);
@@ -3223,6 +3238,7 @@ function voteCard(vote) {
       </div>
       <h3 class="vote-card-title">${escapeHtml(title)}</h3>
       ${vote.dossier ? `<p class="vote-card-object">${escapeHtml(capitalize(voteTitle(vote)))}</p>` : ""}
+      ${voteAmendment(vote.amendment)}
       <div class="vote-tally">
         <span class="tally-pour"><strong>${fmtInt(total.pour)}</strong> pour</span>
         <span class="tally-contre"><strong>${fmtInt(total.contre)}</strong> contre</span>

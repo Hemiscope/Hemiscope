@@ -3924,6 +3924,13 @@ button.party-pill {
   font-size: 0.9rem;
 }
 
+/* R16: what the voted amendment proposed, attributed to its author. */
+.vote-card-amendment {
+  margin: 0 0 8px;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
 .vote-tally {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

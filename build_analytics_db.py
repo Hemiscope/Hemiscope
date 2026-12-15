@@ -540,15 +540,15 @@ class Builder:
             deputy = amendment.author_kind == "deputy"
             cursor = self.db.execute(
                 "INSERT OR IGNORE INTO amendments (uid, number, dossier_uid, text_ref, author_kind, pid, party,"
-                " article, status, filed_on, summary, state, mission, mission_code, credits_moved)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " article, status, filed_on, summary, state, mission, mission_code, credits_moved, decided_on)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     amendment.uid, amendment.number, reference.document_to_dossier.get(amendment.text_ref, ""),
                     amendment.text_ref, amendment.author_kind,
                     by_acteur.get(amendment.author_acteur) if deputy else None,
                     party_of(amendment.author_acteur, amendment.filed_on) if deputy else "",
                     amendment.article, amendment.status, amendment.filed_on, amendment.summary, amendment.state,
-                    amendment.mission, amendment.mission_code, amendment.credits_moved,
+                    amendment.mission, amendment.mission_code, amendment.credits_moved, amendment.decided_on,
                 ),
             )
             if cursor.rowcount != 1:

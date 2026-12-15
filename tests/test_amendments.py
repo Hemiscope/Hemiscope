@@ -31,6 +31,8 @@ class AmendmentsTest(unittest.TestCase):
         self.assertEqual(a.status, "Adopté")
         self.assertEqual(a.state, "DI")
         self.assertRegex(a.filed_on, r"^\d{4}-\d{2}-\d{2}$")
+        # cycleDeVie.dateSort, the day the chamber decided it: ties a public vote to its amendment.
+        self.assertEqual(a.decided_on, "2026-02-03")
         self.assertLessEqual(len(a.summary), 500)
         self.assertNotIn("<", a.summary)
 
@@ -51,6 +53,7 @@ class AmendmentsTest(unittest.TestCase):
         )
         body["signataires"]["cosignataires"] = {"acteurRef": "PA1"}
         body["cycleDeVie"]["sort"] = nil
+        body["cycleDeVie"]["dateSort"] = nil
         body["cycleDeVie"]["etatDesTraitements"] = nil
         del body["pointeurFragmentTexte"]["division"]
         a = amendment_from_json(raw)
@@ -59,6 +62,7 @@ class AmendmentsTest(unittest.TestCase):
         self.assertEqual(a.cosigners, ("PA1",))
         self.assertEqual(a.status, "")
         self.assertEqual(a.state, "")
+        self.assertEqual(a.decided_on, "")
         self.assertEqual(a.article, "")
 
     def test_summary_is_plain_text_first_paragraph(self) -> None:

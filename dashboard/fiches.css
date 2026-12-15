@@ -134,6 +134,8 @@
 .vrow__m { grid-column: 2; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 14px; color: var(--text-muted); align-items: center; }
 .vrow__m b { color: var(--text-primary); }
 .vrow__pos { font-weight: 800; color: var(--text-primary); }
+/* R16: an amendment's summary, attributed to its author, under its vote. */
+.vrow__x { grid-column: 2; font-size: 14px; line-height: 1.5; color: var(--text-muted); text-wrap: pretty; }
 
 /* Plain accordion (details) */
 .acc { border-top: 1px solid var(--border-subtle); }
