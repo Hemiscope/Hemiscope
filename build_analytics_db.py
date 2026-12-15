@@ -39,7 +39,7 @@ from dossier_steps import dossier_flags
 from lexical_stats import DEFAULT_ALPHA0
 from ngram_distribution import ngrams
 from questions import Question, iter_questions
-from reference_data import DEFAULT_OPEN_DATA_DIR, GROUP_CODES, ReferenceData, fold
+from reference_data import DEFAULT_OPEN_DATA_DIR, GOVERNMENT, GROUP_CODES, ReferenceData, fold
 from speakers import SpeakerResolver
 from state_accounts import aggregate, amendment_slugs, load_aliases, load_plain, mission_code, read_dump
 from public_finance import MAIN_TAXES, PublicFinance, load_public_finance, page_of
@@ -152,6 +152,26 @@ def vote_tally_gaps(db: sqlite3.Connection) -> list[tuple[int, str, str, int, in
                 found = named.get((party, position), 0)
                 if found != expected:
                     gaps.append((number, party, position, found, expected))
+    return gaps
+
+
+def government_speech_gaps(db: sqlite3.Connection, reference: ReferenceData) -> list[tuple[str, str, str, int]]:
+    """(acteur id, name, day, speeches) filed under the government on a day the
+    directory shows no government mandate for that person.
+
+    Either the report still calls a former minister "ministre" (current affairs
+    after a government falls), or the directory lacks a mandate: both are worth
+    a look. Speakers missing from the directory have nothing to check against.
+    """
+    gaps = []
+    for acteur_id, name, day, count in db.execute(
+        "SELECT p.acteur_id, p.name, s.date, COUNT(*) FROM speeches s JOIN politicians p USING (pid)"
+        " WHERE s.party = ? AND p.acteur_id != '' GROUP BY p.acteur_id, p.name, s.date ORDER BY p.acteur_id, s.date",
+        (GOVERNMENT,),
+    ):
+        actor = reference.actor(acteur_id)
+        if actor is not None and not actor.in_government(day):
+            gaps.append((acteur_id, name, day, count))
     return gaps
 
 
@@ -895,6 +915,9 @@ def build(
     builder.add_themes(attributions)
     vote_count = builder.add_votes(reference, vote_theme_matcher())
     tally_gaps = vote_tally_gaps(db)
+    minister_gaps = government_speech_gaps(db, reference)
+    for acteur_id, name, day, count in minister_gaps:
+        print(f"  not a minister on {day}: {name} ({acteur_id}), {count} speeches filed under GOUV", file=sys.stderr)
     builder.add_dossiers(reference)
     amendment_count = (
         builder.add_amendments(iter_amendments(amendments_archive), reference)
@@ -927,6 +950,7 @@ def build(
         "court_notes": court["notes"], "court_recommendations": court["recommendations"],
         "public_spending": public["spending"],
         "vote_tally_gaps": len({number for number, *_rest in tally_gaps}),
+        "government_speech_gaps": sum(count for *_rest, count in minister_gaps),
     }
 
 
@@ -964,6 +988,12 @@ def main() -> None:
         print(
             f"Warning: {counts['vote_tally_gaps']} votes whose named detail does not add up to the official tally "
             "(a voter missing from the AMO directory, or filed outside the groups of the vote)",
+            file=sys.stderr,
+        )
+    if counts["government_speech_gaps"]:
+        print(
+            f"Warning: {counts['government_speech_gaps']} speeches filed under the government on a day the "
+            "AMO directory shows no government mandate for their speaker (listed above)",
             file=sys.stderr,
         )
 

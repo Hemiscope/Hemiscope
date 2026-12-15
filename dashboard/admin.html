@@ -137,8 +137,9 @@
           <h2>Campagnes</h2>
           <p class="source-note">
             Visites arrivées par un lien marqué (<code>utm_source</code>, <code>utm_medium</code>,
-            <code>utm_campaign</code>), comme ceux de <code>npm run outreach</code>, sur 90 jours. Seul un total par jour
-            est gardé : ni adresse, ni cookie. Les aperçus de liens (WhatsApp, X…) et les robots ne sont pas comptés.
+            <code>utm_campaign</code>), comme ceux de <code>npm run outreach</code> ou des posts, sur 90 jours, sur toutes
+            les pages publiques. Seul un total par jour et par page est gardé : ni adresse, ni cookie. Les aperçus de
+            liens (WhatsApp, X…) et les robots ne sont pas comptés.
           </p>
           <p id="campaignSummary">Chargement…</p>
           <div class="admin-table-wrap">
@@ -150,6 +151,18 @@
                 </tr>
               </thead>
               <tbody id="campaignRows"></tbody>
+            </table>
+          </div>
+          <h3>Par semaine, réseau et page</h3>
+          <div class="admin-table-wrap">
+            <table class="terms-table admin-table">
+              <thead>
+                <tr>
+                  <th>Semaine du</th><th>Source</th><th>Support</th><th>Campagne</th><th>Page</th>
+                  <th class="is-number">Visites</th>
+                </tr>
+              </thead>
+              <tbody id="campaignWeekRows"></tbody>
             </table>
           </div>
         </section>
@@ -211,6 +224,6 @@
       <a href="/">Accueil</a> · <a href="/hemicycle">Hémicycle</a> · <a href="/conditions">Conditions et confidentialité</a> ·
       <span id="geoCredit" hidden><a href="https://db-ip.com" rel="noopener">IP Geolocation by DB-IP</a></span>
     </footer>
-    <script src="admin.js?v=admin-7"></script>
+    <script src="admin.js?v=admin-8"></script>
   </body>
 </html>

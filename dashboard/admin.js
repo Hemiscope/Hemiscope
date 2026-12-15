@@ -451,6 +451,18 @@
         ]),
       ),
     );
+    $("campaignWeekRows").replaceChildren(
+      ...(data.weeks || []).map((row) =>
+        el("tr", {}, [
+          el("td", { text: formatDate(row.week) }),
+          el("td", { text: row.source || "—" }),
+          el("td", { text: row.medium || "—" }),
+          el("td", { text: row.campaign || "—" }),
+          el("td", { text: row.page || "(avant décembre 2026)" }),
+          el("td", { className: "is-number", text: formatNumber(row.visits) }),
+        ]),
+      ),
+    );
   }
 
   function render() {

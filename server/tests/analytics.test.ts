@@ -7,7 +7,7 @@ import test from "node:test";
 import { Analytics, PeriodError, reportUrl, VOTE_PAGE_CACHE_LIMIT, voteKind } from "../src/analytics.ts";
 import { median, rankAmong, wordingStandouts, WORDING_KEYS } from "../src/flavor.ts";
 import { ALICES, BOB, CARLA } from "./analytics-fixture.ts";
-import { analyticsFixturePath, phantomDeputiesFixture, REJECTED, rejectedDossierFixture } from "./helpers.ts";
+import { analyticsFixturePath, phantomDeputiesFixture, PLANNED, plannedDossierFixture, REJECTED, rejectedDossierFixture } from "./helpers.ts";
 
 const analytics = new Analytics(analyticsFixturePath());
 
@@ -293,6 +293,15 @@ test("groups with a tie get no position", () => {
   assert.ok(page);
   assert.equal(page.groups.find((group) => group.party === "LFI_NFP")?.position, "");
   assert.equal(analytics.votePage(101)?.groups.find((group) => group.party === "LFI_NFP")?.position, "pour");
+});
+
+// Scrutin 104: no RN member voted (0 pour, 0 contre, 0 abstention).
+test("a group none of whose members voted has no vote, not a split", () => {
+  const page = analytics.votePage(104);
+  assert.equal(page?.groups.find((group) => group.party === "RN")?.position, "aucun");
+  const summary = analytics.vote(104);
+  assert.equal(summary?.groups.RN, "aucun");
+  assert.equal(summary?.groups.LFI_NFP, "");
 });
 
 test("votePage returns null for an unknown number", () => {
@@ -744,4 +753,50 @@ test("a database built before the anchors still links to the sitting", () => {
   assert.ok(person?.flavor);
   assert.ok(!person.flavor.interruptions.favorites[0].url.includes("#"));
   assert.ok(old.deputyPage(ALICES[0])?.debates.every((debate) => !debate.url.includes("#")));
+});
+
+test("a step dated after the data is told as planned, not as done", () => {
+  const planned = new Analytics(plannedDossierFixture());
+  // The data were built on 2025-07-01: a later day stays planned, whatever the calendar says.
+  for (const today of ["2025-07-02", "2025-07-20"]) {
+    const page = planned.dossier(PLANNED.uid, { showUnreviewed: true, today });
+    assert.ok(page);
+    assert.deepEqual(page.status, {
+      label: "Examen prévu à l'Assemblée sur les conclusions de la CMP", date: PLANNED.sitting, isLaw: false, rejected: false,
+    });
+    assert.deepEqual(page.steps.map((step) => step.title), [
+      "Dépôt", "Première lecture en séance", "Commission mixte paritaire", "Conclusions de la CMP en séance",
+    ]);
+    assert.deepEqual(page.steps.map((step) => step.planned), [false, false, false, true]);
+    // « Vous êtes ici » stays on the last step held.
+    assert.deepEqual(page.steps.map((step) => step.current), [false, false, true, false]);
+  }
+  planned.close();
+});
+
+test("a sitting still under way on the data day is dated by its first day", () => {
+  const copy = plannedDossierFixture();
+  const db = new DatabaseSync(copy);
+  db.prepare("INSERT INTO dossier_steps VALUES (?, ?, ?, ?, ?, ?, ?)").run(
+    PLANNED.uid, 5, "CMP-DEBATS-AN-SEANCE", "AN", "2025-06-30", "Discussion en séance publique", "PO838901",
+  );
+  db.close();
+  const underWay = new Analytics(copy);
+  const page = underWay.dossier(PLANNED.uid, { showUnreviewed: true, today: "2025-07-20" });
+  assert.ok(page);
+  assert.deepEqual(page.status, { label: "Examiné par l'Assemblée sur les conclusions de la CMP", date: "2025-06-30", isLaw: false, rejected: false });
+  const sitting = page.steps[page.steps.length - 1];
+  assert.deepEqual([sitting.date, sitting.end, sitting.planned, sitting.current], ["2025-06-30", PLANNED.sitting, false, true]);
+  underWay.close();
+});
+
+test("a step dated on or before the data day is told as done", () => {
+  const page = analytics.dossier("DLR5L17N4", { showUnreviewed: true, today: "2025-07-01" });
+  assert.ok(page);
+  assert.equal(page.status.label, "Examiné par l'Assemblée sur les conclusions de la CMP");
+  assert.deepEqual(page.steps.map((step) => [step.planned, step.current]), [[false, true]]);
+  // Served before the data day (a rebuilt database, a clock behind), the same step is still to come.
+  const early = analytics.dossier("DLR5L17N4", { showUnreviewed: true, today: "2025-06-30" });
+  assert.equal(early?.status.label, "Examen prévu à l'Assemblée sur les conclusions de la CMP");
+  assert.deepEqual(early?.steps.map((step) => [step.planned, step.current]), [[true, false]]);
 });

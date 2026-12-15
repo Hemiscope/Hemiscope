@@ -105,7 +105,8 @@
         <ul>
           <li><strong>Position du groupe :</strong> calculée à partir du décompte réel des voix de ses membres
             (l’option la plus choisie parmi pour, contre et abstention), et non à partir de la position déclarée, qui
-            est parfois incohérente dans les données sources.</li>
+            est parfois incohérente dans les données sources. « Partagé » signale une égalité entre deux options ;
+            « Aucun vote », un groupe dont aucun membre n’a voté.</li>
           <li id="comparables"><strong>Vote comme son groupe :</strong> part des scrutins où le député a voté comme la majorité de son
             groupe, parmi ceux où il a voté et où le groupe avait une majorité nette. Ce sont les « votes comparables »
             de la fiche de chaque député·e : un scrutin où le groupe est partagé, sans position qui l’emporte, n’en fait
@@ -124,6 +125,18 @@
             l’Assemblée : pour, contre, abstention ou non-votant (inscrit comme ne prenant pas part au vote, comme la
             présidence de séance). Un député qui n’y figure pas « n’a pas pris part au vote ». Celui qui n’apparaît
             dans aucun scrutin à cette date (pas encore ou plus député, ou membre du gouvernement) n’est pas compté.</li>
+          <li id="equilibre"><strong>Les votes les plus serrés (équilibre pour / contre, version 1) :</strong> chaque
+            scrutin de l’onglet Votes porte une barre à trois segments, proportionnels aux voix pour, contre et
+            abstention du décompte officiel, avec leurs nombres et le nombre de votants (pour, contre et abstention ;
+            les non-votants n’y sont pas). L’indice d’équilibre vaut min(pour, contre) / max(pour, contre), arrondi au
+            centième : 1 quand il y a autant de pour que de contre, 0 quand un camp n’a aucune voix. Il traite de la
+            même façon un texte adopté et un texte rejeté (2 contre 1 et 1 contre 2 donnent 0,5). Le tri « les plus
+            serrés » range les scrutins par indice décroissant, puis, à indice égal, par part d’abstention croissante ;
+            le tri « les plus consensuels » par indice croissant. Par défaut, ces deux tris ne gardent que les scrutins
+            d’au moins 30 votants, pour qu’un vote de nuit à 12 contre 11 ne passe pas devant tout ; une case permet de
+            tout voir. Limites : un scrutin sans voix pour ni contre n’a pas d’indice, et les motions de censure non
+            plus (seuls les députés favorables y votent) ; ils viennent en fin de liste. L’indice mesure l’écart entre
+            les deux camps, pas l’importance d’un vote ni la qualité d’un débat.</li>
           <li><strong>Places dans l’hémicycle :</strong> chaque député garde la même place sur tous les écrans, quels
             que soient la période, le filtre, le thème ou le scrutin. Les groupes occupent leurs secteurs de gauche à
             droite ; à l’intérieur d’un groupe, l’ordre suit le numéro de siège officiel que l’Assemblée publie avec

@@ -211,14 +211,16 @@ class Actor:
         ``role`` is the speaker's quality in the report: resigning ministers
         still speak as "ministre" after their mandate has ended.
         """
-        if GOVERNMENT_ROLE_RE.search(role or ""):
-            return GOVERNMENT
-        if any(start <= day <= (end or "9999") for start, end in self.government):
+        if GOVERNMENT_ROLE_RE.search(role or "") or self.in_government(day):
             return GOVERNMENT
         for membership in self.groups:
             if membership.start <= day <= (membership.end or "9999"):
                 return membership.party
         return ""
+
+    def in_government(self, day: str) -> bool:
+        """Whether a government mandate covers ``day`` (YYYY-MM-DD)."""
+        return any(start <= day <= (end or "9999") for start, end in self.government)
 
     def latest_party(self) -> str:
         if not self.groups:
@@ -271,6 +273,7 @@ class ReferenceData:
         self.base_dir = base_dir
         self.organ_abbrev: dict[str, str] = {}
         self.organ_types: dict[str, str] = {}
+        self.organ_ends: dict[str, str] = {}
         self.actors: dict[str, Actor] = {}
         self.dossiers: dict[str, Dossier] = {}
         self.bill_to_dossier: dict[str, str] = {}
@@ -291,6 +294,7 @@ class ReferenceData:
             uid = organ.get("uid", "")
             self.organ_types[uid] = organ.get("codeType", "")
             self.organ_abbrev[uid] = organ.get("libelleAbrev") or organ.get("libelleAbrege") or ""
+            self.organ_ends[uid] = ((organ.get("viMoDe") or {}).get("dateFin") or "")[:10]
 
     def _load_actors(self) -> None:
         directory = self.base_dir / "amo" / "json" / "acteur"
@@ -321,7 +325,10 @@ class ReferenceData:
                     quality = ((mandate.get("infosQualite") or {}).get("codeQualite") or "").lower()
                     # Deputies "en mission" for a minister stay deputies.
                     if quality != "en mission":
-                        actor.government.append((start, end))
+                        # The directory keeps some mandates open after their government
+                        # ended (a duplicate with no end date): none outlasts its organ.
+                        ends = [day for day in (end, *(self.organ_ends.get(ref, "") for ref in refs)) if day]
+                        actor.government.append((start, min(ends, default="")))
                 elif organ_type == "ASSEMBLEE" and str(mandate.get("legislature")) == "17":
                     place = (mandate.get("election") or {}).get("lieu") or {}
                     number = str(place.get("numCirco") or "")

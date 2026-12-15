@@ -295,7 +295,10 @@
       });
       var done = "";
       var next = "";
-      var hasNext = !!track.querySelector(".stp--next");
+      // The way to a step still to come (on the agenda, or announced) is drawn dashed.
+      var upcoming = [].map.call(dots, function (dot) {
+        return dot.parentNode.classList.contains("stp--next") || dot.parentNode.classList.contains("stp--planned");
+      });
       points.forEach(function (p, i) {
         if (!i) return;
         var a = points[i - 1];
@@ -309,7 +312,7 @@
           var y = p[1] - 34;
           segment = "M" + a[0] + " " + a[1] + " L" + a[0] + " " + y + " C" + a[0] + " " + (y + 20) + " " + p[0] + " " + (y + 14) + " " + p[0] + " " + p[1];
         }
-        if (hasNext && i === points.length - 1) next += segment;
+        if (upcoming[i]) next += segment;
         else done += segment;
       });
       while (svg.firstChild) svg.removeChild(svg.firstChild);
