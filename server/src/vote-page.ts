@@ -1,7 +1,7 @@
 import type { VotePage } from "./analytics.ts";
 import type { DashboardBundle } from "./data.ts";
 import {
-  agree, barSegments, breadcrumbLd, frenchDate, hemicycleSvg, highlightTail, icon, iconSprite, notFoundPage, pageHead, resultBar,
+  agree, barSegments, groupPositionLabel, breadcrumbLd, frenchDate, hemicycleSvg, highlightTail, icon, iconSprite, notFoundPage, pageHead, resultBar,
   sourcesSection, voteSprite, type VotePosition,
 } from "./fiche-parts.ts";
 import { escapeHtml } from "./mailer.ts";
@@ -190,7 +190,7 @@ function result(page: VotePage): string {
 function groupRow(group: VotePage["groups"][number], parties: Map<string, Party>): string {
   const party = partyOf(parties, group.party);
   const total = group.pour + group.contre + group.abstention + group.nonVotants;
-  const position = group.position ? `${mark(group.position)}${capitalise(group.position)}` : "Partagé";
+  const position = `${group.position && group.position !== "aucun" ? mark(group.position) : ""}${groupPositionLabel(group.position)}`;
   return `<div class="grow"><p class="grow__id">${groupDot(party)}<span class="grow__pos">${position}</span><small>${escapeHtml(party.name)}</small></p>`
     + `<div class="bar" role="img" aria-label="${group.pour} pour, ${group.contre} contre, ${group.abstention} ${agree(group.abstention, "abstention", "abstentions")}, ${group.nonVotants} ${agree(group.nonVotants, "n'a", "n'ont")} pas voté">`
     + barSegments([

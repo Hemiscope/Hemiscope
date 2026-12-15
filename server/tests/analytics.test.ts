@@ -295,6 +295,15 @@ test("groups with a tie get no position", () => {
   assert.equal(analytics.votePage(101)?.groups.find((group) => group.party === "LFI_NFP")?.position, "pour");
 });
 
+// Scrutin 104: no RN member voted (0 pour, 0 contre, 0 abstention).
+test("a group none of whose members voted has no vote, not a split", () => {
+  const page = analytics.votePage(104);
+  assert.equal(page?.groups.find((group) => group.party === "RN")?.position, "aucun");
+  const summary = analytics.vote(104);
+  assert.equal(summary?.groups.RN, "aucun");
+  assert.equal(summary?.groups.LFI_NFP, "");
+});
+
 test("votePage returns null for an unknown number", () => {
   assert.equal(analytics.votePage(999999), null);
 });

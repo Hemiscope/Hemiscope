@@ -1,7 +1,7 @@
 import type { DeputyPage, DeputyVote } from "./analytics.ts";
 import type { DashboardBundle } from "./data.ts";
 import {
-  breadcrumbLd, frenchDate, hemicycleSpots, hemicycleSvg, icon, iconSprite, notFoundPage, pageHead, sourcesSection, voteSprite,
+  breadcrumbLd, frenchDate, groupPositionLabel, hemicycleSpots, hemicycleSvg, icon, iconSprite, notFoundPage, pageHead, sourcesSection, voteSprite,
   type Seat, type VotePosition,
 } from "./fiche-parts.ts";
 import type { CourtMention } from "./budget-data.ts";
@@ -291,7 +291,7 @@ function topicsSection(page: DeputyPage, voice: Voice): string {
 // ---------- Votes ----------
 
 export function groupPosition(position: string): string {
-  return position && position in POSITION_LABEL ? POSITION_LABEL[position as VotePosition].toLowerCase() : "partagé";
+  return groupPositionLabel(position).toLowerCase();
 }
 
 function voteRow(vote: DeputyVote & { adopted?: boolean }): string {

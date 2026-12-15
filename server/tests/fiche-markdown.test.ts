@@ -139,6 +139,16 @@ test("the HTML fiche links its markdown alternate", async () => {
   assert.doesNotMatch(missing, /text\/markdown/);
 });
 
+// Scrutin 104: no RN member voted, LFI_NFP split 6 for, 6 against.
+test("the markdown fiche tells a group with no voter from a split group", () => {
+  const analytics = openAnalytics(analyticsFixturePath());
+  const page = analytics?.votePage(104, BUNDLE.partyOrder || []);
+  assert.ok(page);
+  const markdown = voteMarkdown(page, { baseURL: ORIGIN, bundle: BUNDLE });
+  assert.match(markdown, /^\| [^|]*Rassemblement national[^|]* \| Aucun vote \|/m);
+  assert.match(markdown, /^\| [^|]*France insoumise[^|]* \| Partagé \|/m);
+});
+
 test("data cannot break the markdown structure", () => {
   assert.equal(markdownText("# Titre | avec [lien](x) et *gras*"), "\\# Titre \\| avec \\[lien\\](x) et \\*gras\\*");
   assert.equal(markdownText("- pas une liste\nni deux lignes"), "\\- pas une liste ni deux lignes");

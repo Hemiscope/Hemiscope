@@ -47,6 +47,15 @@ test("serves the vote page with its counts, threshold and hemicycle", async () =
   assert.match(html, /href="\/hemicycle\?onglet=votes&amp;scrutin=101"/);
 });
 
+// Scrutin 104: no RN member voted, LFI_NFP split 6 for, 6 against.
+test("a group with no voter reads « Aucun vote », a tie reads « Partagé »", async () => {
+  const { html } = await page(104);
+  const rows = html.match(/<div class="grow">[\s\S]*?<\/small>/g) || [];
+  const rowOf = (name: RegExp) => rows.find((row) => name.test(row)) || "";
+  assert.match(rowOf(/Rassemblement national/), /<span class="grow__pos">Aucun vote<\/span>/);
+  assert.match(rowOf(/France insoumise/), /<span class="grow__pos">Partagé<\/span>/);
+});
+
 test("renders a vote that belongs to no dossier", async () => {
   const { response, html } = await page(102);
   assert.equal(response.status, 200);
