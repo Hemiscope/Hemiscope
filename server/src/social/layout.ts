@@ -202,9 +202,9 @@ export class Canvas {
       svg += `<text font-family="Manrope" font-weight="800" font-size="${size}" letter-spacing="${round(tr)}" y="${round(baseline)}">`;
       if (before) svg += `<tspan x="${round(x)}" fill="${this.th.text}">${esc(before)}</tspan>`;
       svg += `<tspan x="${round(hx)}" fill="${C.nuit}">${esc(held!)}</tspan>`;
-      if (after) svg += `<tspan x="${round(hx + hw + pad)}" fill="${this.th.text}">${esc(after)}</tspan>`;
+      if (after) svg += `<tspan x="${round(hx + hw)}" fill="${this.th.text}">${esc(after)}</tspan>`;
       svg += "</text>";
-      const end = hx + hw + pad + measure(after);
+      const end = Math.max(hx + hw + pad, hx + hw + measure(after));
       this.addShape(svg, { x0: x, x1: end, y0: baseline - size * 0.86, y1: baseline + size * 0.26 }, line);
     });
     return { height: chosen.lines.length * size * lh, size, lines: chosen.lines.length };
