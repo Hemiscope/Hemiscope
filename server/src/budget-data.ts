@@ -193,7 +193,9 @@ function authorLabel(kind: string): string {
 
 export class BudgetData {
   private readonly db: DatabaseSync;
-  private readonly reportUrl: (sessionUid: string) => string;
+  private readonly reportUrl: (sessionUid: string, anchor?: string) => string;
+  // SQL for the speech's report anchor ("''" on a database built before it).
+  private readonly speechAnchor: string;
   private readonly recommendationsPublished: boolean;
   private readonly citationsPublished: boolean;
   // Databases from an older release lack these tables or columns: the views are then empty.
@@ -211,11 +213,13 @@ export class BudgetData {
 
   constructor(
     db: DatabaseSync,
-    reportUrl: (sessionUid: string) => string,
+    reportUrl: (sessionUid: string, anchor?: string) => string,
+    speechAnchor: string,
     gates: { recommendationsPublished: boolean; citationsPublished: boolean },
   ) {
     this.db = db;
     this.reportUrl = reportUrl;
+    this.speechAnchor = speechAnchor;
     this.recommendationsPublished = gates.recommendationsPublished;
     this.citationsPublished = gates.citationsPublished;
     const tables = new Set(
@@ -641,8 +645,16 @@ export class BudgetData {
   }
 
   private mentions(from: string, params: SQLInputValue[], limit: number): CourtMention[] {
-    return this.rows<{ date: string; author: string | null; party: string; quote: string; body: "cour" | "crtc"; sessionUid: string }>(
-      `SELECT s.date, p.name AS author, s.party, c.quote, c.body, s.session_uid AS sessionUid ${from}
+    return this.rows<{
+      date: string;
+      author: string | null;
+      party: string;
+      quote: string;
+      body: "cour" | "crtc";
+      sessionUid: string;
+      anchor: string;
+    }>(
+      `SELECT s.date, p.name AS author, s.party, c.quote, c.body, s.session_uid AS sessionUid, ${this.speechAnchor} AS anchor ${from}
        ORDER BY s.date DESC, c.sid DESC, c.ord LIMIT ?`,
       ...params,
       Math.max(0, Math.floor(limit)),
@@ -652,7 +664,7 @@ export class BudgetData {
       party: row.party,
       quote: row.quote,
       body: row.body,
-      url: this.reportUrl(row.sessionUid),
+      url: this.reportUrl(row.sessionUid, row.anchor),
     }));
   }
 

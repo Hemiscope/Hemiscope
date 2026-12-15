@@ -435,6 +435,15 @@ class BuildTests(unittest.TestCase):
         self.assertGreater(db.execute("SELECT COALESCE(SUM(words), 0) FROM global_style_month").fetchone()[0], 0)
         self.assertGreaterEqual(db.execute("SELECT COUNT(*) FROM mentions").fetchone()[0], 1)
 
+    def test_links_keep_the_paragraph_anchor_of_the_report(self) -> None:
+        db = self.db
+        self.assertEqual(
+            db.execute("SELECT anchor FROM speeches WHERE speech_id LIKE '%Olivier_Falorni%'").fetchone()[0], "210"
+        )
+        self.assertEqual(db.execute("SELECT anchor FROM interruptions WHERE quote = 'C''est une blague !'").fetchone()[0], "502")
+        self.assertEqual(db.execute("SELECT anchor FROM reactions WHERE quote LIKE 'Monsieur Wauquiez%'").fetchone()[0], "501")
+        self.assertEqual(db.execute("SELECT anchor FROM mentions WHERE quote LIKE '%Wauquiez%'").fetchone()[0], "501")
+
     def test_the_adopted_dossier_has_its_steps_and_flags(self) -> None:
         db = self.db
         steps = db.execute("SELECT COUNT(*) FROM dossier_steps WHERE dossier_uid = ?", (ADOPTED_UID,)).fetchone()[0]
@@ -521,7 +530,7 @@ class StanceVoteAgreementTests(unittest.TestCase):
     def test_joint_debates_are_not_compared_with_one_bill(self) -> None:
         db = sqlite3.connect(":memory:")
         db.executescript(SCHEMA)
-        speech = "INSERT INTO speeches VALUES (?, ?, 1, 'HOR', '2026-02-25', '2026-02', 'S1', ?, '', '', 100, 100)"
+        speech = "INSERT INTO speeches VALUES (?, ?, 1, 'HOR', '2026-02-25', '2026-02', 'S1', ?, '', '', 100, 100, '')"
         db.execute(speech, (1, "a", "Soins palliatifs"))
         db.execute(speech, (2, "b", "Accompagnement et soins palliatifs \u2013 Droit à l’aide à mourir"))
         for sid in (1, 2):

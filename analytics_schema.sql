@@ -9,7 +9,10 @@ CREATE TABLE speeches (
   sid INTEGER PRIMARY KEY, speech_id TEXT UNIQUE NOT NULL, pid INTEGER NOT NULL,
   party TEXT NOT NULL, date TEXT NOT NULL, month TEXT NOT NULL, session_uid TEXT NOT NULL,
   debate_title TEXT NOT NULL, section_code TEXT NOT NULL, bill_number TEXT NOT NULL,
-  words INTEGER NOT NULL, tokens INTEGER NOT NULL
+  words INTEGER NOT NULL, tokens INTEGER NOT NULL,
+  -- id_syceron of the speech's first paragraph: the HTML id of that paragraph on
+  -- the report page, so a link opens the speech and not the top of the sitting.
+  anchor TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX speeches_pid_date ON speeches (pid, date);
 CREATE INDEX speeches_date ON speeches (date);
@@ -76,7 +79,8 @@ CREATE TABLE interruptions (
   quote TEXT NOT NULL,
   norm TEXT NOT NULL,
   words INTEGER NOT NULL,
-  keep INTEGER NOT NULL
+  keep INTEGER NOT NULL,
+  anchor TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX interruptions_pid_date ON interruptions (pid, date);
 CREATE INDEX interruptions_party_date ON interruptions (party, date);
@@ -96,7 +100,8 @@ CREATE TABLE reactions (
   norm TEXT NOT NULL,
   detail TEXT NOT NULL,
   groups TEXT NOT NULL,
-  other_camps INTEGER NOT NULL
+  other_camps INTEGER NOT NULL,
+  anchor TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX reactions_pid_date ON reactions (pid, date);
 CREATE INDEX reactions_party_date ON reactions (party, date);
@@ -122,7 +127,8 @@ CREATE TABLE mentions (
   target_pid INTEGER NOT NULL,
   date TEXT NOT NULL,
   session_uid TEXT NOT NULL,
-  quote TEXT NOT NULL
+  quote TEXT NOT NULL,
+  anchor TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX mentions_pid_date ON mentions (pid, date);
 -- Sentences of a speech that name the Cour des comptes (body "cour") or a

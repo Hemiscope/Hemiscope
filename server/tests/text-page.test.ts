@@ -259,7 +259,7 @@ test("text page shows court mentions only when there are some", () => withCitati
   assert.match(court, /<h2[^>]*>La Cour des comptes dans ce débat<\/h2>/);
   assert.match(court, /La Cour des comptes l(?:'|&#39;)a écrit : ces crédits ne sont pas tenus\./);
   assert.match(court, /<span class="tag tag--line">Juridiction financière régionale ou territoriale<\/span>/);
-  assert.match(court, /href="https:\/\/www\.assemblee-nationale\.fr\/dyn\/17\/comptes-rendus\/seance\/CRSANR5L17S2025O1N117"/);
+  assert.match(court, /href="https:\/\/www\.assemblee-nationale\.fr\/dyn\/17\/comptes-rendus\/seance\/CRSANR5L17S2025O1N117#9017"/);
   // Newest first, a mechanical order.
   assert.ok(court.indexOf("Les chambres régionales") < court.indexOf("La Cour des comptes l"));
   assert.match(court, /3 amendements/);

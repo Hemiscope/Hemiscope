@@ -44,7 +44,16 @@ export type Gap = {
   correction: "none" | "filed" | "unknown";
 };
 
-type Announced = { sid: number; pid: number; date: string; sessionUid: string; debate: string; stance: string; vid: number | null };
+type Announced = {
+  sid: number;
+  pid: number;
+  date: string;
+  sessionUid: string;
+  anchor: string;
+  debate: string;
+  stance: string;
+  vid: number | null;
+};
 
 // Explanations received after we wrote to the deputy. Keyed by acteur id so a
 // later data rebuild still prints them under the right name. The wording is
@@ -136,13 +145,13 @@ export function announcedVotes(analytics: Analytics, bundle: DashboardBundle, sc
   const announced = analytics.db
     .prepare(
       `WITH announced AS (
-         SELECT DISTINCT s.sid, s.pid, s.date, s.session_uid, s.debate_title, st.stance,
+         SELECT DISTINCT s.sid, s.pid, s.date, s.session_uid, ${analytics.anchorOf("speeches", "s")} AS anchor, s.debate_title, st.stance,
                 (SELECT ta.dossier_title FROM theme_attributions ta
                  WHERE ta.sid = s.sid AND ta.dossier_title != '' LIMIT 1) AS dossier
          FROM stances st JOIN speeches s ON s.sid = st.sid
          WHERE instr(s.debate_title, ?) = 0
        )
-       SELECT a.sid, a.pid, a.date, a.session_uid AS sessionUid, a.debate_title AS debate, a.stance,
+       SELECT a.sid, a.pid, a.date, a.session_uid AS sessionUid, a.anchor, a.debate_title AS debate, a.stance,
               (SELECT v.vid FROM votes v JOIN vote_positions vp ON vp.vid = v.vid AND vp.pid = a.pid
                WHERE v.dossier_title = a.dossier AND v.is_key = 1 AND v.vote_type != 'MOC' AND v.date >= a.date
                ORDER BY v.date, v.number LIMIT 1) AS vid
@@ -178,7 +187,7 @@ export function announcedVotes(analytics: Analytics, bundle: DashboardBundle, sc
       debate: item.debate,
       quote: String((quoteOf.get(item.sid, item.stance) as { quote?: string } | undefined)?.quote || ""),
       stance: item.stance,
-      reportUrl: reportUrl(item.sessionUid),
+      reportUrl: reportUrl(item.sessionUid, item.anchor),
       vote: { number: Number(vote.number), date: vote.date, title: vote.title, position, url: voteUrl(Number(vote.number)) },
       correction: correctionFiled(scrutinDir, Number(vote.number), person.acteur_id),
     });

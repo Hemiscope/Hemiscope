@@ -65,7 +65,7 @@ export function buildAnalyticsFixture(
   speeches.push({ pid: 14, party: "GOUV", date: "2025-02-05", grams: { "projet loi": 8, retraite: 1 } });
 
   const gidOf = new Map(NGRAMS.map((row) => [row.text, row]));
-  const insertSpeech = db.prepare("INSERT INTO speeches VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+  const insertSpeech = db.prepare("INSERT INTO speeches VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
   const person = new Map<string, number>();
   const party = new Map<string, number>();
   const personSittings = new Map<string, number>();
@@ -94,6 +94,8 @@ export function buildAnalyticsFixture(
       "",
       filler * 3,
       filler * 2,
+      // The id_syceron of the speech's first paragraph in the report.
+      String(9000 + sid),
     );
     for (const n of [1, 2]) {
       bump(personTotals, `${speech.pid}|${n}|${month}`, filler);
@@ -386,11 +388,11 @@ export function buildAnalyticsFixture(
     "Nous voterons pour ce texte.",
   );
 
-  const insertInterruption = db.prepare("INSERT INTO interruptions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+  const insertInterruption = db.prepare("INSERT INTO interruptions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
   ["2025-01-15", "2025-03-10", "2025-03-11", "2025-03-12"].forEach((date, index) => {
-    insertInterruption.run(index + 1, 1, "LFI_NFP", date, `SES-A${index}`, "Budget", "C'est une blague !", "c est une blague", 4, 1);
+    insertInterruption.run(index + 1, 1, "LFI_NFP", date, `SES-A${index}`, "Budget", "C'est une blague !", "c est une blague", 4, 1, String(6000 + index));
   });
-  insertInterruption.run(5, 13, "RN", "2025-02-03", "SES-B0", "Budget", "C'est une blague", "c est une blague", 4, 1);
+  insertInterruption.run(5, 13, "RN", "2025-02-03", "SES-B0", "Budget", "C'est une blague", "c est une blague", 4, 1, "");
   for (let index = 0; index < 9; index += 1) {
     insertInterruption.run(
       6 + index,
@@ -403,16 +405,17 @@ export function buildAnalyticsFixture(
       "ce n est pas serieux",
       5,
       1,
+      "",
     );
   }
   // Alice 0 interrupts in six more sittings (not favorites), so that she and
   // Bob are both present in enough sittings to be ranked.
   for (let index = 4; index < 10; index += 1) {
-    insertInterruption.run(15 + index, 1, "LFI_NFP", "2025-02-10", `SES-A${index}`, "Budget", `Réplique ${index}`, `replique ${index}`, 2, 0);
+    insertInterruption.run(15 + index, 1, "LFI_NFP", "2025-02-10", `SES-A${index}`, "Budget", `Réplique ${index}`, `replique ${index}`, 2, 0, "");
   }
-  const insertReaction = db.prepare("INSERT INTO reactions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+  const insertReaction = db.prepare("INSERT INTO reactions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
   const applause = (rid: number, date: string, session: string, quote: string, norm: string, detail: string, groups: string, camps: number) =>
-    insertReaction.run(rid, 1, "LFI_NFP", date, session, "Budget", "applaudissement", quote, norm, detail, groups, camps);
+    insertReaction.run(rid, 1, "LFI_NFP", date, session, "Budget", "applaudissement", quote, norm, detail, groups, camps, String(8000 + rid));
   applause(1, "2025-03-10", "SES-A1", "Nous refusons ce texte injuste et brutal.", "nous refusons ce texte injuste et brutal", "Applaudissements sur les bancs des groupes LFI-NFP et DR.", "DR,LFI_NFP", 1);
   applause(2, "2025-03-11", "SES-A2", "Nous tiendrons bon jusqu'au bout.", "nous tiendrons bon jusqu au bout", "Applaudissements sur tous les bancs.", "", 5);
   applause(3, "2025-03-12", "SES-A3", "Bravo !", "bravo", "Applaudissements sur les bancs du groupe EPR.", "EPR", 1);
@@ -420,21 +423,21 @@ export function buildAnalyticsFixture(
   // Bob: applauded by his own camp, protested at by the left, and a few rows
   // from a spell in the government that no deputy ranking counts.
   const reaction = (rid: number, party: string, kind: string, session: string, detail: string, groups: string, camps: number) =>
-    insertReaction.run(rid, 13, party, "2025-02-04", session, "Budget", kind, "La sécurité d'abord.", "la securite d abord", detail, groups, camps);
+    insertReaction.run(rid, 13, party, "2025-02-04", session, "Budget", kind, "La sécurité d'abord.", "la securite d abord", detail, groups, camps, "");
   reaction(5, "RN", "applaudissement", "SES-C0", "Applaudissements sur les bancs du groupe RN.", "RN", 0);
   reaction(6, "RN", "applaudissement", "SES-C1", "Applaudissements sur les bancs du groupe RN.", "RN", 0);
   reaction(7, "RN", "protestation", "SES-C0", "Protestations sur les bancs du groupe LFI-NFP.", "LFI_NFP", 1);
   reaction(8, "RN", "protestation", "SES-C1", "Exclamations sur les bancs du groupe LFI-NFP.", "LFI_NFP", 1);
   reaction(9, "RN", "protestation", "SES-C2", "Exclamations sur les bancs du groupe RN.", "RN", 0);
   reaction(10, "GOUV", "applaudissement", "SES-G0", "Applaudissements sur les bancs du groupe EPR.", "EPR", 0);
-  insertReaction.run(11, 1, "LFI_NFP", "2025-03-10", "SES-A1", "Budget", "protestation", "Nous refusons ce texte injuste et brutal.", "nous refusons ce texte injuste et brutal", "Protestations sur les bancs du groupe RN.", "RN", 1);
-  insertInterruption.run(25, 13, "GOUV", "2025-02-05", "SES-G0", "Budget", "Le gouvernement répond.", "le gouvernement repond", 3, 0);
+  insertReaction.run(11, 1, "LFI_NFP", "2025-03-10", "SES-A1", "Budget", "protestation", "Nous refusons ce texte injuste et brutal.", "nous refusons ce texte injuste et brutal", "Protestations sur les bancs du groupe RN.", "RN", 1, "");
+  insertInterruption.run(25, 13, "GOUV", "2025-02-05", "SES-G0", "Budget", "Le gouvernement répond.", "le gouvernement repond", 3, 0, "");
   db.prepare("INSERT INTO person_style_month VALUES (1, '2025-03', 3000, 30, 40, 4, 10, 40, 8)").run();
   db.prepare("INSERT INTO party_style_month VALUES ('LFI_NFP', '2025-03', 3000, 30, 40, 4, 10, 40, 8)").run();
   db.prepare("INSERT INTO global_style_month VALUES ('2025-03', 23000, 200, 60, 80, 100, 80, 40)").run();
-  const insertMention = db.prepare("INSERT INTO mentions VALUES (?, ?, ?, ?, ?)");
+  const insertMention = db.prepare("INSERT INTO mentions VALUES (?, ?, ?, ?, ?, ?)");
   ["2025-01-15", "2025-03-10", "2025-03-12"].forEach((date, index) => {
-    insertMention.run(1, 13, date, `SES-M${index}`, "Monsieur Bob, ce n'est pas sérieux.");
+    insertMention.run(1, 13, date, `SES-M${index}`, "Monsieur Bob, ce n'est pas sérieux.", String(7000 + index));
   });
   db.prepare("INSERT INTO ngrams VALUES (5, 2, 'pouvoir achat', 44)").run();
   db.prepare("INSERT INTO global_ngram_month VALUES (5, '2025-02', 4)").run();

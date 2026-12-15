@@ -142,7 +142,7 @@ export function wordingStandouts(
   return found.sort((a, b) => Math.abs(Math.log(b.ratio || 1e-6)) - Math.abs(Math.log(a.ratio || 1e-6))).slice(0, 3);
 }
 
-export function selectFavorites(lines: CountedLine[], personTotal: number, restTotal: number, limit = 5): CountedLine[] {
+export function selectFavorites<T extends CountedLine>(lines: T[], personTotal: number, restTotal: number, limit = 5): T[] {
   return lines
     .filter((line) => {
       if (line.count < FAVORITE_MIN_COUNT || line.sittings < FAVORITE_MIN_SITTINGS || personTotal <= 0) {
