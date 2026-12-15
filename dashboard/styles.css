@@ -2685,7 +2685,8 @@ button.party-pill {
 }
 .pos-non-votant { --pos-mark: var(--bg-surface); --pos-edge: var(--border-control); }
 .pos-absent { --pos-mark: var(--border-subtle); --pos-edge: var(--border-subtle); }
-.pos-none { --pos-mark: transparent; --pos-edge: var(--border-control); }
+.pos-none,
+.pos-aucun { --pos-mark: transparent; --pos-edge: var(--border-control); }
 
 .pos-badge::before,
 .group-chip::after,
@@ -2700,7 +2701,9 @@ button.party-pill {
 }
 
 .pos-none::before,
-.pos-none .vote-group-pos::before {
+.pos-none .vote-group-pos::before,
+.pos-aucun::before,
+.pos-aucun .vote-group-pos::before {
   box-shadow: none;
   border: 1.5px dashed var(--pos-edge);
 }

@@ -23,7 +23,7 @@ import {
   type WordingKey,
   type WordingSubject,
 } from "./flavor.ts";
-import { frenchDate, majorityThreshold, voteLabel, type VoteCounts, type VotePosition } from "./fiche-parts.ts";
+import { frenchDate, majorityThreshold, voteLabel, type GroupPosition, type VoteCounts, type VotePosition } from "./fiche-parts.ts";
 import {
   BudgetData,
   courtCitationsPublished,
@@ -135,7 +135,7 @@ export type VotePage = {
   themes: Array<{ id: string; label: string }>;
   counts: VoteCounts;
   threshold: number;
-  groups: Array<{ party: string; pour: number; contre: number; abstention: number; nonVotants: number; position: "pour" | "contre" | "abstention" | "" }>;
+  groups: Array<{ party: string; pour: number; contre: number; abstention: number; nonVotants: number; position: GroupPosition }>;
   seats: Array<{ id: string; name: string; party: string; seat: number | null; position: VotePosition }>;
   dossier: { uid: string; title: string; reading: string; promulgated: string } | null;
   sameDay: Array<{ number: number; label: string; adopted: boolean; pour: number; contre: number; abstention: number }>;
@@ -971,7 +971,7 @@ export class Analytics {
         contre,
         abstention,
         nonVotants: Math.max(slots - pour - contre - abstention, 0),
-        position: position === "pour" || position === "contre" || position === "abstention" ? position : "",
+        position: position === "pour" || position === "contre" || position === "abstention" || position === "aucun" ? position : "",
       });
       seats.push(...list);
       seated += list.length;
@@ -1668,7 +1668,10 @@ export class Analytics {
     const ranked = (["pour", "contre", "abstention"] as const)
       .map((key) => [Number(group[key] || 0), key] as const)
       .sort((a, b) => b[0] - a[0]);
-    if (ranked[0][0] === 0 || ranked[0][0] === ranked[1][0]) {
+    if (ranked[0][0] === 0) {
+      return "aucun";
+    }
+    if (ranked[0][0] === ranked[1][0]) {
       return "";
     }
     return ranked[0][1];

@@ -15,6 +15,15 @@ const POSITION_LABEL: Record<VotePosition, string> = {
   vac: "Siège vacant",
 };
 
+// A group's position on a vote: the majority of its members who voted, "aucun"
+// when none of them voted, "" when no position comes first (a tie).
+export type GroupPosition = "pour" | "contre" | "abstention" | "aucun" | "";
+
+export function groupPositionLabel(position: string): string {
+  if (position === "pour" || position === "contre" || position === "abstention") return POSITION_LABEL[position];
+  return position === "aucun" ? "Aucun vote" : "Partagé";
+}
+
 export function voteMark(position: VotePosition, label?: string): string {
   // Fixed labels hold no markup; only a caller's label needs escaping.
   const text = label === undefined ? POSITION_LABEL[position] : escapeHtml(label);

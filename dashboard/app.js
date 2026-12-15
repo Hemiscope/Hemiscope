@@ -1799,6 +1799,7 @@ const POSITION_LABELS = {
   abstention: "Abstention",
   "non-votant": "Non-votant",
   absent: "Absent·e",
+  aucun: "Aucun vote",
 };
 
 function positionBadge(position, prefix = "") {
@@ -3232,7 +3233,7 @@ function voteCard(vote) {
         <span data-style="width:${((total.contre / sum) * 100).toFixed(2)}%;" class="vote-mark vote-contre"></span>
         <span data-style="width:${((total.abstention / sum) * 100).toFixed(2)}%;" class="vote-mark vote-abstention"></span>
       </div>
-      ${sectionTitle("Position de chaque groupe", "La position majoritaire parmi les membres du groupe qui ont voté ; « Partagé » quand aucune ne l'emporte. Survolez un groupe pour son décompte.")}
+      ${sectionTitle("Position de chaque groupe", "La position majoritaire parmi les membres du groupe qui ont voté ; « Partagé » quand aucune ne l'emporte, « Aucun vote » quand aucun membre n'a voté. Survolez un groupe pour son décompte.")}
       ${voteGroupGrid(vote)}
       ${themes ? `<p class="source-note">Thème : ${themes}</p>` : ""}
       <p class="vote-foot">
@@ -3429,7 +3430,7 @@ function textFinalVote(text) {
     .join("");
   return `
     <div class="text-final-vote">
-      ${sectionTitle("Vote sur l'ensemble du texte", "La position majoritaire parmi les membres de chaque groupe qui ont voté ; « Partagé » quand aucune ne l'emporte.", "h4")}
+      ${sectionTitle("Vote sur l'ensemble du texte", "La position majoritaire parmi les membres de chaque groupe qui ont voté ; « Partagé » quand aucune ne l'emporte, « Aucun vote » quand aucun membre n'a voté.", "h4")}
       <p class="vote-head">
         <span class="vote-date">${escapeHtml(fmtDate(vote.date))}</span>
         ${vote.adopted ? `<span class="vote-result is-adopted">Adopté</span>` : `<span class="vote-result is-rejected">Rejeté</span>`}

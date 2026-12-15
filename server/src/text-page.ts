@@ -1,7 +1,7 @@
 import type { DossierPage, DossierStep, VoteKind, VotePage } from "./analytics.ts";
 import type { DashboardBundle } from "./data.ts";
 import {
-  agree, aiNotice, aiQuotesNotice, breadcrumbLd, frenchDate, hemicycleSvg, icon, iconSprite, notFoundPage, pageHead, resultBar,
+  agree, aiNotice, aiQuotesNotice, breadcrumbLd, frenchDate, groupPositionLabel, hemicycleSvg, icon, iconSprite, notFoundPage, pageHead, resultBar,
   sourcesSection, voteSprite, type Seat,
 } from "./fiche-parts.ts";
 import type { CourtMention } from "./budget-data.ts";
@@ -359,7 +359,7 @@ function quoteFigure(item: Quote, cls: string): string {
 function groupVote(party: string, vote: GroupVote | null): string {
   if (!vote || !vote.positions.has(party)) return "";
   const position = vote.positions.get(party) || "";
-  const label = position ? `${mark(position)}<b>${capitalise(position)}</b>` : "<b>Partagé</b>";
+  const label = `${position && position !== "aucun" ? mark(position) : ""}<b>${groupPositionLabel(position)}</b>`;
   return `<span class="gvote">Vote le ${escapeHtml(frenchDate(vote.date, { short: true }))}&nbsp;: ${label}</span>`;
 }
 
