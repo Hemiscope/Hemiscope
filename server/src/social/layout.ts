@@ -233,7 +233,7 @@ export class Canvas {
     return this.text({ x, y, text: text.toUpperCase(), size, weight: "dot", fill, anchor, tracking: 0.06 });
   }
 
-  // The arrow is drawn (Lucide style), never typed: Manrope has no "→".
+  // The arrow is always drawn (Lucide style), never typed as a character.
   arrow(x: number, y: number, s: number, color: string): void {
     const k = s / 24;
     this.addShape(
