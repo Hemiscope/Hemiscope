@@ -362,7 +362,7 @@ test("the vote page shows the proposed change under the author's summary", async
   const html = plain(await (await request("/texte/DLR5L17N1/scrutin/104")).text());
   const section = (html.match(/<section class="fsec" aria-labelledby="h-amdt">[\s\S]*?<\/section>/) || [""])[0];
   assert.ok(section.indexOf("Selon son auteur") < section.indexOf("Modification proposée :"));
-  assert.ok(section.includes(`<blockquote><p>${AMENDMENT_7_DISPOSITIF.split("\n")[0]}</p><p>${AMENDMENT_7_DISPOSITIF.split("\n")[1]}</p></blockquote>`));
+  assert.ok(section.includes(`<blockquote>${AMENDMENT_7_DISPOSITIF.split("\n")[0]}<br />${AMENDMENT_7_DISPOSITIF.split("\n")[1]}</blockquote>`));
 });
 
 test("a budget amendment shows the credits it moves, not its dispositif", () => {

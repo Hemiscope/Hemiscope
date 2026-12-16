@@ -53,7 +53,7 @@ export function amendmentBody(amendment: VoteAmendment, options: { summary?: str
     lines = kept;
   }
   const change = lines.length
-    ? `<figure class="cite u-mt-4"><p class="src">Modification proposée :</p><blockquote>${lines.map((line) => `<p>${escapeHtml(line)}</p>`).join("")}</blockquote>${cut ? '<p class="src">La suite est sur le site de l\'Assemblée.</p>' : ""}</figure>`
+    ? `<figure class="cite u-mt-4"><p class="src">Modification proposée :</p><blockquote>${lines.map(escapeHtml).join("<br />")}</blockquote>${cut ? '<p class="src">La suite est sur le site de l\'Assemblée.</p>' : ""}</figure>`
     : "";
   const moves = amendment.moves.length
     ? `<p class="src u-mt-4">Crédits déplacés, en crédits de paiement :</p><ul class="amoves">${amendment.moves.map(moveLine).join("")}</ul>`
