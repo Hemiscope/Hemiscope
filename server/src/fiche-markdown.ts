@@ -11,7 +11,7 @@ import {
   ACTIVITY_LEAD, activityTexts, bundled, DEPUTY_COURT_TITLE, DEPUTY_QUESTIONS, deputyCourtLead, deviationsLead, hasDeputyCourt, type DeputyCourt, displayName, groupPosition, officialUrl, percent, seatLayout,
   talkTexts, voiceOf,
 } from "./deputy-page.ts";
-import { agree, authorSummary, frenchDate, groupPositionLabel, type VotePosition } from "./fiche-parts.ts";
+import { agree, authorSummary, frenchDate, groupPositionLabel, homeOf, votePath, type VotePosition } from "./fiche-parts.ts";
 import {
   chamberGroups, COURT_METHOD, COURT_TITLE, CRTC_LABEL, courtLead, cosignersLine, debateLead, hasCourtSection, hasMissionsSection, MISSIONS_INDEX,
   MISSIONS_LEAD, MISSIONS_TITLE, type TextExtras, debateQuestions, debateTitle, finalReading, GOVERNMENT_AUTHOR, laneLabel, nextLane, PATH_LEAD,
@@ -92,8 +92,8 @@ function outcome(adopted: boolean): string {
   return adopted ? "Adopté" : "Rejeté";
 }
 
-function voteLine(baseURL: string, vote: { number: number; label: string; adopted: boolean; pour: number; contre: number; abstention: number }): string {
-  return `- ${link(vote.label, `${baseURL}/scrutin/${vote.number}`)} : ${outcome(vote.adopted)}, ${vote.pour} pour, ${vote.contre} contre, ${vote.abstention} abst.`;
+function voteLine(baseURL: string, vote: { number: number; label: string; adopted: boolean; pour: number; contre: number; abstention: number }, home: string | null = null): string {
+  return `- ${link(vote.label, `${baseURL}${votePath(vote.number, home)}`)} : ${outcome(vote.adopted)}, ${vote.pour} pour, ${vote.contre} contre, ${vote.abstention} abst.`;
 }
 
 // ---------- Vote ----------
@@ -122,7 +122,7 @@ function whoVoted(page: VotePage, parties: Map<string, Party>, baseURL: string):
 export function voteMarkdown(page: VotePage, context: MarkdownContext): string {
   const { baseURL, bundle } = context;
   const parties = partiesOf(bundle);
-  const canonical = `${baseURL}/scrutin/${page.number}`;
+  const canonical = `${baseURL}${votePath(page.number, page.home)}`;
   const { pour, contre, abstention, nonVotants, exprimes } = page.counts;
   const tags = [voteKind(page), page.themes[0]?.label, outcome(page.adopted)].filter((tag): tag is string => Boolean(tag));
   const when = isDay(page.date) ? `${capitalise(frenchDate(page.date, { weekday: true }))}, séance publique` : "Séance publique";
@@ -157,7 +157,7 @@ export function voteMarkdown(page: VotePage, context: MarkdownContext): string {
     const textUrl = `${baseURL}/texte/${encodeURIComponent(page.dossier.uid)}`;
     const rows = page.sameDay.slice(0, SAME_DAY_SHOWN).map((vote) => {
       const summary = authorSummary(vote.amendment?.summary || "", LISTED_SUMMARY);
-      return voteLine(baseURL, { ...vote, label: groupedLabelText(vote.label, vote.amendment, parties) }) + (summary ? `\n  Selon son auteur : « ${markdownText(summary)} »` : "");
+      return voteLine(baseURL, { ...vote, label: groupedLabelText(vote.label, vote.amendment, parties) }, page.home) + (summary ? `\n  Selon son auteur : « ${markdownText(summary)} »` : "");
     });
     before = [
       "## Ce qui s'est joué avant ce vote",
@@ -191,9 +191,15 @@ export function voteMarkdown(page: VotePage, context: MarkdownContext): string {
     ? ["## Ce vote, et après ?", ...questions.map(([question, answer]) => `### ${question}\n\n${answer}`)].join("\n\n")
     : "";
 
+  const text = page.home && page.dossier ? `${baseURL}/texte/${encodeURIComponent(page.home)}` : "";
+  const room = text && page.dossier
+    ? `Un vote du texte ${link(page.dossier.title, text)} : ${link("Le texte", `${text}#h-clear`)} · ${link(`Les votes (${page.dossier.votes})`, `${text}#h-votes`)} · ${link("Ce qu'en disent les groupes", `${text}#h-groups`)}`
+    : "";
+
   return document([
     `# ${markdownText(voteHeading(page))}`,
     reference(canonical),
+    room,
     `Scrutin n° ${page.number} · ${tags.map(markdownText).join(" · ")} · ${when}`,
     markdownText(resultSentence(page)),
     amendment,
@@ -264,7 +270,7 @@ function pathMarkdown(page: DossierPage, baseURL: string): string {
       ? (step.end && isDay(step.end) ? `du ${frenchDate(step.date)} au ${frenchDate(step.end)}` : `le ${frenchDate(step.date)}`)
       : "";
     const when = [range, step.current ? "vous êtes ici" : step.planned ? "à venir" : ""].filter(Boolean).join(", ");
-    const detail = [step.detail ? markdownText(step.detail) : "", step.voteNumber ? link("Le vote", `${baseURL}/scrutin/${step.voteNumber}`) : ""].filter(Boolean).join(". ");
+    const detail = [step.detail ? markdownText(step.detail) : "", step.voteNumber ? link("Le vote", `${baseURL}${votePath(step.voteNumber, homeOf(page, step.voteNumber))}`) : ""].filter(Boolean).join(". ");
     return `- **${laneLabel(step)}**${when ? `, ${when}` : ""} : ${markdownText(step.title)}${detail ? `. ${detail}` : ""}`;
   });
   if (page.next) {
@@ -293,14 +299,14 @@ function votesMarkdown(page: DossierPage, baseURL: string, parties: Map<string, 
   const card = reading && final
     ? [
       `### Vote sur l'ensemble du texte : ${markdownText(reading.label)}${isDay(reading.date) ? `, ${frenchDate(reading.date)}` : ""}`,
-      `${outcome(final.adopted)} par ${final.pour} voix pour, ${final.contre} contre et ${final.abstention} ${agree(final.abstention, "abstention", "abstentions")}. ${link("Le vote expliqué, groupe par groupe", `${baseURL}/scrutin/${final.number}`)}`,
+      `${outcome(final.adopted)} par ${final.pour} voix pour, ${final.contre} contre et ${final.abstention} ${agree(final.abstention, "abstention", "abstentions")}. ${link("Le vote expliqué, groupe par groupe", `${baseURL}${votePath(final.number, homeOf(page, final.number))}`)}`,
     ].join("\n\n")
     : "";
   const lists = page.readings.map((item) => [
     `### ${markdownText(item.label)}`,
     `${isDay(item.date) ? `${capitalise(frenchDate(item.date))}, ` : ""}${plural(item.votes.length, "vote", "votes")}.`,
     item.votes.map((vote) => {
-      const line = voteLine(baseURL, { ...vote, label: groupedLabelText(vote.label, vote.amendment, parties) });
+      const line = voteLine(baseURL, { ...vote, label: groupedLabelText(vote.label, vote.amendment, parties) }, vote.home);
       if (!vote.amendment) return line;
       const summary = authorSummary(vote.amendment.summary, LISTED_SUMMARY);
       const change = item.votes.length > 150 ? "" : authorSummary(vote.amendment.dispositif.split("\n").join(" "), 300);

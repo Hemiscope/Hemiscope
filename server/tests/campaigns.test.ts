@@ -72,7 +72,7 @@ test("tagged visits are counted on every public page, never cached at the edge",
     "/",
     "/hemicycle",
     "/texte/DLR5L17N1",
-    "/scrutin/101",
+    "/texte/DLR5L17N1/scrutin/101",
     "/depute/m-alice-0--lfi-nfp",
     "/budget",
     "/budget/justice",
@@ -103,7 +103,7 @@ test("a read-only view totals the visits per week, network and page", async () =
   recordCampaignVisit(started.db, bluesky, "/budget", at("2026-12-14")); // Monday
   recordCampaignVisit(started.db, bluesky, "/budget", at("2026-12-20")); // Sunday, same week
   recordCampaignVisit(started.db, bluesky, "/budget", at("2026-12-21")); // next Monday
-  recordCampaignVisit(started.db, bluesky, "/scrutin/101", at("2026-12-15"));
+  recordCampaignVisit(started.db, bluesky, "/texte/DLR5L17N1/scrutin/101", at("2026-12-15"));
   recordCampaignVisit(started.db, linkedin, "/budget", at("2026-12-16"));
 
   const weeks = started.db
@@ -112,7 +112,7 @@ test("a read-only view totals the visits per week, network and page", async () =
     .map((row) => ({ ...row }));
   assert.deepEqual(weeks, [
     { week: "2026-12-14", source: "bluesky", page: "/budget", visits: 2 },
-    { week: "2026-12-14", source: "bluesky", page: "/scrutin/101", visits: 1 },
+    { week: "2026-12-14", source: "bluesky", page: "/texte/DLR5L17N1/scrutin/101", visits: 1 },
     { week: "2026-12-14", source: "linkedin", page: "/budget", visits: 1 },
     { week: "2026-12-21", source: "bluesky", page: "/budget", visits: 1 },
   ]);

@@ -94,7 +94,7 @@ test("a vote on an article is left as it was, even with an amendment of the same
 
 test("the vote page says what the amendment proposed, according to its author, with its source", async () => {
   const { request } = await startTestApp();
-  const raw = await (await request("/scrutin/104")).text();
+  const raw = await (await request("/texte/DLR5L17N1/scrutin/104")).text();
   assertSemantic(raw);
   const html = unescape(raw);
   const section = (html.match(/<section class="fsec" aria-labelledby="h-amdt">[\s\S]*?<\/section>/) || [""])[0];
@@ -107,17 +107,17 @@ test("the vote page says what the amendment proposed, according to its author, w
   // No opinion of the committee or the Government in the source: nothing is said about them.
   assert.doesNotMatch(section, /avis|non connu|inconnu/i);
   assert.ok(html.includes(`<a href="${AMENDMENT_URL}" target="_blank" rel="noopener">amendement</a>`), "listed in the sources");
-  const markdown = (await (await request("/scrutin/104.md")).text()).replaceAll("\\", "");
+  const markdown = (await (await request("/texte/DLR5L17N1/scrutin/104.md")).text()).replaceAll("\\", "");
   assert.match(markdown, /## Ce que proposait l'amendement/);
   assert.ok(markdown.includes(`Selon son auteur : « ${AMENDMENT_7_SUMMARY} »`), "Markdown");
 });
 
 test("the list of the day's other votes gives each amendment's summary, shortened", async () => {
   const { request } = await startTestApp();
-  const html = unescape(await (await request("/scrutin/101")).text());
+  const html = unescape(await (await request("/texte/DLR5L17N1/scrutin/101")).text());
   assert.doesNotMatch(html, /id="h-amdt"/);
   const row = (html.match(/<li class="vrow">[\s\S]*?<\/li>/) || [""])[0];
-  assert.match(row, /href="\/scrutin\/104"/);
+  assert.match(row, /href="\/texte\/DLR5L17N1\/scrutin\/104"/);
   assert.match(row, /<p class="vrow__x">Selon son auteur : « Cet amendement prévoit un délai de réflexion de quinze jours entre la demande et sa confirmation\. »<\/p>/);
 });
 
@@ -214,14 +214,14 @@ test("each vote of a text page carries its amendment and each group's position",
 test("the author's group is named after the author, on both pages and in Markdown", async () => {
   const { request } = await startTestApp();
   const abbr = '(<abbr title="La France insoumise - Nouveau Front populaire">LFI-NFP</abbr>)';
-  const vote = unescape(await (await request("/scrutin/101")).text());
+  const vote = unescape(await (await request("/texte/DLR5L17N1/scrutin/101")).text());
   const row = (vote.match(/<li class="vrow">[\s\S]*?<\/li>/) || [""])[0];
   assert.ok(row.includes(abbr), "same-day list");
-  const amendment = unescape(await (await request("/scrutin/104")).text());
+  const amendment = unescape(await (await request("/texte/DLR5L17N1/scrutin/104")).text());
   const section = (amendment.match(/<section class="fsec" aria-labelledby="h-amdt">[\s\S]*?<\/section>/) || [""])[0];
   assert.ok(section.includes(abbr), "amendment section");
   const text = unescape(await (await request("/texte/DLR5L17N1")).text());
   assert.ok(text.includes(abbr), "text page");
-  const markdown = (await (await request("/scrutin/101.md")).text()).replaceAll("\\", "");
+  const markdown = (await (await request("/texte/DLR5L17N1/scrutin/101.md")).text()).replaceAll("\\", "");
   assert.match(markdown, /\(LFI-NFP\)/);
 });

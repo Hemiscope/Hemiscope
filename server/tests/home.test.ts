@@ -106,7 +106,7 @@ test("the home page shows the latest key vote, the same for every visitor and un
   const home = await (await request("/")).text();
   const vote = section(home, "dernier-vote");
   assert.match(vote, /Le dernier grand vote, expliqué/);
-  assert.match(vote, /href="\/scrutin\/101"/);
+  assert.match(vote, /href="\/texte\/DLR5L17N1\/scrutin\/101"/);
   assert.match(vote, /<strong>11<\/strong>\s*<span>pour<\/span>/);
   assert.match(vote, />Adopté</);
   const quota = await (await request("/api/quota")).json();

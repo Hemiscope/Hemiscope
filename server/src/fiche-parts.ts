@@ -215,6 +215,21 @@ export function withAuthorGroup(label: string, group: string): string {
 }
 
 // The outcome of an amendment as published, in a sentence ("" when unknown).
+// Where a vote's page lives: under its text when the text has a page (the text is the home,
+// the vote one of its rooms), else on its own.
+export function votePath(number: number, home: string | null): string {
+  return home ? `/texte/${encodeURIComponent(home)}/scrutin/${number}` : `/scrutin/${number}`;
+}
+
+// The home of one of a text's votes, read from the text's lists (null when not listed).
+export function homeOf(page: { readings: Array<{ votes: Array<{ number: number; home: string | null }> }> }, number: number): string | null {
+  for (const reading of page.readings) {
+    const vote = reading.votes.find((item) => item.number === number);
+    if (vote) return vote.home;
+  }
+  return null;
+}
+
 export function amendmentOutcomeText(status: string): string {
   return status ? `Sort de l'amendement : ${status.toLowerCase()}.` : "";
 }

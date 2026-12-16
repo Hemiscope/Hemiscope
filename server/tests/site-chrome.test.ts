@@ -152,7 +152,7 @@ test("each fiche marks the menu entry it belongs to", async () => {
   // No « Textes » entry in the menu yet: the text page marks none.
   assert.equal(sitePageOf("texte.html", none), "none");
   const { request } = await startTestApp();
-  const vote = mainNav(await (await request("/scrutin/101")).text());
+  const vote = mainNav(await (await request("/texte/DLR5L17N1/scrutin/101")).text());
   assert.match(vote, /href="\/hemicycle\?onglet=votes" aria-current="page"/);
   const deputy = mainNav(await (await request("/depute/m-alice-0--lfi-nfp")).text());
   assert.match(deputy, /href="\/hemicycle\?onglet=depute" aria-current="page"/);

@@ -1,6 +1,7 @@
 import type { Analytics } from "./analytics.ts";
 import { escapeHtml } from "./mailer.ts";
 import { fmtDay, fmtInt } from "./outreach.ts";
+import { votePath } from "./fiche-parts.ts";
 
 // Server-rendered blocks of the home page. The page is cached at the edge for
 // every visitor alike: nothing here may depend on who asks.
@@ -16,6 +17,8 @@ export type LatestVote = {
   adopted: boolean;
   type: string;
   dossier: string;
+  // The text whose page is the vote's home, null when it has none.
+  home: string | null;
   total: Counts | null;
   url: string;
   themes: Array<{ id: string; label: string }>;
@@ -124,7 +127,7 @@ export function renderLatestVote(vote: LatestVote | null): string {
       <p class="home-vote-explain"><strong>Ce que ça veut dire :</strong> ${fmtInt(cast)} votant·es, dont ${fmtInt(expressed)} suffrages exprimés.
         Les abstentions ne comptent pas dans les suffrages exprimés : l’issue se joue entre les voix pour et les voix contre.</p>
       <p class="home-vote-source">${icon("external")}<span>Source : <a href="${escapeHtml(vote.url)}" target="_blank" rel="noopener">scrutin public n° ${vote.number}, Assemblée nationale</a></span></p>
-      <p class="home-vote-more"><a class="home-btn home-btn-nuit" href="/scrutin/${vote.number}">Qui a voté quoi${icon("arrow")}</a></p>
+      <p class="home-vote-more"><a class="home-btn home-btn-nuit" href="${escapeHtml(votePath(vote.number, vote.home))}">Qui a voté quoi${icon("arrow")}</a></p>
     </article>
   </div>
 </section>`;

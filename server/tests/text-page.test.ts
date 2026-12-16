@@ -40,7 +40,7 @@ test("serves the text page in the validated order", async () => {
   // The author, with the constituency from the bundle; the final vote links to its page.
   assert.match(html, /href="\/depute\/m-alice-0--lfi-nfp"/);
   assert.match(html, /Gironde, 1re circonscription/);
-  assert.match(html, /href="\/scrutin\/105"/);
+  assert.match(html, /href="\/texte\/DLR5L17N1\/scrutin\/105"/);
   assert.match(html, /<details class="acc"/);
   assert.match(html, /data-report-subject="texte:DLR5L17N1"/);
   assert.match(html, /<script src="\/fiches\.js\?v=[\w-]+" defer><\/script>/);
@@ -359,7 +359,7 @@ test("each vote of the text page unfolds into what it was about", async () => {
 
 test("the vote page shows the proposed change under the author's summary", async () => {
   const { request } = await startTestApp();
-  const html = plain(await (await request("/scrutin/104")).text());
+  const html = plain(await (await request("/texte/DLR5L17N1/scrutin/104")).text());
   const section = (html.match(/<section class="fsec" aria-labelledby="h-amdt">[\s\S]*?<\/section>/) || [""])[0];
   assert.ok(section.indexOf("Selon son auteur") < section.indexOf("Modification proposée :"));
   assert.ok(section.includes(`<blockquote><p>${AMENDMENT_7_DISPOSITIF.split("\n")[0]}</p><p>${AMENDMENT_7_DISPOSITIF.split("\n")[1]}</p></blockquote>`));

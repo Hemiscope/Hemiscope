@@ -136,7 +136,7 @@ test("text, vote and budget pages each name their own share card", async () => {
   const { request } = await startTestApp();
   const pages: Array<[string, RegExp]> = [
     ["/texte/DLR5L17N1", /^http:\/\/127\.0\.0\.1:8000\/og\/texte\/DLR5L17N1\.png$/],
-    ["/scrutin/101", /^http:\/\/127\.0\.0\.1:8000\/og\/scrutin\/101\.png$/],
+    ["/texte/DLR5L17N1/scrutin/101", /^http:\/\/127\.0\.0\.1:8000\/og\/scrutin\/101\.png$/],
     ["/budget", /^http:\/\/127\.0\.0\.1:8000\/og\/budget\.png$/],
     ["/depute/m-alice-0--lfi-nfp", /^http:\/\/127\.0\.0\.1:8000\/og\/depute\/m-alice-0--lfi-nfp\.png$/],
   ];

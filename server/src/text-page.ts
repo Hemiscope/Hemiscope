@@ -3,7 +3,7 @@ import { amendmentListed } from "./amendment-parts.ts";
 import type { DashboardBundle } from "./data.ts";
 import {
   agree, aiNotice, aiQuotesNotice, authorSummary, breadcrumbLd, frenchDate, groupPositionLabel, hemicycleSvg, icon, iconSprite, notFoundPage, pageHead, resultBar,
-  sourcesSection, voteSprite, type Seat,
+  homeOf, sourcesSection, votePath, voteSprite, type Seat,
 } from "./fiche-parts.ts";
 import type { CourtMention } from "./budget-data.ts";
 import { escapeHtml } from "./mailer.ts";
@@ -191,10 +191,10 @@ export function laneLabel(step: { chamber: DossierStep["chamber"]; title: string
   return "Assemblée";
 }
 
-function stepHtml(step: DossierStep, column: number): string {
+function stepHtml(step: DossierStep, column: number, page: DossierPage): string {
   const range = step.end ? `${time(step.date, { short: true })} au ${time(step.end, { short: true })}` : time(step.date, { short: true });
   const when = step.current ? `${range}, vous êtes ici` : step.planned ? `${range}, à venir` : range;
-  const vote = step.voteNumber ? `${step.detail ? ". " : ""}<a href="/scrutin/${step.voteNumber}">Le vote</a>` : "";
+  const vote = step.voteNumber ? `${step.detail ? ". " : ""}<a href="${votePath(step.voteNumber, homeOf(page, step.voteNumber))}">Le vote</a>` : "";
   const result = step.detail || vote ? `<span class="stp__res">${escapeHtml(step.detail)}${vote}</span>` : "";
   const state = step.current ? " stp--now" : step.planned ? " stp--planned" : "";
   return `<div class="stp lane-${laneOf(step.chamber)} stp--c${column}${state}"><span class="stp__dot"></span>`
@@ -215,7 +215,7 @@ export const PATH_LEAD = "Un texte fait des allers-retours entre les deux chambr
 
 function pathSection(page: DossierPage): string {
   if (!page.steps.length) return "";
-  const steps = page.steps.map((step, index) => stepHtml(step, index + 2));
+  const steps = page.steps.map((step, index) => stepHtml(step, index + 2, page));
   if (page.next) {
     const lane = nextLane(page);
     steps.push(`<div class="stp lane-${lane} stp--c${page.steps.length + 2} stp--next"><span class="stp__dot"></span>`
@@ -297,7 +297,7 @@ function voteRow(vote: ReadingVote, parties: Map<string, Party>, long: boolean):
   return `<li class="vrow vrow--d"><details class="vdet"><summary>${mark(vote.adopted ? "pour" : "contre")}<span class="vrow__t">${groupedLabel(vote.label, vote.amendment, parties)}</span>`
     + `<span class="vrow__m"><span class="issue issue--sm">${vote.adopted ? "Adopté" : "Rejeté"}</span><span><b>${vote.pour}</b> pour, <b>${vote.contre}</b> contre, <b>${vote.abstention}</b> abst.</span></span>${icon("down")}</summary>`
     + `<div class="vdet__b">${body}${positionsLine(vote, parties)}`
-    + `<p class="u-mt-4"><a class="more" href="/scrutin/${vote.number}">Qui a voté quoi au scrutin n° ${vote.number}${icon("arrow")}</a></p></div></details></li>`;
+    + `<p class="u-mt-4"><a class="more" href="${votePath(vote.number, vote.home)}">Qui a voté quoi au scrutin n° ${vote.number}${icon("arrow")}</a></p></div></details></li>`;
 }
 
 export function finalReading(page: DossierPage) {
@@ -350,7 +350,7 @@ function votesSection(page: DossierPage, parties: Map<string, Party>): string {
             <div><b>${mark("contre", true)}${final.contre}</b><span>contre</span></div>
             <div><b>${mark("abstention", true)}${final.abstention}</b><span>${agree(final.abstention, "abstention", "abstentions")}</span></div>
           </div>
-          <p class="final__foot"><span class="issue outcome">${final.adopted ? `${icon("check")}Adopté` : `${icon("x")}Rejeté`}</span><a class="more" href="/scrutin/${final.number}">Le vote expliqué, groupe par groupe${icon("arrow")}</a></p>
+          <p class="final__foot"><span class="issue outcome">${final.adopted ? `${icon("check")}Adopté` : `${icon("x")}Rejeté`}</span><a class="more" href="${votePath(final.number, homeOf(page, final.number))}">Le vote expliqué, groupe par groupe${icon("arrow")}</a></p>
         </article>`
     : "";
   const lists = page.readings.map((item, index) => `<details class="acc"${index === 0 ? " open" : ""}>

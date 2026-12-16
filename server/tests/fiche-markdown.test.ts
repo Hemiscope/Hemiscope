@@ -11,7 +11,7 @@ const BUNDLE = loadDashboardData(path.join(path.dirname(fileURLToPath(import.met
 
 // One of each kind of fiche, with and without their optional sections.
 const FICHES = [
-  "/scrutin/101",
+  "/texte/DLR5L17N1/scrutin/101",
   "/scrutin/102",
   "/scrutin/103",
   "/texte/DLR5L17N1",

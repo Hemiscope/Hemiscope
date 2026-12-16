@@ -13,7 +13,9 @@ const BUNDLE = loadDashboardData(path.join(path.dirname(fileURLToPath(import.met
 
 async function page(number: string | number) {
   const { request } = await startTestApp();
-  const response = await request(`/scrutin/${number}`);
+  const first = await request(`/scrutin/${number}`);
+  // A vote with a text lives under it: follow the permanent move once.
+  const response = first.status === 301 ? await request(first.headers.get("location") || "") : first;
   return { response, html: await response.text() };
 }
 
@@ -170,7 +172,8 @@ test("fiches.js writes no style attribute", async () => {
 
 test("a vote that rejects the whole text answers honestly whether it is a law", async () => {
   const { request } = await startTestApp({}, { ANALYTICS_DB_PATH: rejectedDossierFixture() });
-  const html = await (await request(`/scrutin/${REJECTED.number}`)).text();
+  const first = await request(`/scrutin/${REJECTED.number}`);
+  const html = await (first.status === 301 ? await request(first.headers.get("location") || "") : first).text();
   assert.match(html, /Est-ce déjà une loi.\?<\/h3><p>Non\. L(?:'|&#39;)Assemblée a rejeté ce texte lors de ce vote\./);
   assert.doesNotMatch(html, /Pas encore/);
 });
@@ -178,9 +181,9 @@ test("a vote that rejects the whole text answers honestly whether it is a law", 
 test("the lead before the vote agrees with the number of other votes shown", async () => {
   const { request } = await startTestApp();
   const one = "Le même jour, l'Assemblée a voté deux fois sur ce texte, ce scrutin compris. Voici l'autre vote.";
-  const html = await (await request("/scrutin/101")).text();
+  const html = await (await request("/texte/DLR5L17N1/scrutin/101")).text();
   assert.ok(html.includes(one.replaceAll("'", "&#39;")) || html.includes(one), "scrutin 101");
-  const markdown = (await (await request("/scrutin/101.md")).text()).replaceAll("\\", "");
+  const markdown = (await (await request("/texte/DLR5L17N1/scrutin/101.md")).text()).replaceAll("\\", "");
   assert.ok(markdown.includes(one), "scrutin 101 in Markdown");
   const withOthers = (count: number) => beforeLead({ sameDay: Array.from({ length: count }, () => ({})) } as unknown as VotePage);
   assert.match(withOthers(3), /Voici les trois autres votes, dans l'ordre de la séance\.$/);

@@ -152,7 +152,10 @@ export type VotePage = {
   threshold: number;
   groups: Array<{ party: string; pour: number; contre: number; abstention: number; nonVotants: number; position: GroupPosition }>;
   seats: Array<{ id: string; name: string; party: string; seat: number | null; position: VotePosition }>;
-  dossier: { uid: string; title: string; reading: string; promulgated: string } | null;
+  // votes: how many public votes the dossier counts, for the header of the vote's page.
+  dossier: { uid: string; title: string; reading: string; promulgated: string; votes: number } | null;
+  // The text whose page is this vote's home (votePath), null when it has none.
+  home: string | null;
   sameDay: Array<{ number: number; label: string; adopted: boolean; pour: number; contre: number; abstention: number; amendment: VoteAmendment | null }>;
   dossierUrl: string | null;
   amendment: VoteAmendment | null;
@@ -178,6 +181,8 @@ export type ReadingVote = {
   number: number; label: string; kind: VoteKind; adopted: boolean; pour: number; contre: number; abstention: number;
   amendment: VoteAmendment | null;
   groups: Array<{ party: string; position: GroupPosition }>;
+  // The text whose page is the vote's home (votePath): this one, or another for a vote linked by text_votes.
+  home: string | null;
 };
 export type DossierPage = {
   uid: string;
@@ -872,6 +877,8 @@ export class Analytics {
       type: vote.vote_type,
       isKey: Boolean(vote.is_key),
       dossier: vote.dossier_title,
+      // The text whose page is the vote's home (votePath), null when it has none.
+      home: vote.dossier_uid && this.hasDossier(vote.dossier_uid) ? vote.dossier_uid : null,
       total: counts._total || null,
       balance: balanceOf(counts._total, vote.vote_type),
       groups,
@@ -1107,6 +1114,7 @@ export class Analytics {
 
     let dossier: VotePage["dossier"] = null;
     let dossierUrl: string | null = null;
+    let home: string | null = null;
     let sameDay: VotePage["sameDay"] = [];
     if (vote.dossier_uid) {
       const row = this.db.prepare("SELECT title, url, promulgated FROM dossiers WHERE uid = ?").get(vote.dossier_uid) as
@@ -1117,7 +1125,9 @@ export class Analytics {
         title: row?.title || vote.dossier_title,
         reading: this.readingOfDay(vote.dossier_uid, vote.date),
         promulgated: row?.promulgated || "",
+        votes: Number((this.db.prepare("SELECT COUNT(*) AS n FROM votes WHERE dossier_uid = ?").get(vote.dossier_uid) as { n: number }).n),
       };
+      if (row) home = vote.dossier_uid;
       dossierUrl = row?.url || null;
       sameDay = (
         this.db
@@ -1151,6 +1161,7 @@ export class Analytics {
       groups,
       seats,
       dossier,
+      home,
       sameDay,
       dossierUrl,
       amendment: this.amendmentOfVote(vote),
@@ -1405,6 +1416,7 @@ export class Analytics {
         summary: {
           number: vote.number, label: voteLabel(vote.title), kind: voteKind(vote.title), adopted: Boolean(vote.adopted), ...tally(vote),
           amendment: this.amendmentOfVote(vote), groups: this.groupPositionsOf(vote),
+          home: vote.dossier_uid && this.hasDossier(vote.dossier_uid) ? vote.dossier_uid : null,
         },
       });
       groups.set(label, group);
@@ -1503,7 +1515,7 @@ export class Analytics {
   // The fiches whose page is indexed, for the sitemap: the same rules as the `indexable` flag of
   // votePage(), dossier() and deputyPage(), in SQL so that the sitemap never builds 10,000 pages.
   // A test compares both over the whole fixture.
-  indexableFiches(): { deputes: string[]; textes: string[]; scrutins: number[] } {
+  indexableFiches(): { deputes: string[]; textes: string[]; scrutins: Array<{ number: number; home: string | null }> } {
     return this.cachedFiche("indexable-fiches", () => {
       const period = this.period();
       // deputyPage(): a real deputy (not GOUV or UNLABELED, a real acteur id) with a public
@@ -1533,9 +1545,12 @@ export class Analytics {
       // votePage(): a vote on the whole text, a censure motion or a key vote.
       const scrutins = (
         this.db
-          .prepare(`SELECT number FROM votes WHERE vote_type = 'MOC' OR is_key = 1 OR ${ENSEMBLE_SQL} ORDER BY number`)
-          .all() as Array<{ number: number }>
-      ).map((row) => Number(row.number));
+          .prepare(
+            `SELECT v.number, d.uid AS home FROM votes v LEFT JOIN dossiers d ON d.uid = v.dossier_uid AND v.dossier_uid != ''
+             WHERE v.vote_type = 'MOC' OR v.is_key = 1 OR ${ENSEMBLE_SQL.replaceAll("title", "v.title")} ORDER BY v.number`,
+          )
+          .all() as Array<{ number: number; home: string | null }>
+      ).map((row) => ({ number: Number(row.number), home: row.home || null }));
       return { deputes, textes, scrutins };
     });
   }

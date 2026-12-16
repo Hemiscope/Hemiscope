@@ -1,3 +1,4 @@
+import { votePath } from "../src/fiche-parts.ts";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
@@ -49,9 +50,9 @@ test("the sitemap lists only indexable fiches", async () => {
   };
   assert.deepEqual(await part("pages"), ["/", "/agenda", "/methode", "/a-propos"].map((page) => `${ORIGIN}${page}`));
   const scrutins = await part("scrutins");
-  assert.ok(scrutins.includes(`${ORIGIN}/scrutin/105`), "vote on the whole text");
+  assert.ok(scrutins.includes(`${ORIGIN}/texte/DLR5L17N1/scrutin/105`), "vote on the whole text, under its text");
   assert.ok(scrutins.includes(`${ORIGIN}/scrutin/102`), "censure motion");
-  assert.ok(!scrutins.includes(`${ORIGIN}/scrutin/104`), "an amendment vote stays out");
+  assert.ok(!scrutins.some((url) => url.endsWith("/scrutin/104")), "an amendment vote stays out");
   assert.ok(!scrutins.includes(`${ORIGIN}/scrutin/103`), "an amendment vote stays out");
   const textes = await part("textes");
   assert.ok(textes.includes(`${ORIGIN}/texte/DLR5L17N1`));
@@ -83,7 +84,7 @@ test("the sitemap lists only indexable fiches", async () => {
       dossiers.filter((uid) => analytics.dossier(uid, { showUnreviewed: false })?.indexable === true),
     );
     assert.deepEqual(
-      [...fiches.scrutins].sort((a, b) => a - b),
+      fiches.scrutins.map((vote) => vote.number).sort((a, b) => a - b),
       votes.filter((number) => analytics.votePage(number)?.indexable === true),
     );
     return { analytics, fiches };
@@ -98,7 +99,7 @@ test("the sitemap lists only indexable fiches", async () => {
   assert.deepEqual(withPhantoms.fiches.deputes, fiches.deputes, "the phantom rows change nothing");
   assert.deepEqual(deputes, fiches.deputes.map((id) => `${ORIGIN}/depute/${id}`));
   assert.deepEqual(textes, fiches.textes.map((uid) => `${ORIGIN}/texte/${uid}`));
-  assert.deepEqual(scrutins, fiches.scrutins.map((number) => `${ORIGIN}/scrutin/${number}`));
+  assert.deepEqual(scrutins, fiches.scrutins.map((vote) => `${ORIGIN}${votePath(vote.number, vote.home)}`));
 });
 
 test("every sitemap URL answers 200", async () => {
@@ -153,7 +154,7 @@ test("llms.txt names no model and links the method", async () => {
   const body = await response.text();
   assert.match(body, /^# Hemiscope\n/);
   assert.ok(body.includes(`${ORIGIN}/methode`));
-  for (const template of ["/scrutin/<numéro>", "/texte/<identifiant>", "/depute/<identifiant>"]) {
+  for (const template of ["/texte/<identifiant>/scrutin/<numéro>", "/texte/<identifiant>", "/depute/<identifiant>"]) {
     assert.ok(body.includes(`${ORIGIN}${template}`), template);
     assert.ok(body.includes(`${ORIGIN}${template}.md`), `${template}.md`);
   }

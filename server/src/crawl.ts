@@ -1,3 +1,4 @@
+import { votePath } from "./fiche-parts.ts";
 import { escapeHtml } from "./mailer.ts";
 
 // What robots read first: robots.txt, the sitemap and llms.txt. Only the
@@ -42,7 +43,10 @@ export function sitemapPart(kind: SitemapKind, origin: string, urls: Array<{ pat
 }
 
 // The paths of one part of the sitemap, from the indexable fiches.
-export function sitemapPaths(kind: SitemapKind, fiches: { deputes: string[]; textes: string[]; scrutins: number[] } | null): string[] {
+export function sitemapPaths(
+  kind: SitemapKind,
+  fiches: { deputes: string[]; textes: string[]; scrutins: Array<{ number: number; home: string | null }> } | null,
+): string[] {
   if (kind === "pages") {
     return SITEMAP_PAGES;
   }
@@ -55,7 +59,9 @@ export function sitemapPaths(kind: SitemapKind, fiches: { deputes: string[]; tex
   if (kind === "textes") {
     return fiches.textes.filter((uid) => DOSSIER_UID.test(uid)).map((uid) => `/texte/${uid}`);
   }
-  return fiches.scrutins.filter((number) => VOTE_NUMBER.test(String(number))).map((number) => `/scrutin/${number}`);
+  return fiches.scrutins
+    .filter((vote) => VOTE_NUMBER.test(String(vote.number)) && (vote.home === null || DOSSIER_UID.test(vote.home)))
+    .map((vote) => votePath(vote.number, vote.home));
 }
 
 // The budget part: the index, then each indexable mission page (slugs in the order given).
@@ -83,7 +89,7 @@ Les fiches sont servies en HTML complet, sans JavaScript, et chacune a une varia
 
 ## Fiches
 
-- Scrutin : ${origin}/scrutin/<numéro> (Markdown : ${origin}/scrutin/<numéro>.md) : le décompte, la position de chaque groupe et le vote de chaque député·e.
+- Scrutin : ${origin}/texte/<identifiant>/scrutin/<numéro> (Markdown : ${origin}/texte/<identifiant>/scrutin/<numéro>.md) : le décompte, la position de chaque groupe et le vote de chaque député·e. Un scrutin sans texte reste à ${origin}/scrutin/<numéro>.
 - Texte : ${origin}/texte/<identifiant> (Markdown : ${origin}/texte/<identifiant>.md) : le parcours d'un dossier législatif, ses débats et ses scrutins. L'identifiant est celui du dossier à l'Assemblée (DLR5L17N...).
 - Député·e : ${origin}/depute/<identifiant> (Markdown : ${origin}/depute/<identifiant>.md) : prises de parole, votes publics et votes sur l'ensemble d'un texte.
 ${budget ? `- [Budget](${origin}/budget) : où vont 1 000 € de dépenses de l'État, mission par mission (budget général, crédits de paiement).\n` : ""}- Mission : ${origin}/budget/<mission> : les crédits de la mission et ce que les comptes de l'État enregistrent, les notes de la Cour des comptes et les amendements déposés sur elle. La Cour constate, Hemiscope relie : aucun classement.
