@@ -2,7 +2,7 @@ import type { VoteAmendment, VotePage } from "./analytics.ts";
 import type { DashboardBundle } from "./data.ts";
 import {
   agree, authorSummary, barSegments, groupPositionLabel, breadcrumbLd, frenchDate, hemicycleSvg, highlightTail, icon, iconSprite, notFoundPage, pageHead, resultBar,
-  sourcesSection, voteSprite, type VotePosition,
+  sourcesSection, voteSprite, withAuthorGroup, type VotePosition,
 } from "./fiche-parts.ts";
 import { escapeHtml } from "./mailer.ts";
 
@@ -44,6 +44,22 @@ export function partyOf(parties: Map<string, Party>, id: string): Party {
 export function groupDot(party: Party): string {
   const fill = party.color ? ` fill="${party.color}"` : "";
   return `<span class="grp"><svg class="grp__dot" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="5"${fill}/></svg>${escapeHtml(party.label)}</span>`;
+}
+
+// A vote label with the author's group after the author's name, as an <abbr> naming the group.
+export function groupedLabel(label: string, amendment: VoteAmendment | null, parties: Map<string, Party>): string {
+  if (!amendment?.party) return escapeHtml(label);
+  const party = partyOf(parties, amendment.party);
+  const marker = "\u0000";
+  return escapeHtml(withAuthorGroup(label, marker)).replace(
+    `(${marker})`,
+    `(<abbr title="${escapeHtml(party.name)}">${escapeHtml(party.label)}</abbr>)`,
+  );
+}
+
+// The same label in plain text, for Markdown and attributes.
+export function groupedLabelText(label: string, amendment: VoteAmendment | null, parties: Map<string, Party>): string {
+  return amendment?.party ? withAuthorGroup(label, partyOf(parties, amendment.party).label) : label;
 }
 
 export function mark(position: VotePosition, large = false): string {
@@ -196,13 +212,14 @@ export function amendmentOutcome(status: string): string {
   return status ? `Sort de l'amendement : ${status.toLowerCase()}.` : "";
 }
 
-function amendmentSection(amendment: VoteAmendment | null): string {
+function amendmentSection(page: VotePage, parties: Map<string, Party>): string {
+  const amendment = page.amendment;
   if (!amendment) return "";
   const summary = authorSummary(amendment.summary, 500);
   const quote = summary
     ? `<figure class="cite u-mt-4"><p class="src">Selon son auteur :</p><blockquote>${escapeHtml(summary)}</blockquote></figure>`
     : "";
-  const target = amendment.target ? `<p class="lead">${escapeHtml(amendment.target)}</p>` : "";
+  const target = `<p class="h3">${groupedLabel(page.label, amendment, parties)}</p>${amendment.target ? `<p class="lead">${escapeHtml(amendment.target)}</p>` : ""}`;
   const outcome = amendmentOutcome(amendment.status);
   return `<section class="fsec" aria-labelledby="h-amdt">
     <div class="wrap">
@@ -270,13 +287,13 @@ function listedSummary(amendment: VoteAmendment | null): string {
   return summary ? `<p class="vrow__x">Selon son auteur : « ${escapeHtml(summary)} »</p>` : "";
 }
 
-function beforeSection(page: VotePage): string {
+function beforeSection(page: VotePage, parties: Map<string, Party>): string {
   if (!page.dossier) return "";
   const textUrl = `/texte/${encodeURIComponent(page.dossier.uid)}`;
   const count = page.sameDay.length + 1;
   const lead = beforeLead(page);
   const rows = page.sameDay.slice(0, SAME_DAY_SHOWN).map((vote) =>
-    `<li class="vrow">${mark(vote.adopted ? "pour" : "contre")}<p class="vrow__t"><a href="/scrutin/${vote.number}">${escapeHtml(vote.label)}</a></p>`
+    `<li class="vrow">${mark(vote.adopted ? "pour" : "contre")}<p class="vrow__t"><a href="/scrutin/${vote.number}">${groupedLabel(vote.label, vote.amendment, parties)}</a></p>`
     + `<p class="vrow__m"><span class="issue issue--sm">${vote.adopted ? "Adopté" : "Rejeté"}</span><span><b>${vote.pour}</b> pour, <b>${vote.contre}</b> contre, <b>${vote.abstention}</b> abst.</span></p>`
     + listedSummary(vote.amendment)
     + "</li>");
@@ -474,10 +491,10 @@ export function renderVotePage(page: VotePage, bundle: DashboardBundle | null): 
     voteSprite(),
     iconSprite(ICONS),
     hero(page, parties),
-    amendmentSection(page.amendment),
+    amendmentSection(page, parties),
     result(page),
     groupsSection(page, parties),
-    beforeSection(page),
+    beforeSection(page, parties),
     whoSection(page, bundle, parties),
     explainSection(page),
     sources(page),

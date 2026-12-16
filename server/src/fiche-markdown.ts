@@ -18,7 +18,7 @@ import {
   PATH_TITLE, personName, providesLead, quotedDays, statusNote, textFigures, textLede, textType, votesLead,
 } from "./text-page.ts";
 import {
-  beforeLead, constituencies, constituencyLabel, explainQuestions, groupsLead, partiesOf, partyOf, POSITION_TEXT, resultSentence,
+  beforeLead, constituencies, constituencyLabel, explainQuestions, groupedLabelText, groupsLead, partiesOf, partyOf, POSITION_TEXT, resultSentence,
   amendmentOutcome, LISTED_SUMMARY, SAME_DAY_SHOWN, voteHeading, voteKind, type Party,
 } from "./vote-page.ts";
 
@@ -157,7 +157,7 @@ export function voteMarkdown(page: VotePage, context: MarkdownContext): string {
     const textUrl = `${baseURL}/texte/${encodeURIComponent(page.dossier.uid)}`;
     const rows = page.sameDay.slice(0, SAME_DAY_SHOWN).map((vote) => {
       const summary = authorSummary(vote.amendment?.summary || "", LISTED_SUMMARY);
-      return voteLine(baseURL, vote) + (summary ? `\n  Selon son auteur : « ${markdownText(summary)} »` : "");
+      return voteLine(baseURL, { ...vote, label: groupedLabelText(vote.label, vote.amendment, parties) }) + (summary ? `\n  Selon son auteur : « ${markdownText(summary)} »` : "");
     });
     before = [
       "## Ce qui s'est joué avant ce vote",
@@ -286,7 +286,7 @@ function providesMarkdown(page: DossierPage, baseURL: string): string {
   return ["## Ce que prévoit le texte", providesLead(description.provides.length), aiNotice(baseURL, description.generatedOn), items.join("\n")].join("\n\n");
 }
 
-function votesMarkdown(page: DossierPage, baseURL: string): string {
+function votesMarkdown(page: DossierPage, baseURL: string, parties: Map<string, Party>): string {
   if (!page.readings.length) return "";
   const reading = finalReading(page);
   const final = reading?.final;
@@ -299,7 +299,7 @@ function votesMarkdown(page: DossierPage, baseURL: string): string {
   const lists = page.readings.map((item) => [
     `### ${markdownText(item.label)}`,
     `${isDay(item.date) ? `${capitalise(frenchDate(item.date))}, ` : ""}${plural(item.votes.length, "vote", "votes")}.`,
-    item.votes.map((vote) => voteLine(baseURL, vote)).join("\n"),
+    item.votes.map((vote) => voteLine(baseURL, { ...vote, label: groupedLabelText(vote.label, vote.amendment, parties) })).join("\n"),
   ].filter(Boolean).join("\n\n"));
   return ["## Les votes sur ce texte", votesLead(page), card, ...lists].filter(Boolean).join("\n\n");
 }
@@ -401,7 +401,7 @@ export function textMarkdown(page: DossierPage, context: MarkdownContext & { fin
     authorsMarkdown(page, context, parties),
     pathMarkdown(page, baseURL),
     providesMarkdown(page, baseURL),
-    votesMarkdown(page, baseURL),
+    votesMarkdown(page, baseURL, parties),
     missionsMarkdown(page, context.extras?.missions, baseURL),
     groupsMarkdown(page, context, parties, context.finalVote || null),
     debateMarkdown(page, baseURL, parties),

@@ -210,3 +210,18 @@ test("each vote of a text page carries its amendment and each group's position",
   assert.equal(whole?.amendment, null);
   assert.ok(whole?.groups.some((group) => group.party === "RN" && group.position === "contre"));
 });
+
+test("the author's group is named after the author, on both pages and in Markdown", async () => {
+  const { request } = await startTestApp();
+  const abbr = '(<abbr title="La France insoumise - Nouveau Front populaire">LFI-NFP</abbr>)';
+  const vote = unescape(await (await request("/scrutin/101")).text());
+  const row = (vote.match(/<li class="vrow">[\s\S]*?<\/li>/) || [""])[0];
+  assert.ok(row.includes(abbr), "same-day list");
+  const amendment = unescape(await (await request("/scrutin/104")).text());
+  const section = (amendment.match(/<section class="fsec" aria-labelledby="h-amdt">[\s\S]*?<\/section>/) || [""])[0];
+  assert.ok(section.includes(abbr), "amendment section");
+  const text = unescape(await (await request("/texte/DLR5L17N1")).text());
+  assert.ok(text.includes(abbr), "text page");
+  const markdown = (await (await request("/scrutin/101.md")).text()).replaceAll("\\", "");
+  assert.match(markdown, /\(LFI-NFP\)/);
+});

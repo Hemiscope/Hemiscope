@@ -207,6 +207,13 @@ export function voteLabel(title: string): string {
 // (« l'amendement n° 4 de… », « l'amendement de suppression n° 828… », « le
 // sous-amendement n° 1203… »), "" for any other vote. The source's typos
 // (« l'amendemement ») are read too.
+// « Amendement n° 4 de M. Tivoli (RN), article premier »: the group of the author named in the
+// label, after the name. Only a label on an amendment, and only when the group is known.
+export function withAuthorGroup(label: string, group: string): string {
+  const match = group ? label.match(/^(Amendement .+? de .+?)(, .*)?$/) : null;
+  return match ? `${match[1]} (${group})${match[2] || ""}` : label;
+}
+
 export function amendmentNumber(title: string): string {
   const match = title.trim().match(/^(?:l['’]|le )(?:sous-)?amen\S* (?:de suppression )?n°\s*(\d+)/);
   return match ? match[1] : "";

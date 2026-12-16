@@ -7,7 +7,7 @@ import {
 import type { CourtMention } from "./budget-data.ts";
 import { escapeHtml } from "./mailer.ts";
 import {
-  chamberMembers, constituencies, constituencyLabel, groupDot, highlightedTitle, inWords, mark, partiesOf, partyOf, type Party,
+  chamberMembers, constituencies, constituencyLabel, groupDot, groupedLabel, highlightedTitle, inWords, mark, partiesOf, partyOf, type Party,
 } from "./vote-page.ts";
 
 // Server-rendered text page (/texte/<uid>), faithful to the « fiches v2 »
@@ -269,8 +269,8 @@ function providesSection(page: DossierPage): string {
 
 // ---------- Votes ----------
 
-function voteRow(vote: DossierPage["readings"][number]["votes"][number]): string {
-  return `<li class="vrow">${mark(vote.adopted ? "pour" : "contre")}<p class="vrow__t"><a href="/scrutin/${vote.number}">${escapeHtml(vote.label)}</a></p>`
+function voteRow(vote: DossierPage["readings"][number]["votes"][number], parties: Map<string, Party>): string {
+  return `<li class="vrow">${mark(vote.adopted ? "pour" : "contre")}<p class="vrow__t"><a href="/scrutin/${vote.number}">${groupedLabel(vote.label, vote.amendment, parties)}</a></p>`
     + `<p class="vrow__m"><span class="issue issue--sm">${vote.adopted ? "Adopté" : "Rejeté"}</span><span><b>${vote.pour}</b> pour, <b>${vote.contre}</b> contre, <b>${vote.abstention}</b> abst.</span></p></li>`;
 }
 
@@ -309,7 +309,7 @@ export function votesLead(page: DossierPage): string {
     : `${plural(total, "vote public", "votes publics")} sur ce texte.`;
 }
 
-function votesSection(page: DossierPage): string {
+function votesSection(page: DossierPage, parties: Map<string, Party>): string {
   if (!page.readings.length) return "";
   const lead = votesLead(page);
   const reading = finalReading(page);
@@ -329,7 +329,7 @@ function votesSection(page: DossierPage): string {
     : "";
   const lists = page.readings.map((item, index) => `<details class="acc"${index === 0 ? " open" : ""}>
             <summary><span class="h3">${escapeHtml(item.label)}</span>${icon("down")}<span class="acc__sub">${time(item.date)}, ${plural(item.votes.length, "vote", "votes")}</span></summary>
-            <ol class="vlist acc__body">${item.votes.map(voteRow).join("")}</ol>
+            <ol class="vlist acc__body">${item.votes.map((vote) => voteRow(vote, parties)).join("")}</ol>
           </details>`);
   return `<section class="fsec" aria-labelledby="h-votes">
     <div class="wrap">
@@ -598,7 +598,7 @@ export function renderTextPage(page: DossierPage, bundle: DashboardBundle | null
     authorsSection(page, bundle, parties),
     pathSection(page),
     providesSection(page),
-    votesSection(page),
+    votesSection(page, parties),
     missionsSection(page, extras.missions),
     groupsSection(page, bundle, parties, vote),
     debateSection(page, parties),
