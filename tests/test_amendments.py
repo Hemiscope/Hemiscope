@@ -6,7 +6,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from amendments import amendment_from_json, iter_amendments, programme_moves, summary_paragraph
+from amendments import amendment_from_json, iter_amendments, plain_paragraphs, programme_moves, summary_paragraph
 
 FIXTURES = Path(__file__).parent / "fixtures" / "opendata"
 BUDGET = Path(__file__).parent / "fixtures" / "amendments"
@@ -72,6 +72,17 @@ class AmendmentsTest(unittest.TestCase):
         self.assertEqual(summary_paragraph("<p> </p><p>Seul.</p>"), "Seul.")
         self.assertEqual(summary_paragraph("Sans balise."), "Sans balise.")
         self.assertLessEqual(len(summary_paragraph("<p>" + "mot " * 300 + "</p>", 50)), 50)
+
+    def test_dispositif_is_plain_text_paragraphs(self) -> None:
+        html = "<p>Après le mot : « travail », insérer les mots : « <i>notamment</i> ».</p><p> </p><p>Second.</p>"
+        self.assertEqual(plain_paragraphs(html), "Après le mot : « travail », insérer les mots : « notamment ».\nSecond.")
+        self.assertEqual(plain_paragraphs(""), "")
+        self.assertLessEqual(len(plain_paragraphs("<p>" + "mot " * 600 + "</p>")), 1500)
+
+    def test_amendment_keeps_its_dispositif(self) -> None:
+        a = amendment_from_json(load("amendement.json"))
+        self.assertTrue(a.dispositif.startswith("Après l’alinéa 25, insérer l’alinéa suivant :\n« 7 bis. Invite"))
+        self.assertNotIn("<", a.dispositif)
 
     def test_archive_is_read_without_extraction(self) -> None:
         deputy, government = load("amendement.json"), load("amendement_gouvernement.json")

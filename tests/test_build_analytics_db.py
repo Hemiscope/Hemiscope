@@ -94,6 +94,12 @@ class AmendmentTests(unittest.TestCase):
         self.assertEqual(row, (AMENDMENT_DOSSIER, 1, "EPR", "2026-01-30"))
         self.assertEqual(self.db.execute("SELECT state, decided_on FROM amendments").fetchone(), ("DI", "2026-02-03"))
 
+    def test_build_stores_dispositif(self) -> None:
+        self.builder.add_amendments([DEPUTY_AMENDMENT], self.reference)
+        (dispositif,) = self.db.execute("SELECT dispositif FROM amendments").fetchone()
+        self.assertEqual(dispositif, DEPUTY_AMENDMENT.dispositif)
+        self.assertTrue(dispositif)
+
     def test_cosigners_get_their_group_and_unknown_ones_are_skipped(self) -> None:
         self.builder.add_amendments([DEPUTY_AMENDMENT], self.reference)
         self.assertEqual(self.db.execute("SELECT pid, party FROM amendment_cosigners").fetchall(), [(2, "GDR")])
