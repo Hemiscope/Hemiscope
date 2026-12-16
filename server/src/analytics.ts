@@ -131,7 +131,13 @@ type Chamber = {
 // its exposé sommaire, the author's own argument, cut cleanly ("" when empty); status is its
 // outcome as published ("" when not). The source gives no opinion of the
 // committee or the Government: none is shown.
-export type VoteAmendment = { url: string; target: string; summary: string; status: string };
+// dispositif: the change it proposes, plain paragraphs one per line ("" for a budget amendment,
+// whose credit moves are given instead, or a database built before the column). party: the
+// author's group on the day of the vote, else on the day of filing ("" for the Government or a committee).
+export type VoteAmendment = {
+  url: string; target: string; summary: string; status: string;
+  dispositif: string; party: string; moves: Array<{ programme: string; cp: number }>;
+};
 
 export type VotePage = {
   number: number;
@@ -168,7 +174,11 @@ export type DossierStep = {
 // What a vote puts to the chamber, for « sur les articles, les amendements... »: read from its
 // official title, whose typos (« l'amendemement », « l'aticle ») are those of the source.
 export type VoteKind = "ensemble" | "article" | "amendement" | "motion" | "autre";
-type ReadingVote = { number: number; label: string; kind: VoteKind; adopted: boolean; pour: number; contre: number; abstention: number };
+export type ReadingVote = {
+  number: number; label: string; kind: VoteKind; adopted: boolean; pour: number; contre: number; abstention: number;
+  amendment: VoteAmendment | null;
+  groups: Array<{ party: string; position: GroupPosition }>;
+};
 export type DossierPage = {
   uid: string;
   title: string;
@@ -368,6 +378,8 @@ export class Analytics {
   private readonly hasGroupPositions: boolean;
   // Databases built before R16 have no day of decision for amendments.
   private readonly hasDecidedOn: boolean;
+  private readonly hasDispositif: boolean;
+  private readonly hasMoves: boolean;
   // Tables that carry the paragraph anchor of the report (databases built before it have none).
   private readonly anchored: Set<string>;
   // Databases built before text themes file a text only under its domain and its votes' themes.
@@ -418,6 +430,10 @@ export class Analytics {
     this.hasDecidedOn =
       tables.has("amendments") &&
       (this.db.prepare("PRAGMA table_info(amendments)").all() as Array<{ name: string }>).some((column) => column.name === "decided_on");
+    this.hasMoves = tables.has("amendment_programmes");
+    this.hasDispositif =
+      tables.has("amendments") &&
+      (this.db.prepare("PRAGMA table_info(amendments)").all() as Array<{ name: string }>).some((column) => column.name === "dispositif");
     this.anchored = new Set(
       ["speeches", "interruptions", "reactions", "mentions"].filter(
         (name) =>
@@ -942,7 +958,7 @@ export class Analytics {
   // to another reading and is never shown; an unknown day of decision (or a
   // database built before decided_on) falls back on the latest one filed.
   // The same rule for every author and group.
-  amendmentOfVote(vote: Pick<VoteRow, "title" | "dossier_uid" | "date">): VoteAmendment | null {
+  amendmentOfVote(vote: Pick<VoteRow, "title" | "dossier_uid" | "date"> & { vid?: number }): VoteAmendment | null {
     const number = amendmentNumber(vote.title);
     if (!number || !vote.dossier_uid) return null;
     const decided = this.hasDecidedOn
@@ -950,15 +966,26 @@ export class Analytics {
       : { where: "", order: "", params: [] };
     const row = this.db
       .prepare(
-        `SELECT uid, summary, status FROM amendments
+        `SELECT aid, uid, summary, status, pid, party, ${this.hasDispositif ? "dispositif" : "'' AS dispositif"} FROM amendments
          WHERE dossier_uid = ? AND number IN (?, ?, ?) AND substr(filed_on, 1, 10) <= ? ${decided.where}
          ORDER BY ${decided.order} filed_on DESC, aid DESC LIMIT 1`,
       )
       .get(vote.dossier_uid, number, `I-${number}`, `II-${number}`, vote.date, ...decided.params, ...decided.params) as
-      | { uid: string; summary: string; status: string }
+      | { aid: number; uid: string; summary: string; status: string; pid: number | null; party: string; dispositif: string }
       | undefined;
     if (!row) return null;
-    return { url: `${AMENDMENT_URL}${encodeURIComponent(row.uid)}`, target: amendmentTarget(vote.title), summary: authorSummary(row.summary, 500), status: row.status };
+    const atVote = row.pid !== null && vote.vid
+      ? (this.db.prepare("SELECT party FROM vote_positions WHERE vid = ? AND pid = ?").get(vote.vid, row.pid) as { party: string } | undefined)
+      : undefined;
+    const moves = !this.hasMoves ? [] : (
+      this.db.prepare("SELECT label, cp FROM amendment_programmes WHERE aid = ? AND cp != 0 ORDER BY position").all(row.aid) as Array<{ label: string; cp: number }>
+    ).map((move) => ({ programme: move.label, cp: Number(move.cp) }));
+    return {
+      url: `${AMENDMENT_URL}${encodeURIComponent(row.uid)}`, target: amendmentTarget(vote.title), summary: authorSummary(row.summary, 500), status: row.status,
+      dispositif: moves.length ? "" : row.dispositif || "",
+      party: atVote?.party || row.party || "",
+      moves,
+    };
   }
 
   // The data of a vote's page: tally, majority threshold, each group's tally and
@@ -1373,7 +1400,13 @@ export class Analytics {
       }
       const group = groups.get(label) || { label, date: vote.date, votes: [] };
       group.date = vote.date > group.date ? vote.date : group.date;
-      group.votes.push({ vote, summary: { number: vote.number, label: voteLabel(vote.title), kind: voteKind(vote.title), adopted: Boolean(vote.adopted), ...tally(vote) } });
+      group.votes.push({
+        vote,
+        summary: {
+          number: vote.number, label: voteLabel(vote.title), kind: voteKind(vote.title), adopted: Boolean(vote.adopted), ...tally(vote),
+          amendment: this.amendmentOfVote(vote), groups: this.groupPositionsOf(vote),
+        },
+      });
       groups.set(label, group);
     }
     const readings: DossierPage["readings"] = [...groups.values()]
@@ -1744,6 +1777,16 @@ export class Analytics {
       const rows = this.db.prepare("SELECT * FROM votes").all() as VoteRow[];
       return new Map(rows.map((row) => [row.vid, row]));
     });
+  }
+
+  // Each group's position on a vote, from its tally, the same way for every group.
+  private groupPositionsOf(vote: VoteRow): Array<{ party: string; position: GroupPosition }> {
+    return Object.keys(this.groupsOf(vote).counts)
+      .filter((party) => party !== "_total")
+      .map((party) => {
+        const position = this.groupPosition(vote, party);
+        return { party, position: position === "pour" || position === "contre" || position === "abstention" || position === "aucun" ? position : "" };
+      });
   }
 
   private groupsOf(vote: VoteRow) {
