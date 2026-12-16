@@ -4671,6 +4671,12 @@ span.vote-mark.vote-abstention {
   color: var(--brand-glace);
 }
 
+.home-btn-line {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--brand-nuit);
+  color: var(--brand-nuit);
+}
+
 .home-btn-hl {
   background: var(--brand-surligneur);
   color: var(--text-on-highlight);
@@ -5449,6 +5455,9 @@ span.vote-mark.vote-abstention {
 }
 
 .home-vote-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
   margin-top: 20px;
 }
 

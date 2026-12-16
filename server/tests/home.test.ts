@@ -78,6 +78,8 @@ test("the latest vote block gives three counts, a neutral outcome and its source
   assert.match(html, /110 votant·es/);
   assert.match(html, /100 suffrages exprimés/);
   assert.match(html, /href="\/scrutin\/4242"/);
+  // No text page: no « Ce que dit le texte ».
+  assert.doesNotMatch(html, /Ce que dit le texte/);
   assert.match(html, /href="https:\/\/www\.assemblee-nationale\.fr\/dyn\/17\/scrutins\/4242"/);
   assert.doesNotMatch(html, /style="/, "the CSP forbids inline styles");
 });
@@ -177,4 +179,15 @@ test("the hero image loads first and every home image is sized and served", asyn
     assert.match(response.headers.get("content-type") || "", /^image\//, url);
     assert.ok(edgeMaxAge(url, new URLSearchParams()) > 0, url);
   }
+});
+
+test("the latest vote leads to its text too", () => {
+  const html = renderLatestVote({
+    number: 4242, date: "2026-12-02", title: "l'ensemble de la proposition de loi (première lecture).", adopted: true, type: "SPS",
+    dossier: "Création d’un ordre", home: "DLR5L17N4242", total: { pour: 60, contre: 40, abstention: 10 },
+    url: "https://www.assemblee-nationale.fr/dyn/17/scrutins/4242", themes: [],
+  });
+  assert.match(html, /<a class="home-btn home-btn-line" href="\/texte\/DLR5L17N4242">Ce que dit le texte/);
+  assert.match(html, /<a class="home-btn home-btn-nuit" href="\/texte\/DLR5L17N4242\/scrutin\/4242">Qui a voté quoi/);
+  assert.ok(html.indexOf("Ce que dit le texte") < html.indexOf("Qui a voté quoi"));
 });
