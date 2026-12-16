@@ -12,7 +12,7 @@ export function outboundWithoutNewTab(html: string): string[] {
 
 test("every outbound link of the server pages opens in a new tab", async () => {
   const { request } = await startTestApp();
-  for (const url of ["/", "/scrutin/101", "/scrutin/102", "/texte/DLR5L17N1", "/depute/m-alice-11--lfi-nfp", "/budget"]) {
+  for (const url of ["/", "/texte/DLR5L17N1/scrutin/101", "/scrutin/102", "/texte/DLR5L17N1", "/depute/m-alice-11--lfi-nfp", "/budget"]) {
     const response = await request(url);
     assert.equal(response.status, 200, url);
     const html = await response.text();

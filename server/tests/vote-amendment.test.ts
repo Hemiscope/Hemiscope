@@ -7,7 +7,10 @@ import { openAnalytics } from "../src/analytics.ts";
 import { loadDashboardData } from "../src/data.ts";
 import { amendmentNumber, amendmentTarget, authorSummary } from "../src/fiche-parts.ts";
 import { renderVotePage } from "../src/vote-page.ts";
-import { AMENDMENT_7_SUMMARY } from "./analytics-fixture.ts";
+import { copyFileSync, mkdtempSync } from "node:fs";
+import os from "node:os";
+import { DatabaseSync } from "node:sqlite";
+import { AMENDMENT_7_DISPOSITIF, AMENDMENT_7_SUMMARY } from "./analytics-fixture.ts";
 import { analyticsFixturePath, assertSemantic, startTestApp } from "./helpers.ts";
 
 // Roadmap R16 « Scrutins en clair »: what a voted amendment proposed, in its
@@ -57,6 +60,9 @@ test("a vote on an amendment finds the amendment decided that day, not another r
     target: "Il porte sur l'article 2.",
     summary: AMENDMENT_7_SUMMARY,
     status: "Rejeté",
+    dispositif: AMENDMENT_7_DISPOSITIF,
+    party: "LFI_NFP",
+    moves: [],
   });
   // Scrutin 101, on the whole text, lists 104 the same day, with its amendment.
   const whole = analytics.votePage(101);
@@ -88,7 +94,7 @@ test("a vote on an article is left as it was, even with an amendment of the same
 
 test("the vote page says what the amendment proposed, according to its author, with its source", async () => {
   const { request } = await startTestApp();
-  const raw = await (await request("/scrutin/104")).text();
+  const raw = await (await request("/texte/DLR5L17N1/scrutin/104")).text();
   assertSemantic(raw);
   const html = unescape(raw);
   const section = (html.match(/<section class="fsec" aria-labelledby="h-amdt">[\s\S]*?<\/section>/) || [""])[0];
@@ -101,17 +107,17 @@ test("the vote page says what the amendment proposed, according to its author, w
   // No opinion of the committee or the Government in the source: nothing is said about them.
   assert.doesNotMatch(section, /avis|non connu|inconnu/i);
   assert.ok(html.includes(`<a href="${AMENDMENT_URL}" target="_blank" rel="noopener">amendement</a>`), "listed in the sources");
-  const markdown = (await (await request("/scrutin/104.md")).text()).replaceAll("\\", "");
+  const markdown = (await (await request("/texte/DLR5L17N1/scrutin/104.md")).text()).replaceAll("\\", "");
   assert.match(markdown, /## Ce que proposait l'amendement/);
   assert.ok(markdown.includes(`Selon son auteur : « ${AMENDMENT_7_SUMMARY} »`), "Markdown");
 });
 
 test("the list of the day's other votes gives each amendment's summary, shortened", async () => {
   const { request } = await startTestApp();
-  const html = unescape(await (await request("/scrutin/101")).text());
+  const html = unescape(await (await request("/texte/DLR5L17N1/scrutin/101")).text());
   assert.doesNotMatch(html, /id="h-amdt"/);
   const row = (html.match(/<li class="vrow">[\s\S]*?<\/li>/) || [""])[0];
-  assert.match(row, /href="\/scrutin\/104"/);
+  assert.match(row, /href="\/texte\/DLR5L17N1\/scrutin\/104"/);
   assert.match(row, /<p class="vrow__x">Selon son auteur : « Cet amendement prévoit un délai de réflexion de quinze jours entre la demande et sa confirmation\. »<\/p>/);
 });
 
@@ -136,4 +142,86 @@ test("the vote API gives the amendment to the Votes tab card", async () => {
   assert.equal(vote.amendment.summary, AMENDMENT_7_SUMMARY);
   assert.equal(vote.amendment.url, AMENDMENT_URL);
   assert.equal((await (await request("/api/vote/101")).json()).amendment, null);
+});
+
+function fixtureCopy(edit: (db: DatabaseSync) => void): string {
+  const copy = path.join(mkdtempSync(path.join(os.tmpdir(), "amdt-")), "analytics.sqlite");
+  copyFileSync(analyticsFixturePath(), copy);
+  const db = new DatabaseSync(copy);
+  edit(db);
+  db.close();
+  return copy;
+}
+
+test("the author's group is the one of the day of the vote, else the one of the filing day", () => {
+  const atVote = openAnalytics(fixtureCopy((db) => {
+    db.exec("UPDATE amendments SET party = 'GROUPE_DEPOT' WHERE aid = 8");
+    db.exec("UPDATE vote_positions SET party = 'RN' WHERE vid = (SELECT vid FROM votes WHERE number = 104) AND pid = 1");
+  }));
+  assert.equal(atVote?.votePage(104)?.amendment?.party, "RN");
+  const filed = openAnalytics(fixtureCopy((db) => {
+    db.exec("UPDATE amendments SET party = 'GROUPE_DEPOT' WHERE aid = 8");
+    db.exec("DELETE FROM vote_positions WHERE vid = (SELECT vid FROM votes WHERE number = 104) AND pid = 1");
+  }));
+  assert.equal(filed?.votePage(104)?.amendment?.party, "GROUPE_DEPOT");
+  const government = openAnalytics(fixtureCopy((db) => {
+    db.exec("UPDATE amendments SET author_kind = 'government', pid = NULL, party = '' WHERE aid = 8");
+  }));
+  assert.equal(government?.votePage(104)?.amendment?.party, "");
+});
+
+test("a database built before the dispositif column reads without it", () => {
+  const old = openAnalytics(fixtureCopy((db) => db.exec("ALTER TABLE amendments DROP COLUMN dispositif")));
+  const amendment = old?.votePage(104)?.amendment;
+  assert.ok(amendment);
+  assert.equal(amendment.dispositif, "");
+  assert.equal(amendment.summary, AMENDMENT_7_SUMMARY);
+});
+
+test("a budget amendment gives its credit moves instead of its dispositif", () => {
+  const analytics = openAnalytics(fixtureCopy((db) => db.exec("UPDATE amendments SET dispositif = 'tableau' WHERE aid = 1")));
+  assert.ok(analytics);
+  const amendment = analytics.amendmentOfVote({
+    vid: 0, title: "l'amendement n° 1001 de M. Alice 0 à l'article 49 du projet de loi de finances", dossier_uid: "DLR5L17N10", date: "2025-11-10",
+  });
+  if (amendment) {
+    assert.equal(amendment.dispositif, "");
+    assert.deepEqual(amendment.moves, [
+      { programme: "Paysages, eau et biodiversité", cp: -300_000 },
+      { programme: "Prévention des risques", cp: 500_000 },
+      { programme: "Expertise, information géographique et météorologie", cp: -200_000 },
+    ]);
+  } else {
+    assert.fail("amendment 1001 not found");
+  }
+});
+
+test("each vote of a text page carries its amendment and each group's position", () => {
+  const analytics = openAnalytics(analyticsFixturePath());
+  assert.ok(analytics);
+  const page = analytics.dossier("DLR5L17N1", { showUnreviewed: true });
+  assert.ok(page);
+  const votes = page.readings.flatMap((reading) => reading.votes);
+  const amended = votes.find((vote) => vote.number === 104);
+  assert.equal(amended?.amendment?.dispositif, AMENDMENT_7_DISPOSITIF);
+  assert.ok(amended?.groups.length);
+  assert.ok(amended?.groups.every((group) => ["pour", "contre", "abstention", "aucun", ""].includes(group.position)));
+  const whole = votes.find((vote) => vote.number === 101);
+  assert.equal(whole?.amendment, null);
+  assert.ok(whole?.groups.some((group) => group.party === "RN" && group.position === "contre"));
+});
+
+test("the author's group is named after the author, on both pages and in Markdown", async () => {
+  const { request } = await startTestApp();
+  const abbr = '(<abbr title="La France insoumise - Nouveau Front populaire">LFI-NFP</abbr>)';
+  const vote = unescape(await (await request("/texte/DLR5L17N1/scrutin/101")).text());
+  const row = (vote.match(/<li class="vrow">[\s\S]*?<\/li>/) || [""])[0];
+  assert.ok(row.includes(abbr), "same-day list");
+  const amendment = unescape(await (await request("/texte/DLR5L17N1/scrutin/104")).text());
+  const section = (amendment.match(/<section class="fsec" aria-labelledby="h-amdt">[\s\S]*?<\/section>/) || [""])[0];
+  assert.ok(section.includes(abbr), "amendment section");
+  const text = unescape(await (await request("/texte/DLR5L17N1")).text());
+  assert.ok(text.includes(abbr), "text page");
+  const markdown = (await (await request("/texte/DLR5L17N1/scrutin/101.md")).text()).replaceAll("\\", "");
+  assert.match(markdown, /\(LFI-NFP\)/);
 });

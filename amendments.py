@@ -42,6 +42,8 @@ class Amendment:
     # cycleDeVie.dateSort, day only: when the chamber decided the amendment ("" when nil).
     # Ties a public vote on an amendment to the amendment of its reading.
     decided_on: str = ""
+    # corps.contenuAuteur.dispositif: the change proposed to the text, plain paragraphs ("" when nil).
+    dispositif: str = ""
     # pointeurFragmentTexte.missionVisee: budget mission label and two-letter code ("" outside a budget text).
     mission: str = ""
     mission_code: str = ""
@@ -92,6 +94,24 @@ def summary_paragraph(html: str, limit: int = 500) -> str:
         if paragraph:
             return cut(paragraph, limit)
     return ""
+
+
+def plain_paragraphs(html: str, limit: int = 1500) -> str:
+    """Every non-empty paragraph of an HTML fragment as plain text, one per line, cut at `limit`."""
+    parser = ParagraphParser()
+    parser.feed(html or "")
+    parser.close()
+    lines = [re.sub(r"\s+", " ", paragraph.replace("\xa0", " ")).strip() for paragraph in parser.paragraphs]
+    text = "\n".join(line for line in lines if line)
+    if len(text) <= limit:
+        return text
+    # The ellipsis tells the reader the change goes on at the source.
+    head = text[: limit - 1]
+    boundary = max(head.rfind(". "), head.rfind(".\n"), head.rfind("? "), head.rfind("! "))
+    if boundary > limit // 2:
+        return head[: boundary + 1] + "…"
+    space = head.rfind(" ")
+    return (head[:space] if space > limit // 2 else head).rstrip(" ,;:") + "…"
 
 
 def cosigners_of(value: object) -> tuple[str, ...]:
@@ -168,6 +188,7 @@ def amendment_from_json(raw: dict) -> Amendment:
         filed_on=text_of(child(body, "cycleDeVie", "dateDepot")),
         decided_on=text_of(child(body, "cycleDeVie", "dateSort"))[:10],
         summary=summary_paragraph(text_of(child(body, "corps", "contenuAuteur", "exposeSommaire"))),
+        dispositif=plain_paragraphs(text_of(child(body, "corps", "contenuAuteur", "dispositif"))),
         mission=text_of(child(body, "pointeurFragmentTexte", "missionVisee", "libelleMission")),
         mission_code=text_of(child(body, "pointeurFragmentTexte", "missionVisee", "codeMissionMinefi")),
         credits_moved=credits_moved(body),

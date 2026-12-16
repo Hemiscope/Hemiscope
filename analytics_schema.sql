@@ -195,7 +195,9 @@ CREATE TABLE amendments (
   mission_slug TEXT NOT NULL DEFAULT '',
   -- The day the chamber decided it (cycleDeVie.dateSort), "" when unknown: a vote page finds
   -- the amendment it is about by dossier, number and this day (roadmap R16).
-  decided_on TEXT NOT NULL DEFAULT ''
+  decided_on TEXT NOT NULL DEFAULT '',
+  -- The change proposed to the text (corps.contenuAuteur.dispositif), plain paragraphs, one per line.
+  dispositif TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX amendments_dossier ON amendments (dossier_uid, number);
 CREATE INDEX amendments_mission_slug ON amendments (mission_slug);

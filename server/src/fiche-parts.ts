@@ -207,6 +207,33 @@ export function voteLabel(title: string): string {
 // (« l'amendement n° 4 de… », « l'amendement de suppression n° 828… », « le
 // sous-amendement n° 1203… »), "" for any other vote. The source's typos
 // (« l'amendemement ») are read too.
+// « Amendement n° 4 de M. Tivoli (RN), article premier »: the group of the author named in the
+// label, after the name. Only a label on an amendment, and only when the group is known.
+export function withAuthorGroup(label: string, group: string): string {
+  const match = group ? label.match(/^(Amendement .+? de .+?)(, .*)?$/) : null;
+  return match ? `${match[1]} (${group})${match[2] || ""}` : label;
+}
+
+// The outcome of an amendment as published, in a sentence ("" when unknown).
+// Where a vote's page lives: under its text when the text has a page (the text is the home,
+// the vote one of its rooms), else on its own.
+export function votePath(number: number, home: string | null): string {
+  return home ? `/texte/${encodeURIComponent(home)}/scrutin/${number}` : `/scrutin/${number}`;
+}
+
+// The home of one of a text's votes, read from the text's lists (null when not listed).
+export function homeOf(page: { readings: Array<{ votes: Array<{ number: number; home: string | null }> }> }, number: number): string | null {
+  for (const reading of page.readings) {
+    const vote = reading.votes.find((item) => item.number === number);
+    if (vote) return vote.home;
+  }
+  return null;
+}
+
+export function amendmentOutcomeText(status: string): string {
+  return status ? `Sort de l'amendement : ${status.toLowerCase()}.` : "";
+}
+
 export function amendmentNumber(title: string): string {
   const match = title.trim().match(/^(?:l['’]|le )(?:sous-)?amen\S* (?:de suppression )?n°\s*(\d+)/);
   return match ? match[1] : "";

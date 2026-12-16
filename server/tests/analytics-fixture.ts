@@ -480,6 +480,9 @@ export function buildAnalyticsFixture(
 const MEC_SLUG = "ecologie-developpement-et-mobilite-durables";
 export const BUDGET_SLUGS = { ecologie: MEC_SLUG, justice: "justice", culture: "culture", special: "pret-aux-etats-etrangers" };
 export const PLF_DOSSIER = "DLR5L17N10";
+// The change amendment 7 proposes, as amendments.py stores it: plain paragraphs, one per line.
+export const AMENDMENT_7_DISPOSITIF = "À l'alinéa 2, après le mot : « demande », insérer les mots : « et un délai de réflexion de quinze jours ».\nEn conséquence, compléter l'alinéa 3.";
+
 // The exposé sommaire of amendment 7 (scrutin 104), first paragraph as amendments.py stores it.
 export const AMENDMENT_7_SUMMARY =
   "Cet amendement prévoit un délai de réflexion de quinze jours entre la demande et sa confirmation. Il reprend une recommandation de la commission des affaires sociales, qui a entendu soignants et familles pendant trois mois avant de rendre son rapport.";
@@ -566,6 +569,7 @@ function addBudgetRows(db: DatabaseSync): void {
   insertVoted.run(8, "AMANR5L17PO838901B0001P0D1N000007", "7", "Article 2", "Rejeté", "2025-03-10", AMENDMENT_7_SUMMARY, "2025-03-12");
   insertVoted.run(9, "AMANR5L17PO838901B0000P0D1N000007", "7", "Article 2", "Adopté", "2025-01-08", "Exposé d'une lecture antérieure.", "2025-01-15");
   insertVoted.run(10, "AMANR5L17PO838901B0001P0D1N000002", "2", "Article 1er", "Rejeté", "2025-03-10", "Un autre amendement, sans rapport avec l'article 2.", "2025-03-12");
+  db.prepare("UPDATE amendments SET dispositif = ? WHERE aid = 8").run(AMENDMENT_7_DISPOSITIF);
   db.prepare("INSERT INTO amendment_cosigners VALUES (?, ?, ?)").run(1, 3, "LFI_NFP");
   // Public money (Insee), 2025, in billions of euros; 2026 has spending but no revenue yet, so 2025 is shown.
   const B = 1_000_000_000;

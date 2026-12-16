@@ -1,14 +1,20 @@
-import type { DossierPage, DossierStep, VoteKind, VotePage } from "./analytics.ts";
+import type { DossierPage, DossierStep, ReadingVote, VoteKind, VotePage } from "./analytics.ts";
+import { amendmentListed } from "./amendment-parts.ts";
 import type { DashboardBundle } from "./data.ts";
 import {
-  agree, aiNotice, aiQuotesNotice, breadcrumbLd, frenchDate, groupPositionLabel, hemicycleSvg, icon, iconSprite, notFoundPage, pageHead, resultBar,
-  sourcesSection, voteSprite, type Seat,
+  agree, aiNotice, aiQuotesNotice, authorSummary, breadcrumbLd, frenchDate, groupPositionLabel, hemicycleSvg, icon, iconSprite, notFoundPage, pageHead, resultBar,
+  homeOf, sourcesSection, votePath, voteSprite, type Seat,
 } from "./fiche-parts.ts";
 import type { CourtMention } from "./budget-data.ts";
 import { escapeHtml } from "./mailer.ts";
 import {
-  chamberMembers, constituencies, constituencyLabel, groupDot, highlightedTitle, inWords, mark, partiesOf, partyOf, type Party,
+  chamberMembers, constituencies, constituencyLabel, groupDot, groupedLabel, highlightedTitle, inWords, LISTED_SUMMARY, mark, partiesOf, partyOf, type Party,
 } from "./vote-page.ts";
+
+// The proposed change of an amendment, in the list of a text's votes: shortened, the vote page has it whole.
+const DISPOSITIF_LISTED = 300;
+// Beyond this many votes in a reading, the list leaves the proposed change to each vote's page.
+const LONG_READING = 150;
 
 // Server-rendered text page (/texte/<uid>), faithful to the « fiches v2 »
 // mockup: where the text stands, who filed it, its shuttle between the two
@@ -185,10 +191,10 @@ export function laneLabel(step: { chamber: DossierStep["chamber"]; title: string
   return "Assemblée";
 }
 
-function stepHtml(step: DossierStep, column: number): string {
+function stepHtml(step: DossierStep, column: number, page: DossierPage): string {
   const range = step.end ? `${time(step.date, { short: true })} au ${time(step.end, { short: true })}` : time(step.date, { short: true });
   const when = step.current ? `${range}, vous êtes ici` : step.planned ? `${range}, à venir` : range;
-  const vote = step.voteNumber ? `${step.detail ? ". " : ""}<a href="/scrutin/${step.voteNumber}">Le vote</a>` : "";
+  const vote = step.voteNumber ? `${step.detail ? ". " : ""}<a href="${votePath(step.voteNumber, homeOf(page, step.voteNumber))}">Le vote</a>` : "";
   const result = step.detail || vote ? `<span class="stp__res">${escapeHtml(step.detail)}${vote}</span>` : "";
   const state = step.current ? " stp--now" : step.planned ? " stp--planned" : "";
   return `<div class="stp lane-${laneOf(step.chamber)} stp--c${column}${state}"><span class="stp__dot"></span>`
@@ -209,7 +215,7 @@ export const PATH_LEAD = "Un texte fait des allers-retours entre les deux chambr
 
 function pathSection(page: DossierPage): string {
   if (!page.steps.length) return "";
-  const steps = page.steps.map((step, index) => stepHtml(step, index + 2));
+  const steps = page.steps.map((step, index) => stepHtml(step, index + 2, page));
   if (page.next) {
     const lane = nextLane(page);
     steps.push(`<div class="stp lane-${lane} stp--c${page.steps.length + 2} stp--next"><span class="stp__dot"></span>`
@@ -269,9 +275,29 @@ function providesSection(page: DossierPage): string {
 
 // ---------- Votes ----------
 
-function voteRow(vote: DossierPage["readings"][number]["votes"][number]): string {
-  return `<li class="vrow">${mark(vote.adopted ? "pour" : "contre")}<p class="vrow__t"><a href="/scrutin/${vote.number}">${escapeHtml(vote.label)}</a></p>`
-    + `<p class="vrow__m"><span class="issue issue--sm">${vote.adopted ? "Adopté" : "Rejeté"}</span><span><b>${vote.pour}</b> pour, <b>${vote.contre}</b> contre, <b>${vote.abstention}</b> abst.</span></p></li>`;
+// Each group's position on the vote, by position, groups in the order of the hemicycle. Sigles
+// only: a list of several hundred votes must stay light (the vote page has the colours).
+function positionsLine(vote: ReadingVote, parties: Map<string, Party>): string {
+  const order = [...parties.keys()];
+  const rank = (party: string) => (order.indexOf(party) === -1 ? order.length : order.indexOf(party));
+  const parts = (["pour", "contre", "abstention", ""] as const).map((position) => {
+    const groups = vote.groups.filter((group) => group.position === position).sort((a, b) => rank(a.party) - rank(b.party));
+    if (!groups.length) return "";
+    return `<span><b>${groupPositionLabel(position)}</b> ${groups.map((group) => escapeHtml(partyOf(parties, group.party).label)).join(", ")}</span>`;
+  }).filter(Boolean);
+  return parts.length ? `<p class="vdet__g"><span class="src">Position des groupes :</span> ${parts.join(" ; ")}</p>` : "";
+}
+
+// A vote of the list: one line to read, unfolding into what it was about (R16) and each
+// group's position, with a link to the page of the vote for each deputy's vote.
+function voteRow(vote: ReadingVote, parties: Map<string, Party>, long: boolean): string {
+  const body = vote.amendment
+    ? amendmentListed(vote.amendment, authorSummary(vote.amendment.summary, LISTED_SUMMARY), long ? 0 : DISPOSITIF_LISTED)
+    : "";
+  return `<li class="vrow vrow--d"><details class="vdet"><summary>${mark(vote.adopted ? "pour" : "contre")}<span class="vrow__t">${groupedLabel(vote.label, vote.amendment, parties)}</span>`
+    + `<span class="vrow__m"><span class="issue issue--sm">${vote.adopted ? "Adopté" : "Rejeté"}</span><span><b>${vote.pour}</b> pour, <b>${vote.contre}</b> contre, <b>${vote.abstention}</b> abst.</span></span>${icon("down")}</summary>`
+    + `<div class="vdet__b">${body}${positionsLine(vote, parties)}`
+    + `<p class="u-mt-4"><a class="more" href="${votePath(vote.number, vote.home)}">Qui a voté quoi au scrutin n° ${vote.number}${icon("arrow")}</a></p></div></details></li>`;
 }
 
 export function finalReading(page: DossierPage) {
@@ -309,7 +335,7 @@ export function votesLead(page: DossierPage): string {
     : `${plural(total, "vote public", "votes publics")} sur ce texte.`;
 }
 
-function votesSection(page: DossierPage): string {
+function votesSection(page: DossierPage, parties: Map<string, Party>): string {
   if (!page.readings.length) return "";
   const lead = votesLead(page);
   const reading = finalReading(page);
@@ -324,12 +350,12 @@ function votesSection(page: DossierPage): string {
             <div><b>${mark("contre", true)}${final.contre}</b><span>contre</span></div>
             <div><b>${mark("abstention", true)}${final.abstention}</b><span>${agree(final.abstention, "abstention", "abstentions")}</span></div>
           </div>
-          <p class="final__foot"><span class="issue outcome">${final.adopted ? `${icon("check")}Adopté` : `${icon("x")}Rejeté`}</span><a class="more" href="/scrutin/${final.number}">Le vote expliqué, groupe par groupe${icon("arrow")}</a></p>
+          <p class="final__foot"><span class="issue outcome">${final.adopted ? `${icon("check")}Adopté` : `${icon("x")}Rejeté`}</span><a class="more" href="${votePath(final.number, homeOf(page, final.number))}">Le vote expliqué, groupe par groupe${icon("arrow")}</a></p>
         </article>`
     : "";
   const lists = page.readings.map((item, index) => `<details class="acc"${index === 0 ? " open" : ""}>
             <summary><span class="h3">${escapeHtml(item.label)}</span>${icon("down")}<span class="acc__sub">${time(item.date)}, ${plural(item.votes.length, "vote", "votes")}</span></summary>
-            <ol class="vlist acc__body">${item.votes.map(voteRow).join("")}</ol>
+            <ol class="vlist acc__body">${item.votes.map((vote) => voteRow(vote, parties, item.votes.length > LONG_READING)).join("")}</ol>
           </details>`);
   return `<section class="fsec" aria-labelledby="h-votes">
     <div class="wrap">
@@ -598,7 +624,7 @@ export function renderTextPage(page: DossierPage, bundle: DashboardBundle | null
     authorsSection(page, bundle, parties),
     pathSection(page),
     providesSection(page),
-    votesSection(page),
+    votesSection(page, parties),
     missionsSection(page, extras.missions),
     groupsSection(page, bundle, parties, vote),
     debateSection(page, parties),

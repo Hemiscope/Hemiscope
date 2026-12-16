@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   aiNotice, aiQuotesNotice, breadcrumbLd, frenchDate, hemicycleSvg, highlightTail, majorityThreshold,
-  iconSprite, notFoundPage, pageHead, resultBar, sourcesSection, voteLabel, voteMark, voteSprite,
+  iconSprite, notFoundPage, withAuthorGroup, pageHead, resultBar, sourcesSection, voteLabel, voteMark, voteSprite,
 } from "../src/fiche-parts.ts";
 import { assertSemantic } from "./helpers.ts";
 
@@ -109,4 +109,12 @@ test("assertSemantic accepts a well-formed page and rejects a broken one", () =>
   assertSemantic(good);
   assert.throws(() => assertSemantic(good.replace("<h2>S</h2>", "")), /heading level/);
   assert.throws(() => assertSemantic(good.replace("<h1>", "<h1>a</h1><h1>")), /exactly one/);
+});
+
+test("the author's group follows the author's name in a vote label", () => {
+  assert.equal(withAuthorGroup("Amendement n° 4 de M. Tivoli, article premier", "RN"), "Amendement n° 4 de M. Tivoli (RN), article premier");
+  assert.equal(withAuthorGroup("Amendement n° 12 (rect.) de Mme X, après l'article 3", "LFI-NFP"), "Amendement n° 12 (rect.) de Mme X (LFI-NFP), après l'article 3");
+  assert.equal(withAuthorGroup("Amendement n° 4 de M. Tivoli, article premier", ""), "Amendement n° 4 de M. Tivoli, article premier");
+  assert.equal(withAuthorGroup("Article 2", "RN"), "Article 2");
+  assert.equal(withAuthorGroup("Ensemble du texte", "RN"), "Ensemble du texte");
 });

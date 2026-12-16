@@ -56,6 +56,7 @@ import { finalVoteNumber, isFinanceBill, TEXT_PAGE, withTextPage, type TextExtra
 import { DEPUTY_PAGE, withDeputyPage } from "./deputy-page.ts";
 import { BUDGET_PAGE, missionShare, withMissionPage, withMissionsIndex } from "./budget-page.ts";
 import { VOTE_PAGE, withVotePage } from "./vote-page.ts";
+import { votePath } from "./fiche-parts.ts";
 import { deputyMarkdown, textMarkdown, voteMarkdown } from "./fiche-markdown.ts";
 import { EDGE_CACHE_HEADER, edgeCacheValue } from "./edge-cache.ts";
 import { budgetSitemapPaths, llmsTxt, MISSION_SLUG, robotsTxt, SITEMAP_KINDS, sitemapIndex, sitemapPart, sitemapPaths } from "./crawl.ts";
@@ -1213,11 +1214,26 @@ export async function createApp(config: AppConfig) {
       headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
     });
   }
-  app.get("/scrutin/:file{[0-9]{1,6}\\.md}", (c) => {
-    const { bundle, vote } = loadVote(Number(withoutMd(c.req.param("file"))));
+  // The text is a vote's home (votePath): /scrutin/<n> of a vote with a text, or a vote under
+  // the wrong text, moves for good to /texte/<uid>/scrutin/<n>. Never towards a missing page.
+  function moved(location: string): Response {
+    return new Response(null, { status: 301, headers: { Location: location, "Cache-Control": "no-store" } });
+  }
+  function voteMarkdownResponse(number: number, uid: string | null): Response {
+    const { bundle, vote } = loadVote(number);
+    if (vote && vote.home !== uid) return moved(`${votePath(vote.number, vote.home)}.md`);
     return markdownResponse(vote ? voteMarkdown(vote, { baseURL: config.baseURL, bundle }) : null);
-  });
-  app.get("/scrutin/:number{[0-9]{1,6}}", (c) => votePageResponse(Number(c.req.param("number"))));
+  }
+  function voteRoomResponse(number: number, uid: string | null): Response {
+    const { vote } = loadVote(number);
+    if (vote && vote.home !== uid) return moved(votePath(vote.number, vote.home));
+    return votePageResponse(vote ? number : null);
+  }
+  app.get("/scrutin/:file{[0-9]{1,6}\\.md}", (c) => voteMarkdownResponse(Number(withoutMd(c.req.param("file"))), null));
+  app.get("/scrutin/:number{[0-9]{1,6}}", (c) => voteRoomResponse(Number(c.req.param("number")), null));
+  app.get("/texte/:uid{DL[A-Z0-9]{2,30}}/scrutin/:file{[0-9]{1,6}\\.md}", (c) =>
+    voteMarkdownResponse(Number(withoutMd(c.req.param("file"))), c.req.param("uid")));
+  app.get("/texte/:uid{DL[A-Z0-9]{2,30}}/scrutin/:number{[0-9]{1,6}}", (c) => voteRoomResponse(Number(c.req.param("number")), c.req.param("uid")));
   app.get("/scrutin/*", () => votePageResponse(null));
   app.get("/scrutin", () => votePageResponse(null));
 

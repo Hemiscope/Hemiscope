@@ -2,8 +2,9 @@ import type { VoteAmendment, VotePage } from "./analytics.ts";
 import type { DashboardBundle } from "./data.ts";
 import {
   agree, authorSummary, barSegments, groupPositionLabel, breadcrumbLd, frenchDate, hemicycleSvg, highlightTail, icon, iconSprite, notFoundPage, pageHead, resultBar,
-  sourcesSection, voteSprite, type VotePosition,
+  amendmentOutcomeText, sourcesSection, votePath, voteSprite, withAuthorGroup, type VotePosition,
 } from "./fiche-parts.ts";
+import { amendmentBody } from "./amendment-parts.ts";
 import { escapeHtml } from "./mailer.ts";
 
 // Server-rendered vote page (/scrutin/<numéro>), faithful to the « fiches v2 »
@@ -46,6 +47,22 @@ export function groupDot(party: Party): string {
   return `<span class="grp"><svg class="grp__dot" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="5"${fill}/></svg>${escapeHtml(party.label)}</span>`;
 }
 
+// A vote label with the author's group after the author's name, as an <abbr> naming the group.
+export function groupedLabel(label: string, amendment: VoteAmendment | null, parties: Map<string, Party>): string {
+  if (!amendment?.party) return escapeHtml(label);
+  const party = partyOf(parties, amendment.party);
+  const marker = "\u0000";
+  return escapeHtml(withAuthorGroup(label, marker)).replace(
+    `(${marker})`,
+    `(<abbr title="${escapeHtml(party.name)}">${escapeHtml(party.label)}</abbr>)`,
+  );
+}
+
+// The same label in plain text, for Markdown and attributes.
+export function groupedLabelText(label: string, amendment: VoteAmendment | null, parties: Map<string, Party>): string {
+  return amendment?.party ? withAuthorGroup(label, partyOf(parties, amendment.party).label) : label;
+}
+
 export function mark(position: VotePosition, large = false): string {
   return `<svg class="mk${large ? " mk--lg" : ""}" aria-hidden="true"><use href="#v-${position}"/></svg>`;
 }
@@ -81,6 +98,26 @@ export function voteKind(page: VotePage): string {
   if (/^l['’]article\b/.test(title)) return "Vote sur un article";
   if (/^la motion\b/.test(title)) return "Vote sur une motion";
   return "Scrutin public";
+}
+
+// The path to the vote: under its text when the text is its home, else under the votes.
+function voteCrumb(page: VotePage): string {
+  const here = `<span aria-current="page">Scrutin n° ${page.number}</span>`;
+  if (page.home && page.dossier) {
+    const text = `/texte/${encodeURIComponent(page.home)}`;
+    return `<nav class="crumb" aria-label="Fil d'Ariane"><a href="/">Accueil</a>${icon("chev")}<a href="/hemicycle?onglet=textes">Textes de loi</a>${icon("chev")}<a href="${text}">${escapeHtml(page.dossier.title)}</a>${icon("chev")}${here}</nav>`;
+  }
+  return `<nav class="crumb" aria-label="Fil d'Ariane"><a href="/">Accueil</a>${icon("chev")}<a href="/hemicycle?onglet=votes">Votes</a>${icon("chev")}${here}</nav>`;
+}
+
+// The vote is one room of its text: the text's sections are one tap away.
+function textNav(page: VotePage): string {
+  if (!page.home || !page.dossier) return "";
+  const text = `/texte/${encodeURIComponent(page.home)}`;
+  return `<nav class="tnav" aria-label="${escapeHtml(page.dossier.title)}"><div class="wrap">`
+    + `<p class="tnav__t"><a href="${text}">${escapeHtml(page.dossier.title)}</a>${page.dossier.reading ? ` <span>${escapeHtml(page.dossier.reading)}</span>` : ""}</p>`
+    + `<p class="tnav__l"><a href="${text}#h-clear">Le texte</a><a href="${text}#h-votes">Les votes (${page.dossier.votes})</a><a href="${text}#h-groups">Ce qu'en disent les groupes</a></p>`
+    + "</div></nav>";
 }
 
 export function voteHeading(page: VotePage): string {
@@ -134,7 +171,7 @@ function hero(page: VotePage, parties: Map<string, Party>): string {
     <div class="shero__blob" aria-hidden="true"></div>
     <div class="wrap fhero__in shero__grid">
       <div>
-        <nav class="crumb" aria-label="Fil d'Ariane"><a href="/">Accueil</a>${icon("chev")}<a href="/hemicycle?onglet=votes">Votes</a>${icon("chev")}<span aria-current="page">Scrutin n° ${page.number}</span></nav>
+        ${voteCrumb(page)}
         <div class="fhero__tags"><span class="tag tag-lavande">${voteKind(page)}</span>${theme}</div>
         <h1 id="h-vote" class="u-mt-4">${highlightedTitle(voteHeading(page))}</h1>
         <p class="fhero__lede">${escapeHtml(resultSentence(page))}</p>
@@ -193,17 +230,13 @@ function result(page: VotePage): string {
 // author's own summary, attributed as such, its outcome and its source. The
 // same block for every author and group; no summary, no quote.
 export function amendmentOutcome(status: string): string {
-  return status ? `Sort de l'amendement : ${status.toLowerCase()}.` : "";
+  return amendmentOutcomeText(status);
 }
 
-function amendmentSection(amendment: VoteAmendment | null): string {
+function amendmentSection(page: VotePage, parties: Map<string, Party>): string {
+  const amendment = page.amendment;
   if (!amendment) return "";
-  const summary = authorSummary(amendment.summary, 500);
-  const quote = summary
-    ? `<figure class="cite u-mt-4"><p class="src">Selon son auteur :</p><blockquote>${escapeHtml(summary)}</blockquote></figure>`
-    : "";
-  const target = amendment.target ? `<p class="lead">${escapeHtml(amendment.target)}</p>` : "";
-  const outcome = amendmentOutcome(amendment.status);
+  const target = `<p class="h3">${groupedLabel(page.label, amendment, parties)}</p>${amendment.target ? `<p class="lead">${escapeHtml(amendment.target)}</p>` : ""}`;
   return `<section class="fsec" aria-labelledby="h-amdt">
     <div class="wrap">
       <div class="fsec__head">
@@ -211,9 +244,7 @@ function amendmentSection(amendment: VoteAmendment | null): string {
         ${target}
       </div>
       <div class="panel">
-        ${quote}
-        ${outcome ? `<p class="u-mt-4">${outcome}</p>` : ""}
-        <p class="src u-mt-4">${icon("ext")}<a href="${escapeHtml(amendment.url)}" target="_blank" rel="noopener">Lire l'amendement sur le site de l'Assemblée nationale</a> <a href="/methode#amendements">D'où vient ce texte</a></p>
+        ${amendmentBody({ ...amendment, summary: authorSummary(amendment.summary, 500) })}
       </div>
     </div>
   </section>`;
@@ -270,13 +301,13 @@ function listedSummary(amendment: VoteAmendment | null): string {
   return summary ? `<p class="vrow__x">Selon son auteur : « ${escapeHtml(summary)} »</p>` : "";
 }
 
-function beforeSection(page: VotePage): string {
+function beforeSection(page: VotePage, parties: Map<string, Party>): string {
   if (!page.dossier) return "";
   const textUrl = `/texte/${encodeURIComponent(page.dossier.uid)}`;
   const count = page.sameDay.length + 1;
   const lead = beforeLead(page);
   const rows = page.sameDay.slice(0, SAME_DAY_SHOWN).map((vote) =>
-    `<li class="vrow">${mark(vote.adopted ? "pour" : "contre")}<p class="vrow__t"><a href="/scrutin/${vote.number}">${escapeHtml(vote.label)}</a></p>`
+    `<li class="vrow">${mark(vote.adopted ? "pour" : "contre")}<p class="vrow__t"><a href="${votePath(vote.number, page.home)}">${groupedLabel(vote.label, vote.amendment, parties)}</a></p>`
     + `<p class="vrow__m"><span class="issue issue--sm">${vote.adopted ? "Adopté" : "Rejeté"}</span><span><b>${vote.pour}</b> pour, <b>${vote.contre}</b> contre, <b>${vote.abstention}</b> abst.</span></p>`
     + listedSummary(vote.amendment)
     + "</li>");
@@ -473,11 +504,12 @@ export function renderVotePage(page: VotePage, bundle: DashboardBundle | null): 
   return [
     voteSprite(),
     iconSprite(ICONS),
+    textNav(page),
     hero(page, parties),
-    amendmentSection(page.amendment),
+    amendmentSection(page, parties),
     result(page),
     groupsSection(page, parties),
-    beforeSection(page),
+    beforeSection(page, parties),
     whoSection(page, bundle, parties),
     explainSection(page),
     sources(page),
@@ -493,7 +525,7 @@ export function withVotePage(html: string, page: VotePage | null, bundle: Dashbo
     const head = '<title>Fiche introuvable · Hemiscope</title>\n    <meta name="robots" content="noindex" />';
     return html.replace(HEAD_SLOT, head).replace(FICHE_SLOT, notFoundPage());
   }
-  const canonical = `${baseURL}/scrutin/${page.number}`;
+  const canonical = `${baseURL}${votePath(page.number, page.home)}`;
   const description = resultSentence(page);
   const webPage: Record<string, unknown> = {
     "@context": "https://schema.org",
@@ -515,11 +547,20 @@ export function withVotePage(html: string, page: VotePage | null, bundle: Dashbo
     markdown: `${canonical}.md`,
     image: `${baseURL}/og/scrutin/${page.number}.png`,
     jsonLd: [
-      breadcrumbLd([
-        ["Accueil", `${baseURL}/`],
-        ["Votes", `${baseURL}/hemicycle?onglet=votes`],
-        [`Scrutin n° ${page.number}`, canonical],
-      ]),
+      breadcrumbLd(
+        page.home && page.dossier
+          ? [
+              ["Accueil", `${baseURL}/`],
+              ["Textes de loi", `${baseURL}/hemicycle?onglet=textes`],
+              [page.dossier.title, `${baseURL}/texte/${encodeURIComponent(page.home)}`],
+              [`Scrutin n° ${page.number}`, canonical],
+            ]
+          : [
+              ["Accueil", `${baseURL}/`],
+              ["Votes", `${baseURL}/hemicycle?onglet=votes`],
+              [`Scrutin n° ${page.number}`, canonical],
+            ],
+      ),
       webPage,
     ],
   });

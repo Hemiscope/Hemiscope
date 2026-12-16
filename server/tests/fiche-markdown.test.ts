@@ -11,7 +11,7 @@ const BUNDLE = loadDashboardData(path.join(path.dirname(fileURLToPath(import.met
 
 // One of each kind of fiche, with and without their optional sections.
 const FICHES = [
-  "/scrutin/101",
+  "/texte/DLR5L17N1/scrutin/101",
   "/scrutin/102",
   "/scrutin/103",
   "/texte/DLR5L17N1",
@@ -166,4 +166,30 @@ test("data cannot break the markdown structure", () => {
     const widths = table.split("\n").map((row) => row.replace(/\\\|/g, "").split("|").length);
     assert.ok(widths.every((width) => width === widths[0]), table);
   }
+});
+
+test("the markdown vote page says what the amendment changes, with its author's group", () => {
+  const analytics = openAnalytics(analyticsFixturePath());
+  const page = analytics?.votePage(104, BUNDLE.partyOrder || []);
+  assert.ok(page?.amendment);
+  const markdown = voteMarkdown(page, { baseURL: ORIGIN, bundle: BUNDLE });
+  const section = markdown.slice(markdown.indexOf("## Ce que proposait"));
+  assert.match(section, /Amendement n° 7 de Mme Alice \(LFI-NFP\), article 2/);
+  assert.ok(section.indexOf("Selon son auteur") < section.indexOf("Modification proposée :"));
+  assert.match(section, /^> À l'alinéa 2, après le mot/m);
+  assert.match(section, /^> En conséquence, compléter l'alinéa 3\.$/m);
+  const cut = voteMarkdown({ ...page, amendment: { ...page.amendment, dispositif: "Rédiger ainsi l'article :\n« Le début…" } }, { baseURL: ORIGIN, bundle: BUNDLE });
+  assert.match(cut, /La suite est sur le site de l'Assemblée/);
+  const budget = voteMarkdown({ ...page, amendment: { ...page.amendment, dispositif: "", moves: [{ programme: "Paysages, eau et biodiversité", cp: -300_000 }, { programme: "Prévention des risques", cp: 500_000 }] } }, { baseURL: ORIGIN, bundle: BUNDLE });
+  assert.match(budget, /Crédits déplacés, en crédits de paiement :/);
+  assert.match(budget, /^- Pris à Paysages, eau et biodiversité : 300\s000 €$/m);
+  assert.match(budget, /^- Donné à Prévention des risques : 500\s000 €$/m);
+  assert.doesNotMatch(budget, /Modification proposée/);
+});
+
+test("the markdown text page gives each group's position on each vote", async () => {
+  const { request } = await startTestApp();
+  const markdown = await (await request("/texte/DLR5L17N1.md")).text();
+  const votes = markdown.slice(markdown.indexOf("## Les votes sur ce texte"));
+  assert.match(votes, /^ {2}Position des groupes : /m);
 });
