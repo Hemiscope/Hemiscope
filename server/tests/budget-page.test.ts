@@ -129,8 +129,8 @@ test("budget index lists the Cour des comptes' reports on the State budget, each
   assert.match(plain, /Chaque page mission renvoie aussi à la note de la Cour sur cette mission/);
   assert.match(plain, /« Certification des comptes de l'État - Exercice 2024 », Cour des comptes, mis en ligne le 11 avril 2025 ?\. Exercice 2024\./);
   assert.match(court, /<time datetime="2025-04-11">/);
-  assert.match(court, /<a class="more" href="https:\/\/www\.ccomptes\.fr\/sites\/default\/files\/certification-2024\.pdf">Lire le rapport \(PDF\)/);
-  assert.match(court, /href="https:\/\/www\.ccomptes\.fr\/fr\/publications\/certification-2024">Sa page sur ccomptes\.fr/);
+  assert.match(court, /<a class="more" href="https:\/\/www\.ccomptes\.fr\/sites\/default\/files\/certification-2024\.pdf" target="_blank" rel="noopener">Lire le rapport \(PDF\)/);
+  assert.match(court, /href="https:\/\/www\.ccomptes\.fr\/fr\/publications\/certification-2024" target="_blank" rel="noopener">Sa page sur ccomptes\.fr/);
   // A report without links is still named, with its date.
   assert.match(plain, /« Le budget de l'État en 2024 », Cour des comptes, mis en ligne le 10 avril 2025 ?\./);
   // The newest first; the section comes after the State budget, and the jump list leads to it.
@@ -176,7 +176,7 @@ test("budget index explains refunds and debt interest", () => {
 test("budget index names its source file and year", async () => {
   const { html } = await page("/budget");
   const plain = text(html);
-  assert.match(html, /<a href="https:\/\/www\.budget\.gouv\.fr\/lfi-2026">/);
+  assert.match(html, /<a href="https:\/\/www\.budget\.gouv\.fr\/lfi-2026" target="_blank" rel="noopener">/);
   assert.match(plain, /Total : 35 Md€ de crédits de paiement/);
   assert.match(plain, /loi de finances initiale pour 2026/);
   assert.match(plain, /Budget général seulement, hors budgets annexes et comptes spéciaux\./);

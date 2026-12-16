@@ -45,7 +45,7 @@ export function personName(name: string): string {
 
 function quoteSource(item: { author: string; date: string; url: string }): string {
   const name = escapeHtml(personName(item.author));
-  const who = item.url ? `<a href="${escapeHtml(item.url)}">${name}</a>` : name;
+  const who = item.url ? `<a href="${escapeHtml(item.url)}" target="_blank" rel="noopener">${name}</a>` : name;
   const when = time(item.date);
   return when ? `${who}, séance du ${when}` : who;
 }
@@ -217,7 +217,7 @@ function pathSection(page: DossierPage): string {
       + `<span class="stp__what">${escapeHtml(page.next.title)}</span><span class="stp__res">${escapeHtml(page.next.detail)}</span></div>`);
   }
   const source = page.url
-    ? `<p class="src u-mt-4">${icon("ext")}<span>Étapes tirées du <a href="${escapeHtml(page.url)}">dossier législatif de l'Assemblée</a>.</span></p>`
+    ? `<p class="src u-mt-4">${icon("ext")}<span>Étapes tirées du <a href="${escapeHtml(page.url)}" target="_blank" rel="noopener">dossier législatif de l'Assemblée</a>.</span></p>`
     : "";
   return `<section class="fsec" aria-labelledby="h-parcours">
     <div class="wrap">
@@ -251,7 +251,7 @@ function providesSection(page: DossierPage): string {
   const items = description.provides.map((item) => {
     const role = item.role ? `, ${escapeHtml(item.role)}` : "";
     const name = escapeHtml(personName(item.author));
-    const who = item.url ? `<a href="${escapeHtml(item.url)}">${name}</a>` : name;
+    const who = item.url ? `<a href="${escapeHtml(item.url)}" target="_blank" rel="noopener">${name}</a>` : name;
     const when = time(item.date);
     return `<li class="prov">${icon("check")}<p>${escapeHtml(item.text)}</p><p class="src">${who}${role}${when ? `, séance du ${when}` : ""}</p></li>`;
   });
@@ -515,7 +515,7 @@ export function courtQuote(item: CourtMention, parties: Map<string, Party> | nul
   const who = item.author ? `${group}${escapeHtml(personName(item.author))}, ` : "";
   const when = time(item.date);
   const sitting = when ? `séance du ${when}` : "séance";
-  const source = item.url ? `<a href="${escapeHtml(item.url)}">${sitting}</a>` : sitting;
+  const source = item.url ? `<a href="${escapeHtml(item.url)}" target="_blank" rel="noopener">${sitting}</a>` : sitting;
   return `<figure class="cite"><blockquote>${escapeHtml(item.quote)}</blockquote><figcaption>${chamber}${who}${source}</figcaption></figure>`;
 }
 
@@ -567,7 +567,7 @@ export function quotedDays(page: DossierPage): string[] {
 }
 
 function sources(page: DossierPage): string {
-  const dossier = page.url ? `<a href="${escapeHtml(page.url)}">dossier législatif</a> et scrutins publics de l'Assemblée nationale` : "scrutins publics de l'Assemblée nationale";
+  const dossier = page.url ? `<a href="${escapeHtml(page.url)}" target="_blank" rel="noopener">dossier législatif</a> et scrutins publics de l'Assemblée nationale` : "scrutins publics de l'Assemblée nationale";
   const lines = [`Parcours, auteurs et votes : ${dossier}.`];
   const description = page.description;
   if (description) {

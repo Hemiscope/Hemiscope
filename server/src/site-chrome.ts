@@ -63,11 +63,11 @@ export function siteHeader(page: SitePage, signInLink = false, budget = false): 
 // Credits go with the photos: only the home page shows them.
 const PHOTO_CREDITS = `<p class="site-foot-credits">
           Photos via Wikimedia Commons, détourées et mises en couleur : Palais Bourbon, ZeusUpsistos
-          (<a href="https://commons.wikimedia.org/wiki/Special:Redirect/page/141130271" rel="noopener">source</a>,
-          <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.fr" rel="noopener">CC BY-SA 4.0</a>) ;
+          (<a href="https://commons.wikimedia.org/wiki/Special:Redirect/page/141130271" target="_blank" rel="noopener">source</a>,
+          <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.fr" target="_blank" rel="noopener">CC BY-SA 4.0</a>) ;
           hémicycle, Ministère de l’Enseignement supérieur et de la Recherche
-          (<a href="https://www.flickr.com/photos/ministere-enseignementsup-recherche/" rel="noopener">source</a>,
-          <a href="https://creativecommons.org/licenses/by-sa/2.0/deed.fr" rel="noopener">CC BY-SA 2.0</a>).
+          (<a href="https://www.flickr.com/photos/ministere-enseignementsup-recherche/" target="_blank" rel="noopener">source</a>,
+          <a href="https://creativecommons.org/licenses/by-sa/2.0/deed.fr" target="_blank" rel="noopener">CC BY-SA 2.0</a>).
         </p>`;
 
 export function siteFooter(page: SitePage, signInLink = false): string {
@@ -91,13 +91,13 @@ export function siteFooter(page: SitePage, signInLink = false): string {
               <li><a href="/a-propos">Qui sommes-nous</a></li>
               <li><a href="/conditions"${current(page, "conditions")}>Conditions et données personnelles</a></li>
               <li><a href="/mentions-legales"${current(page, "mentions-legales")}>Mentions légales</a></li>
-              <li><a href="https://github.com/Hemiscope/Hemiscope" rel="noopener">Code source (AGPL)</a></li>
+              <li><a href="https://github.com/Hemiscope/Hemiscope" target="_blank" rel="noopener">Code source (AGPL)</a></li>
             </ul>
           </div>
         </div>
         <p class="site-foot-source">
           Source des données : comptes rendus, scrutins et agenda publiés par l’Assemblée nationale en open data
-          (<a href="https://data.assemblee-nationale.fr" rel="noopener">data.assemblee-nationale.fr</a>). Le compte rendu officiel fait foi.
+          (<a href="https://data.assemblee-nationale.fr" target="_blank" rel="noopener">data.assemblee-nationale.fr</a>). Le compte rendu officiel fait foi.
         </p>
         ${page === "accueil" ? PHOTO_CREDITS : ""}
       </div>
