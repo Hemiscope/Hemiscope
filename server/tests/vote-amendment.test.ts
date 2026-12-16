@@ -100,7 +100,7 @@ test("the vote page says what the amendment proposed, according to its author, w
   assert.ok(section.includes(`href="${AMENDMENT_URL}"`), "link to the amendment");
   // No opinion of the committee or the Government in the source: nothing is said about them.
   assert.doesNotMatch(section, /avis|non connu|inconnu/i);
-  assert.ok(html.includes(`<a href="${AMENDMENT_URL}">amendement</a>`), "listed in the sources");
+  assert.ok(html.includes(`<a href="${AMENDMENT_URL}" target="_blank" rel="noopener">amendement</a>`), "listed in the sources");
   const markdown = (await (await request("/scrutin/104.md")).text()).replaceAll("\\", "");
   assert.match(markdown, /## Ce que proposait l'amendement/);
   assert.ok(markdown.includes(`Selon son auteur : « ${AMENDMENT_7_SUMMARY} »`), "Markdown");

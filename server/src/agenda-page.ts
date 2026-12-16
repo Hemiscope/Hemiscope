@@ -163,7 +163,7 @@ function memoryBlock(card: DossierCard, view: AgendaView): string {
     const votes = memory.keyVotes
       .map(
         (vote) =>
-          `<li>${fmtDay(vote.date)} : ${escapeHtml(vote.title)}, <strong>${vote.adopted ? "adopté" : "rejeté"}</strong> (<a href="${escapeHtml(vote.url)}">scrutin n° ${vote.number}</a>)</li>`,
+          `<li>${fmtDay(vote.date)} : ${escapeHtml(vote.title)}, <strong>${vote.adopted ? "adopté" : "rejeté"}</strong> (<a href="${escapeHtml(vote.url)}" target="_blank" rel="noopener">scrutin n° ${vote.number}</a>)</li>`,
       )
       .join("");
     lines.push(`<ul class="agenda-votes">${votes}</ul>`);
@@ -182,7 +182,7 @@ function dossierCard(card: DossierCard, view: AgendaView, parties: Parties): str
   ${committee}
   ${themesLine(card, view)}
   ${memoryBlock(card, view)}
-  <p class="agenda-text-link"><a href="${escapeHtml(card.url)}">Le dossier sur le site de l’Assemblée nationale</a></p>
+  <p class="agenda-text-link"><a href="${escapeHtml(card.url)}" target="_blank" rel="noopener">Le dossier sur le site de l’Assemblée nationale</a></p>
 </article>`;
 }
 

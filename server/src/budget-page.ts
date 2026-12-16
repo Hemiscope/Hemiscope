@@ -80,7 +80,7 @@ function time(day: string): string {
 }
 
 function link(url: string, label: string): string {
-  return /^https?:\/\//.test(url) ? `<a href="${escapeHtml(url)}">${label}</a>` : label;
+  return /^https?:\/\//.test(url) ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener">${label}</a>` : label;
 }
 
 // Compared without case, accents or spaces: the official files vary on all three.
@@ -172,7 +172,7 @@ export function renderMissionsIndex(shares: BudgetShares, reports: CourtReport[]
 // The Cour des comptes' latest reports on the State budget: title, date and links, nothing quoted from them.
 function reportBlock(report: CourtReport): string {
   const online = report.publishedOn ? `, mis en ligne le ${time(report.publishedOn)}` : "";
-  const pdf = /^https?:\/\//.test(report.pdfUrl) ? `<a class="more" href="${escapeHtml(report.pdfUrl)}">Lire le rapport (PDF)${icon("arrow")}</a>` : "";
+  const pdf = /^https?:\/\//.test(report.pdfUrl) ? `<a class="more" href="${escapeHtml(report.pdfUrl)}" target="_blank" rel="noopener">Lire le rapport (PDF)${icon("arrow")}</a>` : "";
   const page = /^https?:\/\//.test(report.pageUrl) ? link(report.pageUrl, "Sa page sur ccomptes.fr") : "";
   const links = [pdf, page].filter(Boolean).join(" ");
   return `<article class="panel bcourt">
@@ -510,7 +510,7 @@ function noteBlock(note: MissionPage["notes"][number]): string {
   const recommendations = note.recommendations.length
     ? `<h4 class="bcourt__k u-mt-4">Ses recommandations</h4><ol class="brecs u-mt-4">${note.recommendations.map((item) => recommendation(note, item)).join("")}</ol>`
     : "";
-  const full = /^https?:\/\//.test(note.pdfUrl) ? `<p class="u-mt-4"><a class="more" href="${escapeHtml(note.pdfUrl)}">Lire la note complète (PDF)${icon("arrow")}</a></p>` : "";
+  const full = /^https?:\/\//.test(note.pdfUrl) ? `<p class="u-mt-4"><a class="more" href="${escapeHtml(note.pdfUrl)}" target="_blank" rel="noopener">Lire la note complète (PDF)${icon("arrow")}</a></p>` : "";
   return `<article class="panel bcourt">
         <h3 class="h3">${escapeHtml(noteHeading(note))}</h3>
         <p class="bcourt__when">${note.title ? `« ${escapeHtml(note.title)} », ` : ""}Cour des comptes${online}. ${note.kind === "note_execution" ? `Elle porte sur le budget de ${note.exercise} tel qu'il a été exécuté, pas sur le budget en discussion.` : `Elle porte sur l'exercice ${note.exercise}.`}</p>
@@ -648,7 +648,7 @@ function sources(page: MissionPage): string {
   if (page.credits.length) lines.push("Crédits : fichiers des projets et lois de finances et de leur exécution, publiés sur budget.gouv.fr (chaque montant renvoie à son fichier).");
   if (page.charges.length || page.purpose) lines.push(`Charges et présentation de la mission : compte général de l'État, certifié par la Cour des comptes (${link(ACCOUNTS_URL, "balances des comptes de l'État")}, data.economie.gouv.fr).`);
   if (page.indicators.length) lines.push(`Objectifs et résultats : projets et rapports annuels de performances (${performanceLinks()}).`);
-  if (page.notes.length) lines.push('Notes et recommandations : <a href="https://www.ccomptes.fr">Cour des comptes</a>.');
+  if (page.notes.length) lines.push('Notes et recommandations : <a href="https://www.ccomptes.fr" target="_blank" rel="noopener">Cour des comptes</a>.');
   if (page.budgets.length) lines.push("Amendements : Assemblée nationale (chaque amendement renvoie à sa page officielle).");
   return sourcesSection(lines, `budget:${page.slug}`);
 }

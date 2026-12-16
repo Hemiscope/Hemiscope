@@ -198,7 +198,7 @@ function hero(page: DeputyPage, bundle: DashboardBundle | null, parties: Map<str
         </div>
         <div class="fhero__actions">
           ${follow}
-          <a class="btn btn--glace" href="${escapeHtml(officialUrl(page))}">Sa fiche à l'Assemblée${icon("ext")}</a>
+          <a class="btn btn--glace" href="${escapeHtml(officialUrl(page))}" target="_blank" rel="noopener">Sa fiche à l'Assemblée${icon("ext")}</a>
         </div>
         ${followNote}
       </div>
@@ -372,7 +372,7 @@ function talksSection(page: DeputyPage): string {
   if (!page.debates.length) return "";
   const rows = page.debates.map((debate) => {
     const { shown, detail } = talkTexts(page, debate);
-    const title = debate.url ? `<a href="${escapeHtml(debate.url)}">${escapeHtml(debate.title)}</a>` : `<b>${escapeHtml(debate.title)}</b>`;
+    const title = debate.url ? `<a href="${escapeHtml(debate.url)}" target="_blank" rel="noopener">${escapeHtml(debate.title)}</a>` : `<b>${escapeHtml(debate.title)}</b>`;
     return `<li class="talk">${time(debate.date, shown)}${title}<small>${detail}</small></li>`;
   });
   return `<section class="fsec" aria-labelledby="h-talks">
@@ -436,7 +436,7 @@ function explainSection(): string {
 
 function sources(page: DeputyPage): string {
   const lines = [
-    `Votes : scrutins publics de l'Assemblée nationale. Prises de parole : comptes rendus des séances publiques. Mandat et circonscription : <a href="${escapeHtml(officialUrl(page))}">fiche officielle</a>.`,
+    `Votes : scrutins publics de l'Assemblée nationale. Prises de parole : comptes rendus des séances publiques. Mandat et circonscription : <a href="${escapeHtml(officialUrl(page))}" target="_blank" rel="noopener">fiche officielle</a>.`,
   ];
   if (/^\d{4}-\d{2}-\d{2}$/.test(page.dataDate)) lines.push(`Données arrêtées au ${time(page.dataDate, frenchDate(page.dataDate))}.`);
   return sourcesSection(lines, `depute:${page.id}`);

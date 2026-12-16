@@ -165,7 +165,7 @@ function result(page: VotePage): string {
       <div class="result__card">
         <div class="result__top">
           <h2 class="h3" id="h-res">Le résultat en dix secondes</h2>
-          <p class="src">${icon("ext")}<a href="${escapeHtml(page.url)}">Scrutin public n° ${page.number}, Assemblée nationale</a></p>
+          <p class="src">${icon("ext")}<a href="${escapeHtml(page.url)}" target="_blank" rel="noopener">Scrutin public n° ${page.number}, Assemblée nationale</a></p>
         </div>
         <div>
           ${resultBar(page.counts)}
@@ -213,7 +213,7 @@ function amendmentSection(amendment: VoteAmendment | null): string {
       <div class="panel">
         ${quote}
         ${outcome ? `<p class="u-mt-4">${outcome}</p>` : ""}
-        <p class="src u-mt-4">${icon("ext")}<a href="${escapeHtml(amendment.url)}">Lire l'amendement sur le site de l'Assemblée nationale</a> <a href="/methode#amendements">D'où vient ce texte</a></p>
+        <p class="src u-mt-4">${icon("ext")}<a href="${escapeHtml(amendment.url)}" target="_blank" rel="noopener">Lire l'amendement sur le site de l'Assemblée nationale</a> <a href="/methode#amendements">D'où vient ce texte</a></p>
       </div>
     </div>
   </section>`;
@@ -457,13 +457,13 @@ function explainSection(page: VotePage): string {
 
 function sources(page: VotePage): string {
   const lines = [
-    `Résultat et votes nominatifs : <a href="${escapeHtml(page.url)}">scrutin public n° ${page.number}</a>, Assemblée nationale, vote du ${escapeHtml(frenchDate(page.date))}.`,
+    `Résultat et votes nominatifs : <a href="${escapeHtml(page.url)}" target="_blank" rel="noopener">scrutin public n° ${page.number}</a>, Assemblée nationale, vote du ${escapeHtml(frenchDate(page.date))}.`,
     page.dossierUrl
-      ? `Parcours du texte : <a href="${escapeHtml(page.dossierUrl)}">dossier législatif</a>. Le compte rendu officiel fait foi.`
+      ? `Parcours du texte : <a href="${escapeHtml(page.dossierUrl)}" target="_blank" rel="noopener">dossier législatif</a>. Le compte rendu officiel fait foi.`
       : "Le compte rendu officiel fait foi.",
   ];
   if (page.amendment) {
-    lines.splice(1, 0, `Objet de l'amendement, sort et exposé sommaire de son auteur : <a href="${escapeHtml(page.amendment.url)}">amendement</a>, Assemblée nationale.`);
+    lines.splice(1, 0, `Objet de l'amendement, sort et exposé sommaire de son auteur : <a href="${escapeHtml(page.amendment.url)}" target="_blank" rel="noopener">amendement</a>, Assemblée nationale.`);
   }
   return sourcesSection(lines, `scrutin:${page.number}`);
 }
