@@ -79,6 +79,12 @@ class AmendmentsTest(unittest.TestCase):
         self.assertEqual(plain_paragraphs(""), "")
         self.assertLessEqual(len(plain_paragraphs("<p>" + "mot " * 600 + "</p>")), 1500)
 
+    def test_cut_dispositif_says_it_was_cut(self) -> None:
+        cut = plain_paragraphs("<p>" + "mot " * 600 + "</p>")
+        self.assertTrue(cut.endswith("…"))
+        self.assertLessEqual(len(cut), 1500)
+        self.assertFalse(plain_paragraphs("<p>Court.</p>").endswith("…"))
+
     def test_amendment_keeps_its_dispositif(self) -> None:
         a = amendment_from_json(load("amendement.json"))
         self.assertTrue(a.dispositif.startswith("Après l’alinéa 25, insérer l’alinéa suivant :\n« 7 bis. Invite"))

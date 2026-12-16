@@ -10,9 +10,20 @@ import { escapeHtml } from "./mailer.ts";
 
 const NUMBER = new Intl.NumberFormat("fr-FR");
 
+export const MOVES_LEAD = "Crédits déplacés, en crédits de paiement :";
+export const CUT_NOTE = "La suite est sur le site de l'Assemblée.";
+
+function moveSide(move: VoteAmendment["moves"][number]): string {
+  return move.cp < 0 ? "Pris à" : "Donné à";
+}
+
+// The same line as plain text, for the Markdown fiches (the caller escapes the programme).
+export function moveText(move: VoteAmendment["moves"][number], programme: string): string {
+  return `${moveSide(move)} ${programme} : ${NUMBER.format(Math.abs(move.cp))} €`;
+}
+
 function moveLine(move: VoteAmendment["moves"][number]): string {
-  const side = move.cp < 0 ? "Pris à" : "Donné à";
-  return `<li>${side} <b>${escapeHtml(move.programme)}</b> : ${NUMBER.format(Math.abs(move.cp))} €</li>`;
+  return `<li>${moveSide(move)} <b>${escapeHtml(move.programme)}</b> : ${NUMBER.format(Math.abs(move.cp))} €</li>`;
 }
 
 // summaryLimit: the author's summary is stored cut at 500 characters; a list may shorten it more.
@@ -32,31 +43,17 @@ function shortened(text: string, limit: number): string {
   return `${head.replace(/[\s,;:]+$/, "")}…`;
 }
 
-export function amendmentBody(amendment: VoteAmendment, options: { summary?: string; dispositifLimit?: number } = {}): string {
+export function amendmentBody(amendment: VoteAmendment, options: { summary?: string } = {}): string {
   const summary = options.summary ?? amendment.summary;
   const quote = summary ? `<figure class="cite u-mt-4"><p class="src">Selon son auteur :</p><blockquote>${escapeHtml(summary)}</blockquote></figure>` : "";
-  let lines = amendment.dispositif.split("\n").filter(Boolean);
-  let cut = false;
-  if (options.dispositifLimit) {
-    let used = 0;
-    const kept: string[] = [];
-    for (const line of lines) {
-      if (used + line.length > options.dispositifLimit) {
-        const room = options.dispositifLimit - used;
-        if (room > 40) kept.push(`${line.slice(0, line.lastIndexOf(" ", room)).replace(/[\s,;:]+$/, "")}…`);
-        cut = true;
-        break;
-      }
-      kept.push(line);
-      used += line.length;
-    }
-    lines = kept;
-  }
+  const lines = amendment.dispositif.split("\n").filter(Boolean);
+  // The pipeline stores a long dispositif cut, ending with an ellipsis.
+  const cut = amendment.dispositif.endsWith("…");
   const change = lines.length
-    ? `<figure class="cite u-mt-4"><p class="src">Modification proposée :</p><blockquote>${lines.map(escapeHtml).join("<br />")}</blockquote>${cut ? '<p class="src">La suite est sur le site de l\'Assemblée.</p>' : ""}</figure>`
+    ? `<figure class="cite u-mt-4"><p class="src">Modification proposée :</p><blockquote>${lines.map(escapeHtml).join("<br />")}</blockquote>${cut ? `<p class="src">${CUT_NOTE}</p>` : ""}</figure>`
     : "";
   const moves = amendment.moves.length
-    ? `<p class="src u-mt-4">Crédits déplacés, en crédits de paiement :</p><ul class="amoves">${amendment.moves.map(moveLine).join("")}</ul>`
+    ? `<p class="src u-mt-4">${MOVES_LEAD}</p><ul class="amoves">${amendment.moves.map(moveLine).join("")}</ul>`
     : "";
   const outcome = amendmentOutcomeText(amendment.status);
   return `${quote}${change}${moves}`

@@ -105,9 +105,13 @@ def plain_paragraphs(html: str, limit: int = 1500) -> str:
     text = "\n".join(line for line in lines if line)
     if len(text) <= limit:
         return text
-    head = text[:limit]
+    # The ellipsis tells the reader the change goes on at the source.
+    head = text[: limit - 1]
     boundary = max(head.rfind(". "), head.rfind(".\n"), head.rfind("? "), head.rfind("! "))
-    return head[: boundary + 1] if boundary > limit // 2 else head
+    if boundary > limit // 2:
+        return head[: boundary + 1] + "…"
+    space = head.rfind(" ")
+    return (head[:space] if space > limit // 2 else head).rstrip(" ,;:") + "…"
 
 
 def cosigners_of(value: object) -> tuple[str, ...]:

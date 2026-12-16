@@ -11,6 +11,7 @@ import {
   ACTIVITY_LEAD, activityTexts, bundled, DEPUTY_COURT_TITLE, DEPUTY_QUESTIONS, deputyCourtLead, deviationsLead, hasDeputyCourt, type DeputyCourt, displayName, groupPosition, officialUrl, percent, seatLayout,
   talkTexts, voiceOf,
 } from "./deputy-page.ts";
+import { CUT_NOTE, moveText, MOVES_LEAD } from "./amendment-parts.ts";
 import { agree, authorSummary, frenchDate, groupPositionLabel, homeOf, votePath, type VotePosition } from "./fiche-parts.ts";
 import {
   chamberGroups, COURT_METHOD, COURT_TITLE, CRTC_LABEL, courtLead, cosignersLine, debateLead, hasCourtSection, hasMissionsSection, MISSIONS_INDEX,
@@ -170,10 +171,16 @@ export function voteMarkdown(page: VotePage, context: MarkdownContext): string {
   let amendment = "";
   if (page.amendment) {
     const summary = authorSummary(page.amendment.summary, 500);
+    const lines = page.amendment.dispositif.split("\n").filter(Boolean);
+    const moves = page.amendment.moves.map((move) => `- ${moveText(move, markdownText(move.programme))}`);
     amendment = [
       "## Ce que proposait l'amendement",
+      `**${markdownText(groupedLabelText(page.label, page.amendment, parties))}**`,
       page.amendment.target ? markdownText(page.amendment.target) : "",
       summary ? `Selon son auteur : « ${markdownText(summary)} »` : "",
+      lines.length ? `Modification proposée :\n\n${lines.map((line) => `> ${markdownText(line)}`).join("\n>\n")}` : "",
+      lines.length && page.amendment.dispositif.endsWith("…") ? CUT_NOTE : "",
+      moves.length ? `${MOVES_LEAD}\n\n${moves.join("\n")}` : "",
       markdownText(amendmentOutcome(page.amendment.status)),
       link("Lire l'amendement sur le site de l'Assemblée nationale", page.amendment.url),
     ].filter(Boolean).join("\n\n");
@@ -292,6 +299,17 @@ function providesMarkdown(page: DossierPage, baseURL: string): string {
   return ["## Ce que prévoit le texte", providesLead(description.provides.length), aiNotice(baseURL, description.generatedOn), items.join("\n")].join("\n\n");
 }
 
+// The same order and words as the unfolded vote of the HTML text page.
+function positionsText(vote: DossierPage["readings"][number]["votes"][number], parties: Map<string, Party>): string {
+  const order = [...parties.keys()];
+  const rank = (party: string) => (order.indexOf(party) === -1 ? order.length : order.indexOf(party));
+  const parts = (["pour", "contre", "abstention", ""] as const).map((position) => {
+    const groups = vote.groups.filter((group) => group.position === position).sort((a, b) => rank(a.party) - rank(b.party));
+    return groups.length ? `${groupPositionLabel(position)} ${groups.map((group) => markdownText(partyOf(parties, group.party).label)).join(", ")}` : "";
+  }).filter(Boolean);
+  return parts.length ? `Position des groupes : ${parts.join(" ; ")}` : "";
+}
+
 function votesMarkdown(page: DossierPage, baseURL: string, parties: Map<string, Party>): string {
   if (!page.readings.length) return "";
   const reading = finalReading(page);
@@ -307,13 +325,16 @@ function votesMarkdown(page: DossierPage, baseURL: string, parties: Map<string, 
     `${isDay(item.date) ? `${capitalise(frenchDate(item.date))}, ` : ""}${plural(item.votes.length, "vote", "votes")}.`,
     item.votes.map((vote) => {
       const line = voteLine(baseURL, { ...vote, label: groupedLabelText(vote.label, vote.amendment, parties) }, vote.home);
-      if (!vote.amendment) return line;
+      const positions = positionsText(vote, parties);
+      if (!vote.amendment) return positions ? `${line}\n  ${positions}` : line;
       const summary = authorSummary(vote.amendment.summary, LISTED_SUMMARY);
       const change = item.votes.length > 150 ? "" : authorSummary(vote.amendment.dispositif.split("\n").join(" "), 300);
       return [
         line,
         summary ? `  Selon son auteur : « ${markdownText(summary)} »` : "",
         change ? `  Modification proposée : « ${markdownText(change)} »` : "",
+        ...vote.amendment.moves.map((move) => `  ${moveText(move, markdownText(move.programme))}`),
+        positions ? `  ${positions}` : "",
         `  ${link("L'amendement sur le site de l'Assemblée", vote.amendment.url)}`,
       ].filter(Boolean).join("\n");
     }).join("\n"),

@@ -376,6 +376,17 @@ test("a budget amendment shows the credits it moves, not its dispositif", () => 
   assert.match(html, /Donné à <b>Prévention des risques<\/b> : 500 000 €/);
 });
 
+test("a proposed change stored cut says the rest is at the source", () => {
+  const amendment = {
+    url: "https://www.assemblee-nationale.fr/dyn/17/amendements/X", target: "", summary: "", status: "",
+    party: "", moves: [],
+  };
+  const cut = plain(amendmentBody({ ...amendment, dispositif: "Rédiger ainsi l'article :\n« Le début de l'article…" }));
+  assert.match(cut, /La suite est sur le site de l'Assemblée/);
+  const whole = plain(amendmentBody({ ...amendment, dispositif: "Supprimer cet article." }));
+  assert.doesNotMatch(whole, /La suite est sur le site/);
+});
+
 test("a text with hundreds of votes stays light", async () => {
   const copy = nodePath.join(tempDir(nodePath.join(nodeOs.tmpdir(), "heavy-")), "analytics.sqlite");
   copyFile(analyticsFixturePath(), copy);
