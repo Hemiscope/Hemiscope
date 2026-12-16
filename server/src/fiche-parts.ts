@@ -214,6 +214,11 @@ export function withAuthorGroup(label: string, group: string): string {
   return match ? `${match[1]} (${group})${match[2] || ""}` : label;
 }
 
+// The outcome of an amendment as published, in a sentence ("" when unknown).
+export function amendmentOutcomeText(status: string): string {
+  return status ? `Sort de l'amendement : ${status.toLowerCase()}.` : "";
+}
+
 export function amendmentNumber(title: string): string {
   const match = title.trim().match(/^(?:l['’]|le )(?:sous-)?amen\S* (?:de suppression )?n°\s*(\d+)/);
   return match ? match[1] : "";

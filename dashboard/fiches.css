@@ -545,3 +545,15 @@ button.linklike { display: inline; padding: 0; border: 0; background: none; font
   .num + .num { border-top: 0; border-left: 1px solid var(--border-subtle); }
   .two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; align-items: start; }
 }
+
+/* R16: each vote of a text unfolds into what it was about */
+.vrow--d { display: block; }
+.vdet summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: auto 1fr auto; gap: 4px 14px; align-items: start; }
+.vdet summary::-webkit-details-marker { display: none; }
+.vdet summary .vrow__m { grid-column: 2; }
+.vdet summary .icon { grid-column: 3; grid-row: 1; transition: transform .15s; }
+.vdet[open] summary .icon { transform: rotate(180deg); }
+.vdet__b { padding: 12px 0 4px; margin-left: 34px; display: grid; gap: 8px; }
+.vdet__x, .vdet__g { font-size: 14px; line-height: 1.5; color: var(--text-muted); text-wrap: pretty; }
+.vdet__x b, .vdet__g b { color: var(--text-primary); }
+.amoves { display: grid; gap: 4px; font-size: 14px; }

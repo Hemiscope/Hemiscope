@@ -2,8 +2,9 @@ import type { VoteAmendment, VotePage } from "./analytics.ts";
 import type { DashboardBundle } from "./data.ts";
 import {
   agree, authorSummary, barSegments, groupPositionLabel, breadcrumbLd, frenchDate, hemicycleSvg, highlightTail, icon, iconSprite, notFoundPage, pageHead, resultBar,
-  sourcesSection, voteSprite, withAuthorGroup, type VotePosition,
+  amendmentOutcomeText, sourcesSection, voteSprite, withAuthorGroup, type VotePosition,
 } from "./fiche-parts.ts";
+import { amendmentBody } from "./amendment-parts.ts";
 import { escapeHtml } from "./mailer.ts";
 
 // Server-rendered vote page (/scrutin/<numéro>), faithful to the « fiches v2 »
@@ -209,18 +210,13 @@ function result(page: VotePage): string {
 // author's own summary, attributed as such, its outcome and its source. The
 // same block for every author and group; no summary, no quote.
 export function amendmentOutcome(status: string): string {
-  return status ? `Sort de l'amendement : ${status.toLowerCase()}.` : "";
+  return amendmentOutcomeText(status);
 }
 
 function amendmentSection(page: VotePage, parties: Map<string, Party>): string {
   const amendment = page.amendment;
   if (!amendment) return "";
-  const summary = authorSummary(amendment.summary, 500);
-  const quote = summary
-    ? `<figure class="cite u-mt-4"><p class="src">Selon son auteur :</p><blockquote>${escapeHtml(summary)}</blockquote></figure>`
-    : "";
   const target = `<p class="h3">${groupedLabel(page.label, amendment, parties)}</p>${amendment.target ? `<p class="lead">${escapeHtml(amendment.target)}</p>` : ""}`;
-  const outcome = amendmentOutcome(amendment.status);
   return `<section class="fsec" aria-labelledby="h-amdt">
     <div class="wrap">
       <div class="fsec__head">
@@ -228,9 +224,7 @@ function amendmentSection(page: VotePage, parties: Map<string, Party>): string {
         ${target}
       </div>
       <div class="panel">
-        ${quote}
-        ${outcome ? `<p class="u-mt-4">${outcome}</p>` : ""}
-        <p class="src u-mt-4">${icon("ext")}<a href="${escapeHtml(amendment.url)}" target="_blank" rel="noopener">Lire l'amendement sur le site de l'Assemblée nationale</a> <a href="/methode#amendements">D'où vient ce texte</a></p>
+        ${amendmentBody({ ...amendment, summary: authorSummary(amendment.summary, 500) })}
       </div>
     </div>
   </section>`;

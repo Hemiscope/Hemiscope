@@ -323,3 +323,79 @@ test("the missions block is for initial finance bills only", () => {
   assert.equal(bill("Projet de loi de financement de la sécurité sociale pour 2027"), false);
   assert.equal(bill("Proposition de loi de finances pour 2027"), false);
 });
+
+// ---------- Each vote unfolds: what it was about, on the text page (R16) ----------
+
+import { copyFileSync as copyFile, mkdtempSync as tempDir } from "node:fs";
+import nodeOs from "node:os";
+import nodePath from "node:path";
+import { DatabaseSync as Sqlite } from "node:sqlite";
+import { amendmentBody } from "../src/amendment-parts.ts";
+import { AMENDMENT_7_DISPOSITIF, AMENDMENT_7_SUMMARY } from "./analytics-fixture.ts";
+import { analyticsFixturePath } from "./helpers.ts";
+
+const plain = (html: string) => html.replaceAll("&#39;", "'").replaceAll("&quot;", '"');
+const rowOf = (html: string, number: number) =>
+  (html.match(new RegExp(`<li class="vrow vrow--d"><details class="vdet"[^>]*>(?:(?!</details>)[\\s\\S])*?scrutin n° ${number}\\b[\\s\\S]*?</details></li>`)) || [""])[0];
+
+test("each vote of the text page unfolds into what it was about", async () => {
+  const { html: raw } = await page("DLR5L17N1");
+  const html = plain(raw);
+  const votes = sectionOf(html, "h-votes");
+  assert.ok((votes.match(/<details class="vdet"/g) || []).length >= 3);
+  assert.doesNotMatch(votes, /<details class="vdet" open/);
+  const amended = rowOf(votes, 104);
+  assert.ok(amended, "row of scrutin 104");
+  // Shortened in the list, whole on the vote page.
+  assert.ok(amended.includes(`<b>Selon son auteur :</b> « ${AMENDMENT_7_SUMMARY.split(". ")[0]}. »`));
+  assert.match(amended, /<b>Modification proposée :<\/b> « À l'alinéa 2/);
+  assert.match(amended, /Position des groupes/);
+  assert.match(amended, /Qui a voté quoi/);
+  const whole = rowOf(votes, 101);
+  assert.ok(whole, "row of scrutin 101");
+  assert.doesNotMatch(whole, /Selon son auteur|Modification proposée/);
+  assert.match(whole, /Position des groupes/);
+});
+
+test("the vote page shows the proposed change under the author's summary", async () => {
+  const { request } = await startTestApp();
+  const html = plain(await (await request("/scrutin/104")).text());
+  const section = (html.match(/<section class="fsec" aria-labelledby="h-amdt">[\s\S]*?<\/section>/) || [""])[0];
+  assert.ok(section.indexOf("Selon son auteur") < section.indexOf("Modification proposée :"));
+  assert.ok(section.includes(`<blockquote><p>${AMENDMENT_7_DISPOSITIF.split("\n")[0]}</p><p>${AMENDMENT_7_DISPOSITIF.split("\n")[1]}</p></blockquote>`));
+});
+
+test("a budget amendment shows the credits it moves, not its dispositif", () => {
+  const html = plain(amendmentBody({
+    url: "https://www.assemblee-nationale.fr/dyn/17/amendements/X", target: "", summary: "", status: "",
+    dispositif: "", party: "", moves: [{ programme: "Paysages, eau et biodiversité", cp: -300_000 }, { programme: "Prévention des risques", cp: 500_000 }],
+  }));
+  assert.doesNotMatch(html, /Modification proposée/);
+  assert.match(html, /Crédits déplacés/);
+  assert.match(html, /Pris à <b>Paysages, eau et biodiversité<\/b> : 300 000 €/);
+  assert.match(html, /Donné à <b>Prévention des risques<\/b> : 500 000 €/);
+});
+
+test("a text with hundreds of votes stays light", async () => {
+  const copy = nodePath.join(tempDir(nodePath.join(nodeOs.tmpdir(), "heavy-")), "analytics.sqlite");
+  copyFile(analyticsFixturePath(), copy);
+  const db = new Sqlite(copy);
+  const vote = db.prepare("INSERT INTO votes VALUES (?, ?, ?, '2025-03-12', ?, 0, 'SPO', 0, 'Fin de vie', ?, ?, 'DLR5L17N1')");
+  const amendment = db.prepare(
+    `INSERT INTO amendments (aid, uid, number, dossier_uid, text_ref, author_kind, pid, party, article, status, filed_on, summary, state, decided_on, dispositif)
+       VALUES (?, ?, ?, 'DLR5L17N1', '', 'deputy', 1, 'LFI_NFP', 'Article 3', 'Rejeté', '2025-03-10', ?, 'DI', '2025-03-12', ?)`,
+  );
+  const counts = JSON.stringify({ _total: { pour: 10, contre: 40, abstention: 2 }, LFI_NFP: { pour: 10, contre: 1, abstention: 1, members: 12 }, RN: { pour: 0, contre: 39, abstention: 1, members: 40 } });
+  for (let index = 0; index < 300; index++) {
+    const number = 5000 + index;
+    vote.run(1000 + index, `VTH${index}`, number, `l'amendement n° ${number} de M. Alice 0 à l'article 3 de la proposition de loi relative au droit à l'aide à mourir`, JSON.stringify({ LFI_NFP: "contre", RN: "contre" }), counts);
+    amendment.run(2000 + index, `AMH${index}`, String(number), "Exposé. ".repeat(80), "Après le mot : « x », insérer les mots : « y ». ".repeat(40));
+  }
+  db.close();
+  const { request } = await startTestApp({ analyticsPath: copy });
+  const html = await (await request("/texte/DLR5L17N1")).text();
+  assert.ok(html.length < 500_000, `${html.length} characters`);
+  // A reading of more than 150 votes keeps each author's summary and leaves the proposed change to the vote page.
+  assert.match(html, /<b>Selon son auteur :<\/b>/);
+  assert.doesNotMatch(html, /<b>Modification proposée :<\/b>/);
+});

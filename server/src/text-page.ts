@@ -1,14 +1,20 @@
-import type { DossierPage, DossierStep, VoteKind, VotePage } from "./analytics.ts";
+import type { DossierPage, DossierStep, ReadingVote, VoteKind, VotePage } from "./analytics.ts";
+import { amendmentListed } from "./amendment-parts.ts";
 import type { DashboardBundle } from "./data.ts";
 import {
-  agree, aiNotice, aiQuotesNotice, breadcrumbLd, frenchDate, groupPositionLabel, hemicycleSvg, icon, iconSprite, notFoundPage, pageHead, resultBar,
+  agree, aiNotice, aiQuotesNotice, authorSummary, breadcrumbLd, frenchDate, groupPositionLabel, hemicycleSvg, icon, iconSprite, notFoundPage, pageHead, resultBar,
   sourcesSection, voteSprite, type Seat,
 } from "./fiche-parts.ts";
 import type { CourtMention } from "./budget-data.ts";
 import { escapeHtml } from "./mailer.ts";
 import {
-  chamberMembers, constituencies, constituencyLabel, groupDot, groupedLabel, highlightedTitle, inWords, mark, partiesOf, partyOf, type Party,
+  chamberMembers, constituencies, constituencyLabel, groupDot, groupedLabel, highlightedTitle, inWords, LISTED_SUMMARY, mark, partiesOf, partyOf, type Party,
 } from "./vote-page.ts";
+
+// The proposed change of an amendment, in the list of a text's votes: shortened, the vote page has it whole.
+const DISPOSITIF_LISTED = 300;
+// Beyond this many votes in a reading, the list leaves the proposed change to each vote's page.
+const LONG_READING = 150;
 
 // Server-rendered text page (/texte/<uid>), faithful to the « fiches v2 »
 // mockup: where the text stands, who filed it, its shuttle between the two
@@ -269,9 +275,29 @@ function providesSection(page: DossierPage): string {
 
 // ---------- Votes ----------
 
-function voteRow(vote: DossierPage["readings"][number]["votes"][number], parties: Map<string, Party>): string {
-  return `<li class="vrow">${mark(vote.adopted ? "pour" : "contre")}<p class="vrow__t"><a href="/scrutin/${vote.number}">${groupedLabel(vote.label, vote.amendment, parties)}</a></p>`
-    + `<p class="vrow__m"><span class="issue issue--sm">${vote.adopted ? "Adopté" : "Rejeté"}</span><span><b>${vote.pour}</b> pour, <b>${vote.contre}</b> contre, <b>${vote.abstention}</b> abst.</span></p></li>`;
+// Each group's position on the vote, by position, groups in the order of the hemicycle. Sigles
+// only: a list of several hundred votes must stay light (the vote page has the colours).
+function positionsLine(vote: ReadingVote, parties: Map<string, Party>): string {
+  const order = [...parties.keys()];
+  const rank = (party: string) => (order.indexOf(party) === -1 ? order.length : order.indexOf(party));
+  const parts = (["pour", "contre", "abstention", ""] as const).map((position) => {
+    const groups = vote.groups.filter((group) => group.position === position).sort((a, b) => rank(a.party) - rank(b.party));
+    if (!groups.length) return "";
+    return `<span><b>${groupPositionLabel(position)}</b> ${groups.map((group) => escapeHtml(partyOf(parties, group.party).label)).join(", ")}</span>`;
+  }).filter(Boolean);
+  return parts.length ? `<p class="vdet__g"><span class="src">Position des groupes :</span> ${parts.join(" ; ")}</p>` : "";
+}
+
+// A vote of the list: one line to read, unfolding into what it was about (R16) and each
+// group's position, with a link to the page of the vote for each deputy's vote.
+function voteRow(vote: ReadingVote, parties: Map<string, Party>, long: boolean): string {
+  const body = vote.amendment
+    ? amendmentListed(vote.amendment, authorSummary(vote.amendment.summary, LISTED_SUMMARY), long ? 0 : DISPOSITIF_LISTED)
+    : "";
+  return `<li class="vrow vrow--d"><details class="vdet"><summary>${mark(vote.adopted ? "pour" : "contre")}<span class="vrow__t">${groupedLabel(vote.label, vote.amendment, parties)}</span>`
+    + `<span class="vrow__m"><span class="issue issue--sm">${vote.adopted ? "Adopté" : "Rejeté"}</span><span><b>${vote.pour}</b> pour, <b>${vote.contre}</b> contre, <b>${vote.abstention}</b> abst.</span></span>${icon("down")}</summary>`
+    + `<div class="vdet__b">${body}${positionsLine(vote, parties)}`
+    + `<p class="u-mt-4"><a class="more" href="/scrutin/${vote.number}">Qui a voté quoi au scrutin n° ${vote.number}${icon("arrow")}</a></p></div></details></li>`;
 }
 
 export function finalReading(page: DossierPage) {
@@ -329,7 +355,7 @@ function votesSection(page: DossierPage, parties: Map<string, Party>): string {
     : "";
   const lists = page.readings.map((item, index) => `<details class="acc"${index === 0 ? " open" : ""}>
             <summary><span class="h3">${escapeHtml(item.label)}</span>${icon("down")}<span class="acc__sub">${time(item.date)}, ${plural(item.votes.length, "vote", "votes")}</span></summary>
-            <ol class="vlist acc__body">${item.votes.map((vote) => voteRow(vote, parties)).join("")}</ol>
+            <ol class="vlist acc__body">${item.votes.map((vote) => voteRow(vote, parties, item.votes.length > LONG_READING)).join("")}</ol>
           </details>`);
   return `<section class="fsec" aria-labelledby="h-votes">
     <div class="wrap">

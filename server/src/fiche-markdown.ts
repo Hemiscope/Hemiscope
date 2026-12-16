@@ -299,7 +299,18 @@ function votesMarkdown(page: DossierPage, baseURL: string, parties: Map<string, 
   const lists = page.readings.map((item) => [
     `### ${markdownText(item.label)}`,
     `${isDay(item.date) ? `${capitalise(frenchDate(item.date))}, ` : ""}${plural(item.votes.length, "vote", "votes")}.`,
-    item.votes.map((vote) => voteLine(baseURL, { ...vote, label: groupedLabelText(vote.label, vote.amendment, parties) })).join("\n"),
+    item.votes.map((vote) => {
+      const line = voteLine(baseURL, { ...vote, label: groupedLabelText(vote.label, vote.amendment, parties) });
+      if (!vote.amendment) return line;
+      const summary = authorSummary(vote.amendment.summary, LISTED_SUMMARY);
+      const change = item.votes.length > 150 ? "" : authorSummary(vote.amendment.dispositif.split("\n").join(" "), 300);
+      return [
+        line,
+        summary ? `  Selon son auteur : « ${markdownText(summary)} »` : "",
+        change ? `  Modification proposée : « ${markdownText(change)} »` : "",
+        `  ${link("L'amendement sur le site de l'Assemblée", vote.amendment.url)}`,
+      ].filter(Boolean).join("\n");
+    }).join("\n"),
   ].filter(Boolean).join("\n\n"));
   return ["## Les votes sur ce texte", votesLead(page), card, ...lists].filter(Boolean).join("\n\n");
 }
