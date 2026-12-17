@@ -3,6 +3,8 @@
 // links to the Assemblée nationale's own explanatory sheet. On a text page the
 // card adds facts of that text, built from data by fixed sentences (no AI).
 
+import type { ProcedureFacts } from "./analytics.ts";
+import { frenchDate } from "./fiche-parts.ts";
 import { escapeHtml } from "./mailer.ts";
 
 export type GlossaryTerm = { id: string; label: string; definition: string; source: string };
@@ -111,4 +113,92 @@ export function termButton(id: string, text: string, key: string, facts: string[
   const target = `g-${term.id}-${key}`;
   return `<button type="button" class="term" popovertarget="${target}">${escapeHtml(text)}</button>`
     + `<span popover id="${target}" class="gcard" role="note">${cardBody(term, facts)}</span>`;
+}
+
+// ---------- Facts of a text ----------
+
+export type FactLine = { text: string; link?: { label: string; href: string } };
+
+function day(date: string): string {
+  return frenchDate(date);
+}
+
+function times(count: number): string {
+  return count === 1 ? "une fois" : `${count} fois`;
+}
+
+function list(items: string[]): string {
+  return items.length > 1 ? `${items.slice(0, -1).join(", ")} et ${items[items.length - 1]}` : items[0] || "";
+}
+
+// Fixed sentences, the same for every text: facts and figures, no judgement.
+export function factLines(id: string, facts: ProcedureFacts): FactLine[] {
+  switch (id) {
+    case "navette": {
+      const { an, sn } = facts.readings;
+      if (!an && !sn) return [];
+      const reading = (count: number) => (count > 1 ? `${count} lectures` : `${count} lecture`);
+      return [{ text: `${reading(an)} à l'Assemblée, ${sn ? reading(sn) : "aucune"} au Sénat.` }];
+    }
+    case "procedure-acceleree":
+      return facts.accelerated ? [{ text: `Engagée par le Gouvernement le ${day(facts.accelerated)}.` }] : [];
+    case "cmp":
+      if (!facts.cmp) return [];
+      return [{
+        text: `Réunie le ${day(facts.cmp.date)}${facts.cmp.agreed === false ? " : pas d'accord entre les deux chambres." : facts.cmp.agreed ? " : accord sur un texte commun." : "."}`,
+      }];
+    case "nouvelle-lecture":
+      return facts.cmp?.agreed === false ? [{ text: "Le texte est reparti en nouvelle lecture après l'échec de la CMP." }] : [];
+    case "lecture-definitive":
+      return facts.lastWord ? [{ text: `L'Assemblée a eu le dernier mot, en lecture définitive, le ${day(facts.lastWord)}.` }] : [];
+    case "49-3": {
+      if (!facts.engagements.length) return [];
+      return [{ text: `Engagé ${times(facts.engagements.length)} : ${list(facts.engagements.map((item) => `le ${day(item.date)}`))}.` }];
+    }
+    case "motion-de-censure":
+      return facts.engagements.flatMap((item) => item.motions).map((motion) => ({
+        text: `Motion de censure du ${day(motion.date)} : ${motion.pour} voix pour, il en fallait 289.`,
+        link: { label: "Le vote", href: `/scrutin/${motion.number}` },
+      }));
+    case "conseil-constitutionnel": {
+      if (!facts.council) return [];
+      const lines: FactLine[] = [];
+      if (facts.council.referral) lines.push({ text: `Saisi le ${day(facts.council.referral)}.` });
+      if (facts.council.decision) lines.push({ text: `Décision le ${day(facts.council.decision)}${facts.council.label ? ` : ${facts.council.label}` : ""}.` });
+      return lines;
+    }
+    case "promulgation":
+      return facts.promulgated ? [{ text: `Promulguée le ${day(facts.promulgated)}.` }] : [];
+    default:
+      return [];
+  }
+}
+
+export function factHtml(line: FactLine): string {
+  return escapeHtml(line.text) + (line.link ? ` <a href="${escapeHtml(line.link.href)}">${escapeHtml(line.link.label)}</a>` : "");
+}
+
+// The terms worth showing on a text: the navette, then each step it went through.
+export const TEXT_TERMS = ["navette", "procedure-acceleree", "cmp", "nouvelle-lecture", "lecture-definitive", "49-3", "motion-de-censure", "conseil-constitutionnel", "promulgation"];
+
+export function textTerms(facts: ProcedureFacts): Array<{ term: GlossaryTerm; facts: FactLine[] }> {
+  return TEXT_TERMS.map((id) => ({ term: termOf(id), facts: factLines(id, facts) })).filter((item) => item.facts.length);
+}
+
+// ---------- The /glossaire page ----------
+
+export const GLOSSARY_PAGE = "glossaire.html";
+const GLOSSARY_SLOT = "<!-- glossaire -->";
+
+export function glossarySections(): string {
+  return GLOSSARY.map((term) => `<section class="page-card" id="${term.id}">
+        <h2>${escapeHtml(term.label)}</h2>
+        <p>${escapeHtml(term.definition)}</p>
+        <p><a href="${escapeHtml(term.source)}" target="_blank" rel="noopener">Fiche de l’Assemblée nationale</a></p>
+      </section>`).join("\n      ");
+}
+
+export function withGlossary(template: string, baseURL: string): string {
+  const canonical = `<link rel="canonical" href="${escapeHtml(baseURL)}/glossaire" />`;
+  return template.replace(GLOSSARY_SLOT, glossarySections()).replace("</head>", `    ${canonical}\n  </head>`);
 }

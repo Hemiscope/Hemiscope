@@ -10,7 +10,7 @@ export const SITEMAP_KINDS = ["pages", "deputes", "textes", "scrutins", "budget"
 export type SitemapKind = (typeof SITEMAP_KINDS)[number];
 
 // The site's own pages that are indexed, besides the fiches.
-export const SITEMAP_PAGES = ["/", "/agenda", "/methode", "/a-propos"];
+export const SITEMAP_PAGES = ["/", "/agenda", "/methode", "/glossaire", "/a-propos"];
 
 // The addresses the fiche routes of app.ts accept: an id they would refuse is never listed.
 export const DEPUTY_ID = /^[a-z0-9-]{3,80}$/;

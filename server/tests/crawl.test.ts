@@ -48,7 +48,7 @@ test("the sitemap lists only indexable fiches", async () => {
     assert.match(xml, /<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/);
     return locs(xml);
   };
-  assert.deepEqual(await part("pages"), ["/", "/agenda", "/methode", "/a-propos"].map((page) => `${ORIGIN}${page}`));
+  assert.deepEqual(await part("pages"), ["/", "/agenda", "/methode", "/glossaire", "/a-propos"].map((page) => `${ORIGIN}${page}`));
   const scrutins = await part("scrutins");
   assert.ok(scrutins.includes(`${ORIGIN}/texte/DLR5L17N1/scrutin/105`), "vote on the whole text, under its text");
   assert.ok(scrutins.includes(`${ORIGIN}/scrutin/102`), "censure motion");

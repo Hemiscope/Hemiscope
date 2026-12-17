@@ -163,12 +163,17 @@ export type VotePage = {
 };
 
 type Quote = { quote: string; author: string; date: string; url: string };
+// 289 of 577 seats, whatever the number of deputies present.
+export const CENSURE_THRESHOLD = 289;
+
 export type ProcedureFacts = {
   engagements: Array<{ date: string; motions: Array<{ number: number; date: string; pour: number }> }>;
   cmp: { date: string; agreed: boolean | null } | null;
   readings: { an: number; sn: number };
   lastWord: string;
   accelerated: string;
+  council: { referral: string; decision: string; label: string } | null;
+  promulgated: string;
 };
 
 export type DossierStep = {
@@ -495,8 +500,10 @@ export class Analytics {
   // unless engagements on two different texts were voted on that day.
   procedureFacts(uid: string): ProcedureFacts {
     return this.cached(`procedure:${uid}`, () => {
-      const empty: ProcedureFacts = { engagements: [], cmp: null, readings: { an: 0, sn: 0 }, lastWord: "", accelerated: "" };
-      const dossier = this.db.prepare("SELECT title FROM dossiers WHERE uid = ?").get(uid) as { title: string } | undefined;
+      const empty: ProcedureFacts = { engagements: [], cmp: null, readings: { an: 0, sn: 0 }, lastWord: "", accelerated: "", council: null, promulgated: "" };
+      const dossier = this.db.prepare("SELECT title, cc_referral, cc_decision, cc_decision_label, promulgated FROM dossiers WHERE uid = ?").get(uid) as
+        | { title: string; cc_referral: string; cc_decision: string; cc_decision_label: string; promulgated: string }
+        | undefined;
       if (!dossier) return empty;
       const steps = this.db
         .prepare("SELECT code, date FROM dossier_steps WHERE dossier_uid = ? AND date != '' ORDER BY date, position")
@@ -563,7 +570,10 @@ export class Analytics {
               pour: Number(JSON.parse(row.group_counts || "{}")?._total?.pour || 0),
             }))),
         }));
-      return { engagements, cmp, readings, lastWord, accelerated };
+      const council = dossier.cc_referral || dossier.cc_decision
+        ? { referral: dossier.cc_referral, decision: dossier.cc_decision, label: dossier.cc_decision_label }
+        : null;
+      return { engagements, cmp, readings, lastWord, accelerated, council, promulgated: dossier.promulgated };
     });
   }
 
@@ -1244,7 +1254,8 @@ export class Analytics {
       url: voteUrl(vote.number),
       themes: this.voteThemes(vote.vid),
       counts,
-      threshold: majorityThreshold(counts.exprimes),
+      // A censure motion needs the absolute majority of the seats (art. 49 of the Constitution): only votes for it count.
+      threshold: vote.vote_type === "MOC" ? CENSURE_THRESHOLD : majorityThreshold(counts.exprimes),
       groups,
       seats,
       dossier,

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DatabaseSync } from "node:sqlite";
 import { Analytics } from "../src/analytics.ts";
-import { GLOSSARY, termButton, termOf } from "../src/glossary.ts";
-import { buildAnalyticsFixture } from "./analytics-fixture.ts";
+import { factHtml, factLines, GLOSSARY, termButton, termOf, textTerms } from "../src/glossary.ts";
+import { withProcedureFixture } from "./procedure-fixture.ts";
+import { startTestApp } from "./helpers.ts";
 
 test("every glossary term has a short definition and an official source", () => {
   const ids = GLOSSARY.map((term) => term.id);
@@ -41,43 +41,6 @@ test("the visible text of a term is escaped", () => {
   assert.match(termButton("amendement", "<b>", "e"), /class="term" popovertarget="g-amendement-e">&lt;b&gt;<\/button>/);
 });
 
-// A finance bill and a social security bill, with the open data's shape for a
-// 49.3: one « Engagement … » dossier per use, censure motions without a dossier.
-export function withProcedureFixture(): string {
-  const file = buildAnalyticsFixture();
-  const db = new DatabaseSync(file);
-  const dossier = db.prepare("INSERT INTO dossiers VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-  const step = db.prepare("INSERT INTO dossier_steps VALUES (?, ?, ?, ?, ?, ?, ?)");
-  const vote = db.prepare("INSERT INTO votes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-  dossier.run("DLR5L17N900", "Projet de loi de finances pour 2027", "projet", "Projet de loi de finances de l'année", "CION_FIN", "", 1, 1, "", "", "", "");
-  dossier.run("DLR5L17N901", "Projet de loi de financement de la sécurité sociale pour 2027", "projet", "Projet de loi de financement de la sécurité sociale", "CION_SOC", "", 0, 0, "", "", "", "");
-  dossier.run("DLR5L17N902", "Projet de loi de finances rectificative pour 2027", "projet", "Projet de loi de finances rectificative", "CION_FIN", "", 0, 0, "", "", "", "");
-  [
-    ["AN1-DEPOT", "AN", "2026-10-01"], ["AN1-PROCACC", "AN", "2026-10-01"], ["AN1-DEBATS-SEANCE", "AN", "2026-10-20"],
-    ["SN1-DEPOT", "SN", "2026-11-20"], ["SN1-DEBATS-SEANCE", "SN", "2026-11-25"],
-    ["CMP-SAISIE", "CMP", "2026-12-09"], ["CMP-DEC", "CMP", "2026-12-09"],
-    ["ANNLEC-DEBATS-SEANCE", "AN", "2026-12-11"], ["SNNLEC-DEBATS-SEANCE", "SN", "2026-12-16"],
-    ["ANLDEF-DEBATS-SEANCE", "AN", "2026-12-17"], ["AN1", "AN", ""],
-  ].forEach(([code, chamber, date], index) => step.run("DLR5L17N900", index + 1, code, chamber, date, "", ""));
-  const engagement = (uid: string, title: string, filed: string, voted: string) => {
-    dossier.run(uid, title, "projet", "Engagement de la responsabilité du Gouvernement", "", "", 0, 0, "", "", "", "");
-    step.run(uid, 1, "AN21-DGVT", "AN", filed, "", "");
-    step.run(uid, 2, "AN21-MOTION-VOTE", "AN", voted, "", "");
-  };
-  engagement("DLR5L17N910", "Engagement de la responsabilité du Gouvernement sur la première partie du projet de loi de finances pour 2027", "2026-12-11", "2026-12-14");
-  engagement("DLR5L17N911", "Engagement de la responsabilité du Gouvernement sur le projet de loi de finances pour 2027, en lecture définitive", "2026-12-16", "2026-12-18");
-  engagement("DLR5L17N912", "Engagement de la responsabilité du Gouvernement sur le projet de loi de financement de la sécurité sociale pour 2027", "2026-12-15", "2026-12-18");
-  engagement("DLR5L17N913", "Engagement de la responsabilité du Gouvernement sur le projet de loi de finances rectificative pour 2027", "2026-12-01", "2026-12-03");
-  const censure = (vid: number, number: number, date: string, alinea: number, pour: number) =>
-    vote.run(vid, `VTANR5L17V${number}`, number, date, `la motion de censure déposée en application de l'article 49, alinéa ${alinea}, de la Constitution`, 0, "MOC", 0, "", "{}", JSON.stringify({ _total: { pour, contre: 0, abstention: 0 } }), "");
-  censure(900, 9001, "2026-12-14", 3, 263);
-  censure(901, 9002, "2026-12-14", 3, 140);
-  censure(902, 9003, "2026-12-18", 3, 270);
-  censure(903, 9004, "2026-12-14", 2, 100);
-  db.close();
-  return file;
-}
-
 test("procedure facts tie each 49.3 and its censure motions to the text", () => {
   const analytics = new Analytics(withProcedureFixture());
   const facts = analytics.procedureFacts("DLR5L17N900");
@@ -100,4 +63,58 @@ test("a text with no 49.3 and no joint committee has no such facts", () => {
   assert.equal(facts.cmp, null);
   assert.equal(facts.lastWord, "");
   assert.deepEqual(facts.readings, { an: 2, sn: 1 });
+});
+
+test("fact sentences are fixed and only written when the data exists", () => {
+  const facts = new Analytics(withProcedureFixture()).procedureFacts("DLR5L17N900");
+  assert.deepEqual(factLines("49-3", facts), [{ text: "Engagé 2 fois : le 11 décembre 2026 et le 16 décembre 2026." }]);
+  assert.deepEqual(factLines("motion-de-censure", facts), [
+    { text: "Motion de censure du 14 décembre 2026 : 263 voix pour, il en fallait 289.", link: { label: "Le vote", href: "/scrutin/9001" } },
+    { text: "Motion de censure du 14 décembre 2026 : 140 voix pour, il en fallait 289.", link: { label: "Le vote", href: "/scrutin/9002" } },
+  ]);
+  assert.deepEqual(factLines("cmp", facts), [{ text: "Réunie le 9 décembre 2026 : pas d'accord entre les deux chambres." }]);
+  assert.deepEqual(factLines("navette", facts), [{ text: "3 lectures à l'Assemblée, 2 lectures au Sénat." }]);
+  assert.deepEqual(factLines("lecture-definitive", facts), [{ text: "L'Assemblée a eu le dernier mot, en lecture définitive, le 17 décembre 2026." }]);
+  assert.deepEqual(textTerms(facts).map((item) => item.term.id), ["navette", "procedure-acceleree", "cmp", "nouvelle-lecture", "lecture-definitive", "49-3", "motion-de-censure"]);
+  const plain = new Analytics(withProcedureFixture()).procedureFacts("DLR5L17N1");
+  assert.deepEqual(textTerms(plain).map((item) => item.term.id), ["navette"]);
+  assert.equal(factHtml({ text: "a < b", link: { label: "Le vote", href: "/scrutin/1" } }), 'a &lt; b <a href="/scrutin/1">Le vote</a>');
+});
+
+test("the text page lists the words of its procedure with their facts", async () => {
+  const { request } = await startTestApp({}, { ANALYTICS_DB_PATH: withProcedureFixture() });
+  const html = await (await request("/texte/DLR5L17N900")).text();
+  assert.match(html, /<h2 class="h3" id="h-mots">Les mots de la procédure<\/h2>/);
+  assert.ok(html.indexOf("id=\"h-mots\"") > html.indexOf("id=\"h-parcours\""));
+  assert.match(html, /popovertarget="g-49-3-texte">49\.3<\/button>/);
+  assert.match(html, /Motion de censure du 14 décembre 2026 : 263 voix pour, il en fallait 289\. <a href="\/scrutin\/9001">Le vote<\/a>/);
+  const ids = [...html.matchAll(/popover id="([^"]+)"/g)].map((match) => match[1]);
+  assert.equal(new Set(ids).size, ids.length);
+  const md = await (await request("/texte/DLR5L17N900.md")).text();
+  assert.match(md, /## Les mots de la procédure/);
+  assert.match(md, /\*\*49\\\.3\*\* : .* Sur ce texte : Engagé 2 fois : le 11/);
+});
+
+test("a censure motion's page explains the 289 votes it needed", async () => {
+  const { request } = await startTestApp({}, { ANALYTICS_DB_PATH: withProcedureFixture() });
+  const html = await (await request("/scrutin/9001")).text();
+  assert.match(html, /<b>Il fallait 289 voix pour l(?:'|&#39;)adopter\.<\/b>/);
+  assert.match(html, /popovertarget="g-majorite-absolue-seuil">majorité absolue<\/button>/);
+  const md = await (await request("/scrutin/9001.md")).text();
+  assert.match(md, /Il fallait 289 voix/);
+  const ordinary = await (await request("/texte/DLR5L17N1/scrutin/101")).text();
+  assert.match(ordinary, /popovertarget="g-suffrages-exprimes-seuil">suffrages exprimés<\/button>/);
+});
+
+test("the glossary page lists every term with its source, cached a day", async () => {
+  const { request } = await startTestApp();
+  const response = await request("/glossaire");
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("Cloudflare-CDN-Cache-Control"), "max-age=86400");
+  const html = await response.text();
+  for (const term of GLOSSARY) assert.match(html, new RegExp(`<section class="page-card" id="${term.id}">`));
+  assert.match(html, /<link rel="canonical" href="[^"]*\/glossaire" \/>/);
+  assert.match(html, /<a href="\/glossaire">Glossaire<\/a>/);
+  const sitemap = await (await request("/sitemap-pages.xml")).text();
+  assert.match(sitemap, /\/glossaire</);
 });

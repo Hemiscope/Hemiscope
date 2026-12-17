@@ -82,6 +82,7 @@ export function siteFooter(page: SitePage, signInLink = false): string {
             <h2>Comprendre</h2>
             <ul>
               <li><a href="/methode">Méthode et limites</a></li>
+              <li><a href="/glossaire">Glossaire</a></li>
               <li><a href="/agenda">Agenda</a></li>
             </ul>
           </div>
@@ -133,6 +134,7 @@ export function sitePageOf(relative: string, query: URLSearchParams): SitePage {
     case "budget.html":
       return "budget";
     case "methode.html":
+    case "glossaire.html":
       return "methode";
     case "a-propos.html":
       return "a-propos";

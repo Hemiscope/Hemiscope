@@ -678,6 +678,7 @@ Script reproductible : [`scripts/spike_commission_presence.py`](scripts/spike_co
 **R14. Pédagogie.** **S**
 - Page `/glossaire`, infobulles dans les fiches, frise « comment se fait une loi » appliquée au texte consulté.
 - **Fait le 9 décembre 2026 : la frise du parcours** sur la fiche texte (étapes réelles du dossier, en navette entre l'Assemblée et le Sénat, étape en cours et étape à venir), et l'explication « Ce vote, et après ? » sur la fiche d'un vote sur l'ensemble. Reste : la page `/glossaire` et les infobulles.
+- **Fait le 17 décembre 2026 : le glossaire contextuel** (piste A, spec `docs/superpowers/specs/2026-12-17-glossaire-contextuel-design.md`). Douze mots de la procédure, chacun avec une définition courte et la fiche de l'Assemblée en source ; une carte au toucher sur les fiches ; sur la fiche texte, « Les mots de la procédure » avec les faits du texte (49.3 engagés, motions de censure et leurs voix face aux 289 nécessaires, CMP et son issue, lectures, dernier mot de l'Assemblée) ; page `/glossaire`. Sans IA. La fiche d'une motion de censure affiche désormais le bon seuil, 289 voix. Plus tard : les mots du budget (FCTVA, mission), et la piste B, un paragraphe de contexte écrit par IA, après la présidentielle.
 
 **R13. Confiance.** **M**
 - Journal public `/corrections` (date, élément corrigé, avant / après, origine du signalement).

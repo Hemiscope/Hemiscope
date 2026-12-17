@@ -13,6 +13,7 @@ const LONG_LIVED = new Set([
   "/index.html",
   "/conditions",
   "/methode",
+  "/glossaire",
   "/a-propos",
   "/mentions-legales",
   "/app.js",

@@ -13,11 +13,12 @@ import {
   talkTexts, voiceOf,
 } from "./deputy-page.ts";
 import { CUT_NOTE, moveText, MOVES_LEAD } from "./amendment-parts.ts";
+import { termOf, textTerms } from "./glossary.ts";
 import { agree, authorSummary, frenchDate, groupPositionLabel, homeOf, votePath, type VotePosition } from "./fiche-parts.ts";
 import {
   chamberGroups, COURT_METHOD, COURT_TITLE, CRTC_LABEL, courtLead, cosignersLine, debateLead, hasCourtSection, hasMissionsSection, MISSIONS_INDEX,
   MISSIONS_LEAD, MISSIONS_TITLE, type TextExtras, debateQuestions, debateTitle, finalReading, GOVERNMENT_AUTHOR, laneLabel, nextLane, PATH_LEAD,
-  PATH_TITLE, personName, providesLead, quotedDays, statusNote, textFigures, textLede, textType, votesLead,
+  PATH_TITLE, personName, WORDS_TITLE, providesLead, quotedDays, statusNote, textFigures, textLede, textType, votesLead,
 } from "./text-page.ts";
 import {
   beforeLead, constituencies, constituencyLabel, explainQuestions, groupedLabelText, groupsLead, partiesOf, partyOf, POSITION_TEXT, resultSentence,
@@ -135,7 +136,9 @@ export function voteMarkdown(page: VotePage, context: MarkdownContext): string {
   const result = [
     "## Le résultat en dix secondes",
     table(["Pour", "Contre", "Abstentions", "Suffrages exprimés", "N'ont pas pris part au vote"], [[pour, contre, abstention, exprimes, nonVotants].map(String)]),
-    `**Il fallait ${page.threshold} voix pour l'adopter.** C'est la moitié des ${exprimes} suffrages exprimés (les votes pour et contre), plus une. Les abstentions ne comptent pas : elles ne font ni gagner ni perdre un texte. [Comment nous comptons](${baseURL}/methode#seuil)`,
+    page.type === "MOC"
+      ? `**Il fallait ${page.threshold} voix pour l'adopter.** Une motion de censure doit réunir la majorité absolue des 577 sièges, quel que soit le nombre de présents. Seules les voix pour sont comptées. ${glossaryLinks(["motion-de-censure", "majorite-absolue"], baseURL)}`
+      : `**Il fallait ${page.threshold} voix pour l'adopter.** C'est la moitié des ${exprimes} suffrages exprimés (les votes pour et contre), plus une. Les abstentions ne comptent pas : elles ne font ni gagner ni perdre un texte. [Comment nous comptons](${baseURL}/methode#seuil) ${glossaryLinks(["suffrages-exprimes"], baseURL)}`,
     absent,
     `Source : ${link(`Scrutin public n° ${page.number}, Assemblée nationale`, page.url)}`,
   ].filter(Boolean).join("\n\n");
@@ -293,6 +296,24 @@ function pathMarkdown(page: DossierPage, baseURL: string): string {
   ].filter(Boolean).join("\n\n");
 }
 
+// The glossary cards of a page, as links: the official sheet and our glossary.
+function glossaryLinks(ids: string[], baseURL: string): string {
+  return ids.map((id) => {
+    const term = termOf(id);
+    return `${markdownText(term.label)} : ${link("fiche de l'Assemblée nationale", term.source)}, ${link("le glossaire", `${baseURL}/glossaire#${term.id}`)}.`;
+  }).join(" ");
+}
+
+function wordsMarkdown(procedure: TextExtras["procedure"], baseURL: string): string {
+  const terms = procedure ? textTerms(procedure) : [];
+  if (!terms.length) return "";
+  const items = terms.map(({ term, facts }) => {
+    const known = facts.map((fact) => `${markdownText(fact.text)}${fact.link ? ` ${link(fact.link.label, `${baseURL}${fact.link.href}`)}` : ""}`).join(" ");
+    return `- **${markdownText(term.label)}** : ${markdownText(term.definition)} Sur ce texte : ${known} (${link("fiche de l'Assemblée nationale", term.source)}, ${link("le glossaire", `${baseURL}/glossaire#${term.id}`)})`;
+  });
+  return [`## ${WORDS_TITLE}`, items.join("\n")].join("\n\n");
+}
+
 function providesMarkdown(page: DossierPage, baseURL: string): string {
   const description = page.description;
   if (!description?.provides.length) return "";
@@ -439,6 +460,7 @@ export function textMarkdown(page: DossierPage, context: MarkdownContext & { fin
     ...textHead(page, canonical),
     authorsMarkdown(page, context, parties),
     pathMarkdown(page, baseURL),
+    wordsMarkdown(context.extras?.procedure, baseURL),
     providesMarkdown(page, baseURL),
     votesMarkdown(page, baseURL, parties),
     missionsMarkdown(page, context.extras?.missions, baseURL),
