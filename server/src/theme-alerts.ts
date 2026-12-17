@@ -53,12 +53,14 @@ const EVENTS_PER_THEME = 6;
 // Past events are reported only this far back: a new follow, or a day the job
 // did not run, never brings up old news.
 const PAST_DAYS = 7;
-// Votes come with the weekly analytics rebuild: up to a week late.
+// Votes come the day after from agenda.sqlite (key_votes), else with the
+// weekly analytics rebuild.
 const VOTE_DAYS = 14;
 const NOTICE_KEEP_DAYS = 60;
 const SHOWN_STATES = ["confirme", "eventuel"];
 const OPEN_DATA_URL = "https://www.assemblee-nationale.fr/dyn/opendata/";
 const DOSSIER_URL = "https://www.assemblee-nationale.fr/dyn/17/dossiers/";
+const AN_VOTE_URL = "https://www.assemblee-nationale.fr/dyn/17/scrutins/";
 const DATE = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 const KIND_LABELS: Record<ThemeEvent["kind"], string> = {
   ordre: "À l'ordre du jour",
@@ -181,6 +183,35 @@ export function themeEvents(agenda: Agenda | null, analytics: Analytics | null, 
       }
     }
   }
+  type VoteEventRow = { uid: string; number: number; date: string; title: string; adopted: number; dossierTitle: string };
+  const voteFrom = [since, addDays(today, -VOTE_DAYS)].sort().at(-1) as string;
+  const seenVotes = new Set<string>();
+  const voteEvent = (vote: VoteEventRow, url: string): ThemeEvent => ({
+    key: `scrutin:${vote.uid}`,
+    kind: "scrutin",
+    date: vote.date,
+    startsAt: "",
+    time: "",
+    title: vote.dossierTitle || vote.title,
+    detail: `${vote.title.charAt(0).toUpperCase()}${vote.title.slice(1)} : ${vote.adopted ? "adopté" : "rejeté"}`,
+    url,
+  });
+  // The day after a vote, from the daily agenda database; its page on
+  // Hemiscope only exists after the weekly rebuild, the Assembly's until then.
+  if (agenda && hasTable(agenda.db, "key_votes")) {
+    const inAnalytics = analytics?.db.prepare("SELECT 1 FROM votes WHERE uid = ?");
+    const fresh = agenda.db
+      .prepare(
+        `SELECT v.uid, v.number, v.date, v.title, v.adopted, v.dossier_title AS dossierTitle
+         FROM key_votes v JOIN key_vote_themes t ON t.vote_uid = v.uid
+         WHERE t.theme = ? AND v.date >= ? ORDER BY v.date, v.number`,
+      )
+      .all(theme, voteFrom) as VoteEventRow[];
+    for (const vote of fresh) {
+      seenVotes.add(vote.uid);
+      events.push(voteEvent(vote, inAnalytics?.get(vote.uid) ? `/scrutin/${vote.number}` : `${AN_VOTE_URL}${vote.number}`));
+    }
+  }
   if (analytics) {
     // Votes on a whole text (is_key), never a motion of censure: those have
     // no theme of their own.
@@ -191,26 +222,9 @@ export function themeEvents(agenda: Agenda | null, analytics: Analytics | null, 
          WHERE t.theme = ? AND v.is_key = 1 AND v.vote_type != 'MOC' AND v.date >= ?
          ORDER BY v.date, v.number`,
       )
-      .all(theme, [since, addDays(today, -VOTE_DAYS)].sort().at(-1) as string) as Array<{
-      uid: string;
-      number: number;
-      date: string;
-      title: string;
-      adopted: number;
-      dossierTitle: string;
-      dossierUid: string;
-    }>;
-    for (const vote of votes) {
-      events.push({
-        key: `scrutin:${vote.uid}`,
-        kind: "scrutin",
-        date: vote.date,
-        startsAt: "",
-        time: "",
-        title: vote.dossierTitle || vote.title,
-        detail: `${vote.title.charAt(0).toUpperCase()}${vote.title.slice(1)} : ${vote.adopted ? "adopté" : "rejeté"}`,
-        url: `/scrutin/${vote.number}`,
-      });
+      .all(theme, voteFrom) as VoteEventRow[];
+    for (const vote of votes.filter((item) => !seenVotes.has(item.uid))) {
+      events.push(voteEvent(vote, `/scrutin/${vote.number}`));
     }
   }
   return events.sort((a, b) => a.date.localeCompare(b.date) || a.startsAt.localeCompare(b.startsAt) || a.key.localeCompare(b.key));
@@ -391,7 +405,7 @@ export function claimDailyRun(db: Store, job: string, now = new Date()): string 
 export function startThemeAlerts(
   config: AppConfig,
   db: Store,
-  open: () => { agenda: Agenda | null; analytics: Analytics | null },
+  open: () => Promise<{ agenda: Agenda | null; analytics: Analytics | null }>,
 ): void {
   if (!config.hasMailer || config.isTest) {
     return;
@@ -402,7 +416,7 @@ export function startThemeAlerts(
       return;
     }
     try {
-      const { agenda, analytics } = open();
+      const { agenda, analytics } = await open();
       const run = await sendThemeAlerts(config, db, agenda, analytics, { today: day });
       console.log(`Theme alerts for ${day}: ${run.recipients} account(s), sent ${run.sent}, failed ${run.failed}.`);
     } catch (error) {

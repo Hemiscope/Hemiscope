@@ -109,3 +109,23 @@ CREATE TABLE hearing_themes (
   meeting_uid TEXT NOT NULL,
   PRIMARY KEY (theme, meeting_uid)
 ) WITHOUT ROWID;
+-- Votes on a whole text (analyze_votes.is_key_vote, motions of censure left
+-- out) from the Scrutins download, so the theme alerts report a vote the day
+-- after it, not after the weekly analytics rebuild. Themes come from the same
+-- function as vote_themes in analytics.sqlite (analyze_votes.vote_theme_matcher):
+-- both databases file a vote under the same themes. Empty without the download.
+CREATE TABLE key_votes (
+  uid TEXT PRIMARY KEY,
+  number INTEGER NOT NULL,
+  date TEXT NOT NULL,
+  title TEXT NOT NULL,
+  adopted INTEGER NOT NULL,
+  dossier_uid TEXT NOT NULL,
+  dossier_title TEXT NOT NULL
+);
+CREATE INDEX key_votes_date ON key_votes (date);
+CREATE TABLE key_vote_themes (
+  theme TEXT NOT NULL,
+  vote_uid TEXT NOT NULL,
+  PRIMARY KEY (theme, vote_uid)
+) WITHOUT ROWID;
