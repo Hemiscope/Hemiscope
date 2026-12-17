@@ -62,6 +62,7 @@ import { votePath } from "./fiche-parts.ts";
 import { deputyMarkdown, textMarkdown, voteMarkdown } from "./fiche-markdown.ts";
 import { EDGE_CACHE_HEADER, edgeCacheValue } from "./edge-cache.ts";
 import { budgetSitemapPaths, llmsTxt, MISSION_SLUG, robotsTxt, SITEMAP_KINDS, sitemapIndex, sitemapPart, sitemapPaths } from "./crawl.ts";
+import { GLOSSARY_PAGE, withGlossary } from "./glossary.ts";
 import { SITE_MENU_SCRIPT, sitePageOf, siteFooter, siteHeader, withSiteChrome } from "./site-chrome.ts";
 
 type SessionUser = { id?: string; email?: string | null } | null;
@@ -1336,6 +1337,7 @@ export async function createApp(config: AppConfig) {
     // A fixed number of quotes: no query parameter decides how many.
     const extras: TextExtras = analytics && dossier
       ? {
+          procedure: analytics.procedureFacts(dossier.uid),
           court: analytics.courtMentionsOfDossier(dossier.uid, COURT_QUOTES_SHOWN),
           missions: isFinanceBill(dossier) ? analytics.missions() : null,
         }
@@ -1416,6 +1418,11 @@ export async function createApp(config: AppConfig) {
     const share = analytics && mission ? missionShare(analytics.budgetShares(), mission.slug) : null;
     return htmlResponse(withMissionPage(budgetTemplate(), mission, config.baseURL, { share, bundle: bundleOrNull(config) }), mission !== null);
   }
+  let glossaryPageTemplate: string | null = null;
+  app.get("/glossaire", () => {
+    glossaryPageTemplate ??= withGlossary(withSiteChrome(readFileSync(path.join(config.dashboardDir, GLOSSARY_PAGE), "utf8"), sitePageOf(GLOSSARY_PAGE, new URLSearchParams()), true, hasBudget()), config.baseURL);
+    return htmlResponse(glossaryPageTemplate, true);
+  });
   app.get("/budget", () => {
     const analytics = openAnalytics(config.analyticsPath);
     const shares = analytics?.budgetShares() || null;

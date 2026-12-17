@@ -1,4 +1,4 @@
-import type { DossierPage, DossierStep, ReadingVote, VoteKind, VotePage } from "./analytics.ts";
+import type { DossierPage, DossierStep, ProcedureFacts, ReadingVote, VoteKind, VotePage } from "./analytics.ts";
 import { amendmentListed } from "./amendment-parts.ts";
 import type { DashboardBundle } from "./data.ts";
 import {
@@ -6,6 +6,7 @@ import {
   homeOf, sourcesSection, votePath, voteSprite, type Seat,
 } from "./fiche-parts.ts";
 import type { CourtMention } from "./budget-data.ts";
+import { factHtml, termButton, textTerms } from "./glossary.ts";
 import { escapeHtml } from "./mailer.ts";
 import {
   chamberMembers, constituencies, constituencyLabel, groupDot, groupedLabel, highlightedTitle, inWords, LISTED_SUMMARY, mark, partiesOf, partyOf, type Party,
@@ -248,6 +249,27 @@ export function providesLead(count: number): string {
   return count === 1
     ? "Une mesure, tirée d'une phrase prononcée en séance. Cliquez sur la source pour lire le passage dans le compte rendu officiel."
     : `${capitalise(inWords(count).replace(/^un$/, "une"))} mesures, chacune tirée d'une phrase prononcée en séance. Cliquez sur la source pour lire le passage dans le compte rendu officiel.`;
+}
+
+// ---------- The words of the procedure (glossary, R14) ----------
+
+export const WORDS_TITLE = "Les mots de la procédure";
+export const WORDS_LEAD = "Touchez un mot : sa définition, et ce qui s'est passé pour ce texte.";
+
+function wordsSection(page: DossierPage, procedure: TextExtras["procedure"]): string {
+  if (!procedure) return "";
+  const terms = textTerms(procedure);
+  if (!terms.length) return "";
+  const buttons = terms.map((item) => termButton(item.term.id, item.term.label, "texte", item.facts.map(factHtml)));
+  return `<section class="fsec fsec--words" aria-labelledby="h-mots">
+    <div class="wrap">
+      <div class="fsec__head">
+        <h2 class="h3" id="h-mots">${WORDS_TITLE}</h2>
+        <p class="lead">${WORDS_LEAD}</p>
+      </div>
+      <p class="gterms">${buttons.join(" ")}</p>
+    </div>
+  </section>`;
 }
 
 function providesSection(page: DossierPage): string {
@@ -499,6 +521,7 @@ function debateSection(page: DossierPage, parties: Map<string, Party>): string {
 // ---------- Budget: the missions of a finance bill, the Cour des comptes in the debate ----------
 
 export type TextExtras = {
+  procedure?: ProcedureFacts | null;
   court?: { total: number; items: CourtMention[]; amendments: number } | null;
   missions?: Array<{ slug: string; label: string }> | null;
 };
@@ -623,6 +646,7 @@ export function renderTextPage(page: DossierPage, bundle: DashboardBundle | null
     hero(page),
     authorsSection(page, bundle, parties),
     pathSection(page),
+    wordsSection(page, extras.procedure),
     providesSection(page),
     votesSection(page, parties),
     missionsSection(page, extras.missions),

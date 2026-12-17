@@ -163,6 +163,19 @@ export type VotePage = {
 };
 
 type Quote = { quote: string; author: string; date: string; url: string };
+// 289 of 577 seats, whatever the number of deputies present.
+export const CENSURE_THRESHOLD = 289;
+
+export type ProcedureFacts = {
+  engagements: Array<{ date: string; motions: Array<{ number: number; date: string; pour: number }> }>;
+  cmp: { date: string; agreed: boolean | null } | null;
+  readings: { an: number; sn: number };
+  lastWord: string;
+  accelerated: string;
+  council: { referral: string; decision: string; label: string } | null;
+  promulgated: string;
+};
+
 export type DossierStep = {
   chamber: "AN" | "SN" | "CMP" | "CC";
   date: string;
@@ -478,6 +491,90 @@ export class Analytics {
   // A fiche like the others: its own cache, so that a crawl of the mission pages never evicts the activity views.
   missionPage(slug: string): MissionPage | null {
     return this.cachedFiche(`budget-mission:${slug}`, () => this.budget.missionPage(slug));
+  }
+
+  // Facts of a text's procedure for the glossary cards (roadmap R14). The 49.3 is
+  // its own dossier in the open data (« Engagement de la responsabilité du
+  // Gouvernement sur … »), tied here to the text by its title; censure motions
+  // carry no dossier and are tied to an engagement by the day of their vote,
+  // unless engagements on two different texts were voted on that day.
+  procedureFacts(uid: string): ProcedureFacts {
+    return this.cached(`procedure:${uid}`, () => {
+      const empty: ProcedureFacts = { engagements: [], cmp: null, readings: { an: 0, sn: 0 }, lastWord: "", accelerated: "", council: null, promulgated: "" };
+      const dossier = this.db.prepare("SELECT title, cc_referral, cc_decision, cc_decision_label, promulgated FROM dossiers WHERE uid = ?").get(uid) as
+        | { title: string; cc_referral: string; cc_decision: string; cc_decision_label: string; promulgated: string }
+        | undefined;
+      if (!dossier) return empty;
+      const steps = this.db
+        .prepare("SELECT code, date FROM dossier_steps WHERE dossier_uid = ? AND date != '' ORDER BY date, position")
+        .all(uid) as Array<{ code: string; date: string }>;
+      const prefixes = new Set(steps.map((step) => step.code.split("-")[0]));
+      const reading = /^(AN|SN)([1-9]|NLEC|LDEF|LUNI)$/;
+      const readings = {
+        an: [...prefixes].filter((prefix) => reading.test(prefix) && prefix.startsWith("AN")).length,
+        sn: [...prefixes].filter((prefix) => reading.test(prefix) && prefix.startsWith("SN")).length,
+      };
+      const cmpStep = steps.find((step) => step.code.startsWith("CMP"));
+      const cmp = cmpStep
+        ? {
+            date: (steps.find((step) => step.code === "CMP-SAISIE") || cmpStep).date,
+            agreed: steps.some((step) => /^(AN|SN)NLEC/.test(step.code) && step.date >= cmpStep.date)
+              ? false
+              : steps.some((step) => step.code.startsWith("CMP-DEBATS")) ? true : null,
+          }
+        : null;
+      const lastWord = steps.find((step) => step.code.startsWith("ANLDEF"))?.date || "";
+      const accelerated = steps.find((step) => step.code.includes("PROCACC"))?.date || "";
+
+      // Every engagement, with the text it names, and its days of motion votes.
+      const fold = (text: string) => text.toLowerCase().replace(/[’`]/g, "'");
+      const all = this.db
+        .prepare("SELECT uid, title FROM dossiers WHERE title LIKE 'Engagement de la responsabilit%'")
+        .all() as Array<{ uid: string; title: string }>;
+      const titles = (this.db.prepare("SELECT DISTINCT title FROM dossiers WHERE title NOT LIKE 'Engagement de la responsabilit%'").all() as Array<{ title: string }>)
+        .map((row) => row.title);
+      const names = (engagement: string, title: string) => {
+        const at = fold(engagement).indexOf(fold(title));
+        return title.length > 0 && at >= 0 && !/[a-zà-ÿ0-9]/.test(fold(engagement).charAt(at + title.length));
+      };
+      const stepsOf = this.db.prepare("SELECT code, date FROM dossier_steps WHERE dossier_uid = ? AND date != ''");
+      const engagementsByDay = new Map<string, Set<string>>();
+      const ours: Array<{ date: string; voteDays: string[] }> = [];
+      for (const engagement of all) {
+        // The longest text title it names: « … rectificative pour 2026 » is not « … pour 2026 ».
+        const named = titles.filter((title) => names(engagement.title, title)).sort((a, b) => b.length - a.length)[0];
+        if (!named) continue;
+        const own = stepsOf.all(engagement.uid) as Array<{ code: string; date: string }>;
+        const voteDays = [...new Set(own.filter((step) => step.code === "AN21-MOTION-VOTE").map((step) => step.date))];
+        for (const day of voteDays) {
+          if (!engagementsByDay.has(day)) engagementsByDay.set(day, new Set());
+          engagementsByDay.get(day)!.add(fold(named));
+        }
+        if (fold(named) === fold(dossier.title)) {
+          ours.push({ date: own.find((step) => step.code === "AN21-DGVT")?.date || voteDays[0] || "", voteDays });
+        }
+      }
+      const motionsOn = this.db.prepare(
+        "SELECT number, group_counts FROM votes WHERE vote_type = 'MOC' AND date = ? AND title LIKE '%alinéa 3%' ORDER BY number",
+      );
+      const engagements = ours
+        .filter((engagement) => engagement.date)
+        .sort((a, b) => a.date.localeCompare(b.date))
+        .map((engagement) => ({
+          date: engagement.date,
+          motions: engagement.voteDays
+            .filter((day) => (engagementsByDay.get(day)?.size || 0) === 1)
+            .flatMap((day) => (motionsOn.all(day) as Array<{ number: number; group_counts: string }>).map((row) => ({
+              number: row.number,
+              date: day,
+              pour: Number(JSON.parse(row.group_counts || "{}")?._total?.pour || 0),
+            }))),
+        }));
+      const council = dossier.cc_referral || dossier.cc_decision
+        ? { referral: dossier.cc_referral, decision: dossier.cc_decision, label: dossier.cc_decision_label }
+        : null;
+      return { engagements, cmp, readings, lastWord, accelerated, council, promulgated: dossier.promulgated };
+    });
   }
 
   courtMentionsOfDossier(uid: string, limit = 20): { total: number; items: CourtMention[]; amendments: number } {
@@ -1157,7 +1254,8 @@ export class Analytics {
       url: voteUrl(vote.number),
       themes: this.voteThemes(vote.vid),
       counts,
-      threshold: majorityThreshold(counts.exprimes),
+      // A censure motion needs the absolute majority of the seats (art. 49 of the Constitution): only votes for it count.
+      threshold: vote.vote_type === "MOC" ? CENSURE_THRESHOLD : majorityThreshold(counts.exprimes),
       groups,
       seats,
       dossier,
