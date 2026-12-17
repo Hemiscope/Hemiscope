@@ -1084,9 +1084,21 @@ span.swatch.vote-mark.vote-abstention {
 .person-title-row,
 .panel-title-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+.person-title-row h2,
+.panel-title-row h2 {
+  min-width: 0;
+}
+
+/* The broader theme a theme belongs to, on its own line above the title. */
+.panel-eyebrow {
+  display: flex;
+  margin-bottom: var(--space-2);
 }
 
 .person-title-row h2,
@@ -3010,6 +3022,13 @@ button.party-pill {
   color: var(--brand-glace);
 }
 
+/* Partager as an icon: a square the size of the pills next to it. */
+.share-button.is-icon {
+  width: 36px;
+  padding: 0;
+  flex: 0 0 auto;
+}
+
 .share-button:hover,
 .follow-button:hover {
   transform: translateY(-1px);
@@ -4352,6 +4371,11 @@ span.vote-mark.vote-abstention {
 .fiche .title-actions .share-button {
   min-height: 44px;
   padding-inline: var(--space-6);
+}
+
+.fiche .title-actions .share-button.is-icon {
+  width: 44px;
+  padding-inline: 0;
 }
 
 .back-link {

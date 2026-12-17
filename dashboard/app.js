@@ -646,8 +646,12 @@ $("closeThemeFollow").addEventListener("click", () => $("themeFollowDialog").clo
 
 const SHARE_KEYS = { depute: "depute", groupe: "groupe", theme: "theme" };
 
+// Lucide « share-2 », 2 px stroke as the icons of DESIGN.md.
+const SHARE_ICON =
+  '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>';
+
 function shareButton(kind, id) {
-  return `<button class="share-button" type="button" data-share="${kind}" data-share-id="${escapeHtml(id)}" aria-haspopup="menu" aria-expanded="false">Partager</button>`;
+  return `<button class="share-button is-icon" type="button" data-share="${kind}" data-share-id="${escapeHtml(id)}" aria-haspopup="menu" aria-expanded="false" aria-label="Partager" title="Partager">${SHARE_ICON}</button>`;
 }
 
 function shareUrl(kind, id) {
@@ -2798,12 +2802,16 @@ function renderThemePanel() {
   const parent = theme?.parent && theme.parent !== theme.id ? catalogDomains().find((domain) => domain.id === theme.parent) : null;
   const header = `
     <button class="back-link" type="button" data-theme-id="">← Tous les thèmes</button>
+    ${
+      parent
+        ? `<div class="panel-eyebrow"><button class="party-pill" type="button" data-theme-id="${escapeHtml(parent.id)}">${escapeHtml(parent.label)}</button></div>`
+        : theme?.committee
+          ? `<div class="panel-eyebrow"><span class="party-pill">${escapeHtml(theme.committee)}</span></div>`
+          : ""
+    }
     <div class="panel-title-row">
       <h2>${escapeHtml(theme?.label || state.themeId)}</h2>
-      <div class="title-actions">
-        ${parent ? `<button class="party-pill" type="button" data-theme-id="${escapeHtml(parent.id)}">${escapeHtml(parent.label)}</button>` : theme?.committee ? `<span class="party-pill">${escapeHtml(theme.committee)}</span>` : ""}
-        ${themeFollowButton(state.themeId)}${shareButton("theme", state.themeId)}
-      </div>
+      <div class="title-actions">${themeFollowButton(state.themeId)}${shareButton("theme", state.themeId)}</div>
     </div>
     <p class="source-note">Sur ${escapeHtml(periodLabel())}</p>`;
   if (!view) {
