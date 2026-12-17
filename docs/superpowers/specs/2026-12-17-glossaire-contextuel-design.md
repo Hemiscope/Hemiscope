@@ -72,8 +72,12 @@ Vérifié sur la base du 3 décembre 2026 :
   vide. Les rattacher à l'engagement par la date de `AN21-MOTION-VOTE` et la
   mention « article 49, alinéa 3 » de leur titre. Une motion de l'article 49,
   alinéa 2 (sans 49.3) n'est rattachée à aucun texte.
-- L'issue d'une CMP (`statutConclusion`) est lue par `dossier_steps.py` mais
-  pas stockée dans la table `dossier_steps` : ajouter la colonne.
+- L'issue d'une CMP se déduit des étapes déjà stockées : une nouvelle lecture
+  (`ANNLEC`, `SNNLEC`) après la CMP veut dire désaccord ; la discussion du texte
+  de la CMP en séance (`CMP-DEBATS-…`) sans nouvelle lecture veut dire accord.
+  Pas de changement de schéma.
+- Une motion déposée le même jour que les engagements de deux textes
+  différents n'est rattachée à aucun des deux (pas de devinette).
 
 Ces rattachements sont des règles exactes sur des identifiants et des dates,
 pas une méthode statistique : le seuil de 85 % ne s'applique pas, mais chaque
