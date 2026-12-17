@@ -170,15 +170,36 @@
         <button class="close-button" id="closeAccount" type="button" aria-label="Fermer">×</button>
       </div>
       <div class="gate-body">
-        <p>Connecté avec <strong id="accountEmail"></strong>. Votre adresse sert à vérifier que vous êtes une personne réelle et, si vous suivez des députés, à vous envoyer leurs alertes.</p>
+        <p>Connecté avec <strong id="accountEmail"></strong>. Votre adresse sert à vérifier que vous êtes une personne réelle et, si vous suivez des députés ou des thèmes, à vous envoyer leurs alertes.</p>
         <h3 class="account-follows-title">Députés suivis</h3>
         <div class="account-follows" id="accountFollows"></div>
+        <h3 class="account-follows-title">Thèmes suivis</h3>
+        <div class="account-follows" id="accountThemes"></div>
         <p class="source-note" id="accountMessage" role="status" hidden></p>
         <div class="gate-actions">
           <button class="gate-secondary" id="signOutButton" type="button">Se déconnecter</button>
           <button class="gate-secondary is-danger" id="deleteAccountButton" type="button">Supprimer mon compte</button>
         </div>
         <p class="source-note"><a href="/conditions">Conditions et données personnelles</a></p>
+      </div>
+    </dialog>
+
+    <dialog id="themeFollowDialog" class="detail-dialog gate-dialog" aria-labelledby="themeFollowTitle">
+      <div class="dialog-bar">
+        <div id="themeFollowTitle">S'abonner à un thème</div>
+        <button class="close-button" id="closeThemeFollow" type="button" aria-label="Fermer">×</button>
+      </div>
+      <div class="gate-body">
+        <p id="themeFollowLead"></p>
+        <p class="source-note">
+          Les thèmes que vous suivez peuvent révéler vos opinions : Hemiscope les garde pour vous seul·e, ne les publie
+          jamais, ne les croise avec rien et les efface avec votre compte. En confirmant, vous acceptez ce traitement
+          (article 9 du RGPD). Un lien dans chaque email arrête l'abonnement. <a href="/conditions#alertes">En savoir plus</a>
+        </p>
+        <div class="gate-actions">
+          <button class="gate-submit" id="themeFollowConfirm" type="button">Je m'abonne</button>
+          <button class="gate-secondary" id="themeFollowCancel" type="button">Annuler</button>
+        </div>
       </div>
     </dialog>
 

@@ -501,6 +501,147 @@ function toggleFollow(personId) {
   changeFollow(personId, !follows.ids.has(personId));
 }
 
+// ---------------------------------------------------------------- theme alerts
+
+// Themes the signed-in visitor follows: one email a day when a text of the
+// theme comes on the agenda, is debated or voted, or a committee hears someone
+// on it. Only a theme, never a domain; each follow asks for explicit consent.
+const themeFollows = { ids: new Set(), list: [], busy: false, changes: 0, pending: "" };
+
+function canFollowTheme(themeId) {
+  return themeMap.get(themeId)?.type === "theme";
+}
+
+function themeFollowButton(themeId) {
+  if (!canFollowTheme(themeId)) {
+    return "";
+  }
+  const on = themeFollows.ids.has(themeId);
+  const label = themeMap.get(themeId)?.label || themeId;
+  return `<button class="follow-button${on ? " is-on" : ""}" type="button" data-theme-follow="${escapeHtml(themeId)}" aria-pressed="${on}" title="${escapeHtml(
+    on
+      ? `Vous recevez un email quand il y a du nouveau sur « ${label} »`
+      : `Recevoir un email quand un texte sur « ${label} » arrive en séance, est voté, ou qu'une commission en parle`,
+  )}">${on ? "Abonné·e ✓" : "S'abonner"}</button>`;
+}
+
+function setThemeFollows(payload) {
+  themeFollows.list = payload?.themes || [];
+  themeFollows.ids = new Set(themeFollows.list.map((item) => item.id));
+  renderAccountThemes();
+}
+
+async function loadThemeFollows() {
+  if (!Gate.state.session) {
+    setThemeFollows(null);
+    return;
+  }
+  const changes = themeFollows.changes;
+  const response = await fetch("/api/theme-follows", { credentials: "include", headers: { Accept: "application/json" } }).catch(() => null);
+  const payload = response?.ok ? await response.json() : null;
+  if (payload && changes === themeFollows.changes) {
+    setThemeFollows(payload);
+  }
+}
+
+function renderAccountThemes() {
+  const box = $("accountThemes");
+  if (!box) {
+    return;
+  }
+  box.innerHTML = themeFollows.list.length
+    ? `<ul class="account-follow-list">${themeFollows.list
+        .map(
+          (item) => `
+            <li>
+              <span>${escapeHtml(item.label)}</span>
+              <button class="gate-secondary" type="button" data-theme-unfollow="${escapeHtml(item.id)}">Se désabonner</button>
+            </li>`,
+        )
+        .join("")}</ul>
+       <p class="source-note">Un email par jour au plus, vers 9 h, seulement s'il y a du nouveau.</p>`
+    : note("Vous ne suivez aucun thème. Ouvrez un thème et cliquez sur « S'abonner » pour savoir quand un texte arrive en séance, est voté, ou qu'une commission en parle.");
+}
+
+async function changeThemeFollow(themeId, on) {
+  if (themeFollows.busy) {
+    return;
+  }
+  const label = themeMap.get(themeId)?.label || themeId;
+  themeFollows.busy = true;
+  try {
+    const response = await fetch(on ? "/api/theme-follows" : `/api/theme-follows/${encodeURIComponent(themeId)}`, {
+      method: on ? "POST" : "DELETE",
+      credentials: "include",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: on ? JSON.stringify({ theme: themeId, consent: true }) : undefined,
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (response.status === 401) {
+      Gate.updateFrom({ session: null });
+      askToFollowTheme(themeId);
+      return;
+    }
+    if (!response.ok) {
+      Gate.toast("L'opération a échoué. Réessayez dans un instant.", "error");
+      return;
+    }
+    themeFollows.changes += 1;
+    setThemeFollows(payload);
+    if (on) {
+      Gate.toast(`Vous êtes abonné·e à « ${label} » : un email par jour au plus, désabonnement en un clic.`, "success");
+    }
+  } finally {
+    themeFollows.busy = false;
+    render();
+  }
+}
+
+// The consent dialog: the follow is recorded only from its button.
+function openThemeConsent(themeId) {
+  const label = themeMap.get(themeId)?.label || themeId;
+  themeFollows.pending = themeId;
+  $("themeFollowTitle").textContent = `S'abonner à « ${label} »`;
+  $("themeFollowLead").textContent =
+    `Recevez un email quand un texte sur « ${label} » est inscrit à l'ordre du jour, débattu ou voté, et quand une commission organise une audition sur ce thème. Un email par jour au plus, seulement s'il y a du nouveau.`;
+  const consent = $("themeFollowDialog");
+  if (!consent.open) {
+    consent.showModal();
+  }
+}
+
+function askToFollowTheme(themeId) {
+  const label = themeMap.get(themeId)?.label || themeId;
+  Gate.show({
+    title: `S'abonner à « ${label} »`,
+    lead: `Recevez un email quand un texte sur ce thème arrive en séance, est voté, ou qu'une commission en parle. Confirmez simplement votre adresse : c'est gratuit, et un clic suffit pour arrêter.`,
+    returnTo: `?theme=${encodeURIComponent(themeId)}&abonner=${encodeURIComponent(themeId)}`,
+    retry: () => openThemeConsent(themeId),
+  });
+}
+
+function toggleThemeFollow(themeId) {
+  if (!Gate.state.session) {
+    askToFollowTheme(themeId);
+    return;
+  }
+  if (themeFollows.ids.has(themeId)) {
+    changeThemeFollow(themeId, false);
+    return;
+  }
+  openThemeConsent(themeId);
+}
+
+$("themeFollowConfirm").addEventListener("click", () => {
+  const themeId = themeFollows.pending;
+  $("themeFollowDialog").close();
+  if (themeId) {
+    changeThemeFollow(themeId, true);
+  }
+});
+$("themeFollowCancel").addEventListener("click", () => $("themeFollowDialog").close());
+$("closeThemeFollow").addEventListener("click", () => $("themeFollowDialog").close());
+
 // ---------------------------------------------------------------- sharing
 
 const SHARE_KEYS = { depute: "depute", groupe: "groupe", theme: "theme" };
@@ -2661,7 +2802,7 @@ function renderThemePanel() {
       <h2>${escapeHtml(theme?.label || state.themeId)}</h2>
       <div class="title-actions">
         ${parent ? `<button class="party-pill" type="button" data-theme-id="${escapeHtml(parent.id)}">${escapeHtml(parent.label)}</button>` : theme?.committee ? `<span class="party-pill">${escapeHtml(theme.committee)}</span>` : ""}
-        ${shareButton("theme", state.themeId)}
+        ${themeFollowButton(state.themeId)}${shareButton("theme", state.themeId)}
       </div>
     </div>
     <p class="source-note">Sur ${escapeHtml(periodLabel())}</p>`;
@@ -4101,6 +4242,16 @@ document.body.addEventListener("click", (event) => {
     toggleFollow(followToggle.dataset.follow);
     return;
   }
+  const themeToggle = target.closest("[data-theme-follow]");
+  if (themeToggle) {
+    toggleThemeFollow(themeToggle.dataset.themeFollow);
+    return;
+  }
+  const themeUnfollow = target.closest("[data-theme-unfollow]");
+  if (themeUnfollow) {
+    changeThemeFollow(themeUnfollow.dataset.themeUnfollow, false);
+    return;
+  }
   const unfollowButton = target.closest("[data-unfollow]");
   if (unfollowButton) {
     changeFollow(unfollowButton.dataset.unfollow, false);
@@ -4418,10 +4569,13 @@ $("closeDialog").addEventListener("click", () => dialog.close());
 window.addEventListener("hemiscope:unlocked", () => {
   [...viewStatus.entries()].forEach(([path, status]) => status === "locked" && viewStatus.delete(path));
   load();
-  loadFollows().then(render);
+  Promise.all([loadFollows(), loadThemeFollows()]).then(render);
 });
 
-window.addEventListener("hemiscope:account", renderAccountFollows);
+window.addEventListener("hemiscope:account", () => {
+  renderAccountFollows();
+  renderAccountThemes();
+});
 
 // ---------------------------------------------------------------- boot
 
@@ -4451,6 +4605,7 @@ async function boot() {
     return;
   }
   const pendingFollow = new URLSearchParams(window.location.search).get("suivre");
+  const pendingTheme = new URLSearchParams(window.location.search).get("abonner");
   readUrl();
   commit();
   if (state.search) {
@@ -4460,7 +4615,7 @@ async function boot() {
     });
     searchInput.focus();
   }
-  await loadFollows();
+  await Promise.all([loadFollows(), loadThemeFollows()]);
   // Back from the emailed link of « Suivre » (?suivre=ID): finish the follow.
   if (pendingFollow && Gate.state.session && politiciansById.has(pendingFollow) && !follows.ids.has(pendingFollow)) {
     await changeFollow(pendingFollow, true);
@@ -4471,6 +4626,14 @@ async function boot() {
   // now, the emailed link keeps ?suivre= (readUrl has already dropped it).
   if (pendingFollow && !Gate.state.session && politiciansById.has(pendingFollow)) {
     askToFollow(pendingFollow);
+  }
+  // Same for « S'abonner » on a theme: the consent is asked here, once signed in.
+  if (pendingTheme && canFollowTheme(pendingTheme) && !themeFollows.ids.has(pendingTheme)) {
+    if (Gate.state.session) {
+      openThemeConsent(pendingTheme);
+    } else {
+      askToFollowTheme(pendingTheme);
+    }
   }
 }
 
