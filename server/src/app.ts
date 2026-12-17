@@ -44,6 +44,7 @@ import {
 import { createGeoLocator } from "./geo.ts";
 import { buildCard, ficheCanonical, headTags, isCachedCard, renderCard, shareTarget, withHeadTags, type ShareKind } from "./share.ts";
 import { addFollow, listFollows, MAX_FOLLOWS, removeAllFollows, removeFollow, verifyUnsubscribe } from "./follows.ts";
+import { addThemeFollow, isFollowableTheme, listThemeFollows, removeAllThemeFollows, removeThemeFollow, THEME_PREFIX } from "./theme-alerts.ts";
 import { sendFollowAlerts, type AlertRun } from "./alerts.ts";
 import { escapeHtml } from "./mailer.ts";
 import { campaignOf, campaignReport, isCrawler, isPublicPage, recordCampaignVisit } from "./campaigns.ts";
@@ -836,6 +837,50 @@ export async function createApp(config: AppConfig) {
     return c.json({ ok: true, ...followPayload(user.id) });
   });
 
+  // « S'abonner à un thème ». Only the 31 themes, never a domain. A followed
+  // theme can reveal an opinion (GDPR article 9): the request must carry the
+  // visitor's explicit consent, given in the dialog that explains it.
+  function themeFollowPayload(userId: string) {
+    const labels = new Map((openAnalytics(config.analyticsPath)?.meta.themes || []).map((theme) => [theme.id, theme.label]));
+    return { themes: listThemeFollows(db, userId).map((follow) => ({ id: follow.theme, label: labels.get(follow.theme) || follow.theme, since: follow.createdAt })) };
+  }
+
+  app.get("/api/theme-follows", async (c) => {
+    const user = await followUser(c, false);
+    return user instanceof Response ? user : c.json(themeFollowPayload(user.id));
+  });
+
+  app.post("/api/theme-follows", async (c) => {
+    const user = await followUser(c, true);
+    if (user instanceof Response) {
+      return user;
+    }
+    let body: { theme?: string; consent?: boolean };
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: "invalid_json" }, 400);
+    }
+    const theme = String(body.theme || "");
+    if (!isFollowableTheme(openAnalytics(config.analyticsPath), theme)) {
+      return c.json({ error: "not_found" }, 404);
+    }
+    if (body.consent !== true) {
+      return c.json({ error: "consent_required" }, 400);
+    }
+    const added = addThemeFollow(db, user.id, theme);
+    return c.json({ ok: true, added, ...themeFollowPayload(user.id) });
+  });
+
+  app.delete("/api/theme-follows/:id", async (c) => {
+    const user = await followUser(c, true);
+    if (user instanceof Response) {
+      return user;
+    }
+    removeThemeFollow(db, user.id, c.req.param("id"));
+    return c.json({ ok: true, ...themeFollowPayload(user.id) });
+  });
+
   // Linked from every alert. Mail scanners open links, so GET only asks for
   // confirmation; the POST (also used by one-click List-Unsubscribe) acts.
   function unsubscribeTarget(c: Context) {
@@ -845,6 +890,16 @@ export async function createApp(config: AppConfig) {
       return null;
     }
     return { userId, politicianId };
+  }
+
+  // "theme:sante" names a theme, anything else a deputy.
+  function targetLabel(id: string): string {
+    if (id.startsWith(THEME_PREFIX)) {
+      const themeId = id.slice(THEME_PREFIX.length);
+      const label = openAnalytics(config.analyticsPath)?.meta.themes.find((theme) => theme.id === themeId)?.label || themeId;
+      return `le thème « ${label} »`;
+    }
+    return personName(bundleOrNull(config), id).name;
   }
 
   const invalidUnsubscribe = () =>
@@ -860,8 +915,8 @@ export async function createApp(config: AppConfig) {
       return invalidUnsubscribe();
     }
     const what = target.politicianId
-      ? `les alertes sur ${personName(bundleOrNull(config), target.politicianId).name}`
-      : "toutes vos alertes « Suivre mon député »";
+      ? `les alertes sur ${targetLabel(target.politicianId)}`
+      : "toutes vos alertes (députés et thèmes suivis)";
     const query = new URLSearchParams({ u: target.userId, ...(target.politicianId ? { p: target.politicianId } : {}), t: c.req.query("t") || "" });
     return simplePage(
       "Arrêter les alertes",
@@ -877,14 +932,17 @@ export async function createApp(config: AppConfig) {
     if (!target) {
       return invalidUnsubscribe();
     }
-    if (target.politicianId) {
+    if (target.politicianId.startsWith(THEME_PREFIX)) {
+      removeThemeFollow(db, target.userId, target.politicianId.slice(THEME_PREFIX.length));
+    } else if (target.politicianId) {
       removeFollow(db, target.userId, target.politicianId);
     } else {
       removeAllFollows(db, target.userId);
+      removeAllThemeFollows(db, target.userId);
     }
     return simplePage(
       "C’est noté",
-      `<p>Vous ne recevrez plus ${target.politicianId ? `d’alerte sur ${escapeHtml(personName(bundleOrNull(config), target.politicianId).name)}` : "aucune alerte"}. Vous pouvez suivre à nouveau un député depuis sa fiche.</p>`,
+      `<p>Vous ne recevrez plus ${target.politicianId ? `d’alerte sur ${escapeHtml(targetLabel(target.politicianId))}` : "aucune alerte"}. Vous pouvez suivre à nouveau un député depuis sa fiche, ou un thème depuis sa page.</p>`,
     );
   });
 

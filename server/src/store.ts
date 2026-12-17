@@ -101,6 +101,24 @@ export function openStore(sqlitePath: string): Store {
       notified_through TEXT NOT NULL,
       PRIMARY KEY (user_id, politician_id)
     );
+    -- « S'abonner à un thème » (theme-alerts.ts): the themes an account follows,
+    -- and the events already emailed to it (kept 60 days).
+    CREATE TABLE IF NOT EXISTS theme_follows (
+      user_id TEXT NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+      theme TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (user_id, theme)
+    );
+    CREATE TABLE IF NOT EXISTS theme_notices (
+      user_id TEXT NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+      event TEXT NOT NULL,
+      sent_on TEXT NOT NULL,
+      PRIMARY KEY (user_id, event)
+    ) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS scheduled_runs (
+      job TEXT PRIMARY KEY,
+      day TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS campaign_visits (
       day TEXT NOT NULL,
       source TEXT NOT NULL,

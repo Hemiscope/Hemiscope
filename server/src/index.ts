@@ -3,7 +3,9 @@ import { serve } from "@hono/node-server";
 import { loadDotEnv } from "./load-env.ts";
 import { assertSafeHostBinding, loadConfig } from "./config.ts";
 import { createApp, unfilledPages } from "./app.ts";
-import { startAgendaRefresh } from "./agenda.ts";
+import { openAgenda, startAgendaRefresh } from "./agenda.ts";
+import { openAnalytics } from "./analytics.ts";
+import { startThemeAlerts } from "./theme-alerts.ts";
 import { schedulePurge } from "./edge-cache.ts";
 
 loadDotEnv();
@@ -33,8 +35,10 @@ if (config.isProduction) {
   }
 }
 
-const { app } = await createApp(config);
+const { app, db } = await createApp(config);
 startAgendaRefresh(config);
+// One email a day, from 9 a.m. in Paris, to accounts following a theme.
+startThemeAlerts(config, db, () => ({ agenda: openAgenda(config.agendaPath), analytics: openAnalytics(config.analyticsPath) }));
 schedulePurge(config);
 
 serve(

@@ -460,6 +460,19 @@ follow remembers the last corpus day already reported. Without
 `ALERTS_CRON_TOKEN` on the server the route answers 404; without the
 `ALERTS_CRON_TOKEN` secret in the `production` environment the step is skipped.
 
+### « S'abonner à un thème » alerts
+
+A signed-in account can follow any of the 31 themes (`GET/POST /api/theme-follows`
+with `{"theme", "consent": true}`, `DELETE /api/theme-follows/:id`); the POST is
+refused without the consent the dialog asks for, since a followed theme can
+reveal an opinion. The server sends one email a day per account, from 9 a.m.
+Paris time (checked every 15 minutes, claimed once a day in `scheduled_runs`),
+only when the account has news: a text of the theme on the order of business or
+debated in a sitting, a committee hearing on the theme (agenda.sqlite), a vote
+on a whole text of the theme (analytics.sqlite). Events already sent are kept 60
+days in `theme_notices` and never sent again. It needs `RESEND_API_KEY` and
+`EMAIL_FROM`; the unsubscribe links reuse `/desabonnement` with `p=theme:<id>`.
+
 ### « Suivre mon député » alerts
 
 A signed-in account can follow up to 10 deputies (`GET/POST /api/follows`,
