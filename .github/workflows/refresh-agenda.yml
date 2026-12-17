@@ -2,7 +2,7 @@
 # "data" release as agenda.sqlite.gz. The Assembly updates its Agenda dataset
 # (sittings, committee meetings, order of business, committee attendance) every
 # day, while the analysis database (refresh-data.yml) is rebuilt once a week.
-# It downloads about 35 MB and takes a few minutes.
+# It downloads about 70 MB (the votes are 32 MB) and takes a few minutes.
 #
 # The server downloads the file itself every three hours (AGENDA_DB_URL, see
 # README): no redeploy is needed.
@@ -48,8 +48,9 @@ jobs:
       - name: Install dependencies
         run: uv sync --frozen
 
-      - name: Download the agenda, the organs and the dossiers
-        run: uv run python scripts/download_open_data.py --only amo dossiers agenda
+      # Scrutins: the votes on a whole text, for the daily theme alerts.
+      - name: Download the agenda, the organs, the dossiers and the votes
+        run: uv run python scripts/download_open_data.py --only amo dossiers agenda scrutins
 
       - name: Build the agenda database
         run: uv run python build_agenda_db.py
@@ -89,6 +90,7 @@ jobs:
               print(f"{name}: {counts[name]} (minimum {floor})")
               failed |= counts[name] < floor
           print(f"last confirmed sitting: {meta['last_confirmed_sitting']}")
+          print(f"votes on a whole text: {counts.get('key_votes', 0)}")
           print(f"attendance statuses: {meta['attendance_statuses']}")
           if set(meta["attendance_statuses"]) - {"present", "excuse", "absent"}:
               failed = True

@@ -3,7 +3,7 @@ import { serve } from "@hono/node-server";
 import { loadDotEnv } from "./load-env.ts";
 import { assertSafeHostBinding, loadConfig } from "./config.ts";
 import { createApp, unfilledPages } from "./app.ts";
-import { openAgenda, startAgendaRefresh } from "./agenda.ts";
+import { downloadAgenda, openAgenda, startAgendaRefresh } from "./agenda.ts";
 import { openAnalytics } from "./analytics.ts";
 import { startThemeAlerts } from "./theme-alerts.ts";
 import { schedulePurge } from "./edge-cache.ts";
@@ -38,7 +38,13 @@ if (config.isProduction) {
 const { app, db } = await createApp(config);
 startAgendaRefresh(config);
 // One email a day, from 9 a.m. in Paris, to accounts following a theme.
-startThemeAlerts(config, db, () => ({ agenda: openAgenda(config.agendaPath), analytics: openAnalytics(config.analyticsPath) }));
+// The agenda is fetched again first: it carries yesterday's votes.
+startThemeAlerts(config, db, async () => {
+  if (config.agendaUrl) {
+    await downloadAgenda(config.agendaUrl, config.agendaPath).catch((error: Error) => console.warn("Agenda refresh before theme alerts failed:", error.message));
+  }
+  return { agenda: openAgenda(config.agendaPath), analytics: openAnalytics(config.analyticsPath) };
+});
 schedulePurge(config);
 
 serve(

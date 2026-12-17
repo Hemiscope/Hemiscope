@@ -7,7 +7,9 @@ import unittest
 import zipfile
 from pathlib import Path
 
+from analyze_votes import dossier_for_vote, vote_theme_matcher
 from build_agenda_db import build, deposit_origin, dossier_kind, fold, timestamp
+from reference_data import ReferenceData
 
 LEXICON = Path(__file__).resolve().parents[1] / "themes" / "lexicon.json"
 
@@ -257,6 +259,42 @@ class BuildTests(unittest.TestCase):
             ('["Audition de Mme Exemple, ministre de l\'agriculture"]', '[{"id": "agriculture", "label": "Agriculture et alimentation"}]', "objet"),
         )
         self.assertEqual(db.execute("SELECT theme, meeting_uid FROM hearing_themes").fetchall(), [("agriculture", "RUANR5L17S2026IDC9")])
+        db.close()
+
+    def test_without_the_scrutins_download_there_is_no_vote(self) -> None:
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM key_votes").fetchone()[0], 0)
+        self.assertEqual(self.counts["key_votes"], 0)
+
+    def test_key_votes_carry_the_themes_analytics_gives_them(self) -> None:
+        open_data = Path(self.tmp.name) / "opendata"
+
+        def scrutin(uid: str, number: int, title: str, kind: str) -> None:
+            write_json(open_data / "scrutins" / "json" / f"{uid}.json", {"scrutin": {
+                "uid": uid, "numero": str(number), "dateScrutin": "2026-11-18", "titre": title,
+                "typeVote": {"codeTypeVote": kind}, "sort": {"code": "adopté"},
+                "syntheseVote": {"decompte": {"pour": "300", "contre": "200", "abstentions": "10"}},
+            }})
+
+        scrutin("VTANR5L17V900", 900, "l'ensemble de la proposition de loi relative à la fin de vie", "SPO")
+        scrutin("VTANR5L17V901", 901, "l'amendement n° 12 à l'article 2 de la proposition de loi relative à la fin de vie", "SPO")
+        scrutin("VTANR5L17V902", 902, "la motion de censure déposée en application de l'article 49, alinéa 2", "MOC")
+        archive = Path(self.tmp.name) / "agenda.json.zip"
+        out = Path(self.tmp.name) / "votes.sqlite"
+        counts = build(out, archive, open_data, LEXICON)
+        db = sqlite3.connect(out)
+        self.assertEqual(counts["key_votes"], 1, "neither an amendment nor a motion of censure")
+        # The same functions as votes and vote_themes in analytics.sqlite: an
+        # alert never files a vote under a theme its page does not show.
+        reference = ReferenceData(open_data)
+        vote = next(item for item in reference.votes() if item.uid == "VTANR5L17V900")
+        dossier = dossier_for_vote(reference, vote)
+        self.assertEqual(
+            db.execute("SELECT uid, number, date, adopted, dossier_uid, dossier_title FROM key_votes").fetchone(),
+            ("VTANR5L17V900", 900, "2026-11-18", 1, dossier.uid if dossier else "", dossier.title if dossier else ""),
+        )
+        expected = sorted(vote_theme_matcher(LEXICON)(vote, dossier))
+        self.assertIn("fin-de-vie", expected)
+        self.assertEqual([row[0] for row in db.execute("SELECT theme FROM key_vote_themes ORDER BY theme")], expected)
         db.close()
 
     def test_meta(self) -> None:
