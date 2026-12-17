@@ -105,7 +105,7 @@ function voteCrumb(page: VotePage): string {
   const here = `<span aria-current="page">Scrutin n° ${page.number}</span>`;
   if (page.home && page.dossier) {
     const text = `/texte/${encodeURIComponent(page.home)}`;
-    return `<nav class="crumb" aria-label="Fil d'Ariane"><a href="/">Accueil</a>${icon("chev")}<a href="/hemicycle?onglet=textes">Textes de loi</a>${icon("chev")}<a href="${text}">${escapeHtml(page.dossier.title)}</a>${icon("chev")}${here}</nav>`;
+    return `<nav class="crumb" aria-label="Fil d'Ariane"><a href="/">Accueil</a>${icon("chev")}<a href="/hemicycle?onglet=textes">Textes de loi</a>${icon("chev")}<a class="crumb__x" href="${text}#v-${page.number}" title="${escapeHtml(page.dossier.title)}" data-back>${escapeHtml(page.dossier.title)}</a>${icon("chev")}${here}</nav>`;
   }
   return `<nav class="crumb" aria-label="Fil d'Ariane"><a href="/">Accueil</a>${icon("chev")}<a href="/hemicycle?onglet=votes">Votes</a>${icon("chev")}${here}</nav>`;
 }
@@ -170,8 +170,8 @@ function hero(page: VotePage, parties: Map<string, Party>): string {
   return `<section class="fhero shero" aria-labelledby="h-vote">
     <div class="shero__blob" aria-hidden="true"></div>
     <div class="wrap fhero__in shero__grid">
+      ${voteCrumb(page)}
       <div>
-        ${voteCrumb(page)}
         <div class="fhero__tags"><span class="tag tag-lavande">${voteKind(page)}</span>${theme}</div>
         <h1 id="h-vote" class="u-mt-4">${highlightedTitle(voteHeading(page))}</h1>
         <p class="fhero__lede">${escapeHtml(resultSentence(page))}</p>

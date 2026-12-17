@@ -368,7 +368,7 @@ function hero(page: MissionPage, share: MissionShare | null): string {
     : "";
   return `<section class="bhero" aria-labelledby="h-mission">
     <div class="wrap">
-      <nav class="crumb" aria-label="Fil d'Ariane"><a href="/">Accueil</a>${icon("chev")}<a href="/budget">Budget de l'État</a>${icon("chev")}<span aria-current="page">${escapeHtml(page.label)}</span></nav>
+      <nav class="crumb" aria-label="Fil d'Ariane"><a href="/">Accueil</a>${icon("chev")}<a href="/budget">Budget de l'État</a>${icon("chev")}<span class="crumb__x" aria-current="page" title="${escapeHtml(page.label)}">${escapeHtml(page.label)}</span></nav>
       <div class="fhero__tags"><span class="tag tag-lavande">Mission du budget</span></div>
       <h1 id="h-mission" class="bhero__t u-mt-4">${escapeHtml(page.label)}</h1>
       ${lede}

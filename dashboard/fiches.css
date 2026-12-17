@@ -24,7 +24,10 @@
 .dot-eyebrow { font-family: var(--font-dot); font-size: 15px; line-height: 18px; letter-spacing: .06em; color: var(--text-muted); text-transform: uppercase; }
 
 /* Breadcrumb */
-.crumb { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 14px; font-weight: 700; color: var(--text-muted); }
+/* One line across the hero: the long part (a title) gives way with an ellipsis, the rest keeps its size. */
+.crumb { display: flex; flex-wrap: nowrap; gap: 6px; align-items: center; min-width: 0; font-size: 14px; font-weight: 700; color: var(--text-muted); grid-column: 1 / -1; }
+.crumb > * { flex: none; white-space: nowrap; }
+.crumb > .crumb__x { flex: 0 1 auto; min-width: 4em; overflow: hidden; text-overflow: ellipsis; }
 .crumb a { color: inherit; text-decoration: none; }
 .crumb a:hover { text-decoration: underline; }
 .crumb .icon { width: 14px; height: 14px; }
@@ -140,10 +143,10 @@
 /* Plain accordion (details) */
 .acc { border-top: 1px solid var(--border-subtle); }
 .acc:last-child { border-bottom: 1px solid var(--border-subtle); }
-.acc summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; align-items: center; padding: 18px 4px; min-height: 64px; }
-.acc summary::-webkit-details-marker { display: none; }
-.acc summary .icon { transition: transform .15s; }
-.acc[open] summary .icon { transform: rotate(180deg); }
+.acc > summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; align-items: center; padding: 18px 4px; min-height: 64px; }
+.acc > summary::-webkit-details-marker { display: none; }
+.acc > summary .icon { transition: transform .15s; }
+.acc[open] > summary .icon { transform: rotate(180deg); }
 .acc__sub { grid-column: 1; font-size: 15px; color: var(--text-muted); font-weight: 500; }
 .acc__body { padding: 0 4px 24px; display: grid; gap: 18px; }
 
@@ -551,8 +554,8 @@ button.linklike { display: inline; padding: 0; border: 0; background: none; font
 .vdet summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: auto 1fr auto; gap: 4px 14px; align-items: start; }
 .vdet summary::-webkit-details-marker { display: none; }
 .vdet summary .vrow__m { grid-column: 2; }
-.vdet summary .icon { grid-column: 3; grid-row: 1; transition: transform .15s; }
-.vdet[open] summary .icon { transform: rotate(180deg); }
+.vdet > summary .icon { grid-column: 3; grid-row: 1; transition: transform .15s; }
+.vdet[open] > summary .icon { transform: rotate(180deg); }
 .vdet__b { padding: 12px 0 4px; margin-left: 34px; display: grid; gap: 8px; }
 .vdet__x, .vdet__g { font-size: 14px; line-height: 1.5; color: var(--text-muted); text-wrap: pretty; }
 .vdet__x b, .vdet__g b { color: var(--text-primary); }

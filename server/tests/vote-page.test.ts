@@ -211,3 +211,32 @@ test("a count of one takes the singular, in every label built from a count", asy
   assert.doesNotMatch(text, SINGULAR_ONLY, "the final vote of the text page: 1 abstention");
   assert.match(await (await request("/texte/DLR5L17N1.md")).text(), /3 contre et 1 abstention\./);
 });
+
+test("the breadcrumb of a vote spans the hero and shortens the text's title", async () => {
+  const { request } = await startTestApp();
+  const html = await (await request("/texte/DLR5L17N1/scrutin/104")).text();
+  // A direct child of the hero grid, before its first column, so it can take the whole width.
+  assert.match(html, /shero__grid">\s*<nav class="crumb"/);
+  const crumb = (html.match(/<nav class="crumb"[\s\S]*?<\/nav>/) || [""])[0];
+  // The text's title is the part that gives way, with the whole title on hover.
+  assert.match(crumb, /<a class="crumb__x" href="\/texte\/DLR5L17N1#v-104" title="[^"]+" data-back>/);
+});
+
+test("the breadcrumb ellipsis and the folding arrows are in fiches.css", async () => {
+  const { request } = await startTestApp();
+  const css = await (await request("/fiches.css")).text();
+  assert.match(css, /\.crumb__x \{[^}]*text-overflow: ellipsis/);
+  assert.match(css, /\.crumb \{[^}]*flex-wrap: nowrap/);
+  // An open reading must not turn the arrows of the votes folded inside it.
+  assert.doesNotMatch(css, /\.acc\[open\] summary/);
+  assert.match(css, /\.acc\[open\] > summary \.icon/);
+});
+
+test("fiches.js sends the breadcrumb back through the history when it came from there", async () => {
+  const { request } = await startTestApp();
+  const js = await (await request("/fiches.js")).text();
+  assert.match(js, /\[data-back\]/);
+  assert.match(js, /history\.back\(\)/);
+  // A link to a vote of the text opens the folds around it.
+  assert.match(js, /function openTarget/);
+});

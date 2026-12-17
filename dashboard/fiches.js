@@ -4,7 +4,12 @@
    - initReport: « Signalez-la » opens a small form posting to /api/reports;
    - initGroupPicker: one group's panel at a time on a text page;
    - initTrack: the shuttle line between the steps of a text page;
-   - initFollow: « Suivre son activité » on a deputy page, through /api/follows.
+   - initFollow: « Suivre son activité » on a deputy page, through /api/follows;
+   - initBackLink: the breadcrumb of a vote goes back through the history when the
+     visitor came from its text, so the text opens where they left it;
+   - openTarget: a link to one vote of a text opens the folds around it;
+   - keepFolds: the folds a visitor opened come back when they return through
+     the history, so the browser puts them back at the same height.
    Everything personal (sign-in, follows, quota) is read here, never in the
    cached HTML. */
 (function () {
@@ -422,6 +427,66 @@
     });
   }
 
+  // Same page as the link (path only): the visitor came from there.
+  function cameFrom(link) {
+    if (!document.referrer || window.history.length < 2) return false;
+    try {
+      var from = new URL(document.referrer);
+      var to = new URL(link.href, window.location.href);
+      return from.origin === window.location.origin && from.pathname === to.pathname;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function initBackLink(link) {
+    link.addEventListener("click", function (event) {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      if (!cameFrom(link)) return;
+      event.preventDefault();
+      window.history.back();
+    });
+  }
+
+  // Opens every <details> around the element the address points to, then shows it.
+  function openTarget() {
+    var id = window.location.hash.slice(1);
+    if (!/^v-\d+$/.test(id)) return;
+    var target = document.getElementById(id);
+    if (!target) return;
+    for (var node = target; node; node = node.parentElement) {
+      if (node.tagName === "DETAILS") node.open = true;
+    }
+    var own = target.querySelector("details");
+    if (own) own.open = true;
+    target.scrollIntoView({ block: "center" });
+  }
+
+  var FOLDS_KEY = "hemiscope-folds:";
+
+  function foldsOf() {
+    return document.querySelectorAll("details.acc, details.vdet");
+  }
+
+  function keepFolds() {
+    var folds = foldsOf();
+    if (!folds.length || !window.sessionStorage) return;
+    var key = FOLDS_KEY + window.location.pathname;
+    var entry = window.performance && performance.getEntriesByType ? performance.getEntriesByType("navigation")[0] : null;
+    if (entry && entry.type === "back_forward") {
+      var saved = null;
+      try { saved = JSON.parse(sessionStorage.getItem(key) || "null"); } catch (error) { saved = null; }
+      if (saved && saved.length === folds.length) {
+        for (var i = 0; i < folds.length; i++) folds[i].open = saved[i] === 1;
+      }
+    }
+    window.addEventListener("pagehide", function () {
+      var state = [];
+      for (var j = 0; j < folds.length; j++) state.push(folds[j].open ? 1 : 0);
+      try { sessionStorage.setItem(key, JSON.stringify(state)); } catch (error) { /* storage full or off */ }
+    });
+  }
+
   function start() {
     var lookups = document.querySelectorAll("[data-deputy-lookup]");
     for (var i = 0; i < lookups.length; i++) initDeputyLookup(lookups[i]);
@@ -433,9 +498,14 @@
     for (var t = 0; t < tracks.length; t++) initTrack(tracks[t]);
     var follows = document.querySelectorAll("[data-follow]");
     for (var f = 0; f < follows.length; f++) initFollow(follows[f]);
+    var backs = document.querySelectorAll("a[data-back]");
+    for (var b = 0; b < backs.length; b++) initBackLink(backs[b]);
+    keepFolds();
+    openTarget();
+    window.addEventListener("hashchange", openTarget);
   }
 
-  window.HemiscopeFiches = { initDeputyLookup: initDeputyLookup, initReport: initReport, initGroupPicker: initGroupPicker, initTrack: initTrack, initFollow: initFollow };
+  window.HemiscopeFiches = { initDeputyLookup: initDeputyLookup, initReport: initReport, initGroupPicker: initGroupPicker, initTrack: initTrack, initFollow: initFollow, initBackLink: initBackLink, openTarget: openTarget };
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", start);
   } else {

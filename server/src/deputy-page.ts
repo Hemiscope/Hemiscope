@@ -189,7 +189,7 @@ function hero(page: DeputyPage, bundle: DashboardBundle | null, parties: Map<str
   return `<section class="fhero fhero--nuit dhero" data-theme="nuit" aria-labelledby="h-dep">
     <div class="wrap fhero__in dhero__grid">
       <div>
-        <nav class="crumb" aria-label="Fil d'Ariane"><a href="/">Accueil</a>${icon("chev")}<a href="/hemicycle?onglet=depute">Député·es</a>${icon("chev")}<span aria-current="page">${escapeHtml(name)}</span></nav>
+        <nav class="crumb" aria-label="Fil d'Ariane"><a href="/">Accueil</a>${icon("chev")}<a href="/hemicycle?onglet=depute">Député·es</a>${icon("chev")}<span class="crumb__x" aria-current="page">${escapeHtml(name)}</span></nav>
         ${former}
         <h1 id="h-dep">${escapeHtml(name)}</h1>
         <div class="dhero__who">
