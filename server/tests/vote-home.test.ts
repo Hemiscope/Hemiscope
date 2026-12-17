@@ -54,7 +54,7 @@ test("the vote's room carries its text's header, path and canonical", async () =
   assert.equal(response.headers.get("Cloudflare-CDN-Cache-Control"), "max-age=86400");
   const html = await response.text();
   assert.match(html, /<link rel="canonical" href="[^"]*\/texte\/DLR5L17N1\/scrutin\/101" \/>/);
-  assert.match(html, /<nav class="crumb" aria-label="Fil d'Ariane"><a href="\/">Accueil<\/a>[^]*?<a href="\/hemicycle\?onglet=textes">Textes de loi<\/a>[^]*?<a href="\/texte\/DLR5L17N1">Fin de vie<\/a>[^]*?<span aria-current="page">Scrutin n° 101<\/span><\/nav>/);
+  assert.match(html, /<nav class="crumb" aria-label="Fil d'Ariane"><a href="\/">Accueil<\/a>[^]*?<a href="\/hemicycle\?onglet=textes">Textes de loi<\/a>[^]*?<a class="crumb__x" href="\/texte\/DLR5L17N1#v-101" title="Fin de vie" data-back>Fin de vie<\/a>[^]*?<span aria-current="page">Scrutin n° 101<\/span><\/nav>/);
   const header = (html.match(/<nav class="tnav"[\s\S]*?<\/nav>/) || [""])[0];
   assert.match(header, /href="\/texte\/DLR5L17N1#h-clear">Le texte/);
   assert.match(header, /href="\/texte\/DLR5L17N1#h-votes">Les votes \(3\)/);

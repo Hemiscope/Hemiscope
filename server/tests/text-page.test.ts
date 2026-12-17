@@ -33,7 +33,7 @@ test("serves the text page in the validated order", async () => {
   assert.match(html, /<title>Fin de vie · Hemiscope<\/title>/);
   assert.match(html, /<link rel="canonical" href="[^"]*\/texte\/DLR5L17N1" \/>/);
   assert.match(html, /<meta property="og:image" content="[^"]*\/og\/texte\/DLR5L17N1\.png" \/>/);
-  assert.match(html, /<nav class="crumb" aria-label="Fil d'Ariane"><a href="\/">Accueil<\/a>[^]*?Textes de loi[^]*?<span aria-current="page">Fin de vie<\/span><\/nav>/);
+  assert.match(html, /<nav class="crumb" aria-label="Fil d'Ariane"><a href="\/">Accueil<\/a>[^]*?Textes de loi[^]*?<span class="crumb__x" aria-current="page" title="Fin de vie">Fin de vie<\/span><\/nav>/);
   // Lede: the first sentence of what the text provides.
   assert.match(html, /<p class="fhero__lede">Le texte crée un droit à l(?:'|&#39;)aide à mourir\.<\/p>/);
   assert.match(html, /Où en est-il/);
@@ -336,7 +336,7 @@ import { analyticsFixturePath } from "./helpers.ts";
 
 const plain = (html: string) => html.replaceAll("&#39;", "'").replaceAll("&quot;", '"');
 const rowOf = (html: string, number: number) =>
-  (html.match(new RegExp(`<li class="vrow vrow--d"><details class="vdet"[^>]*>(?:(?!</details>)[\\s\\S])*?scrutin n° ${number}\\b[\\s\\S]*?</details></li>`)) || [""])[0];
+  (html.match(new RegExp(`<li class="vrow vrow--d" id="v-${number}"><details class="vdet"[^>]*>(?:(?!</details>)[\\s\\S])*?scrutin n° ${number}\\b[\\s\\S]*?</details></li>`)) || [""])[0];
 
 test("each vote of the text page unfolds into what it was about", async () => {
   const { html: raw } = await page("DLR5L17N1");
@@ -409,4 +409,9 @@ test("a text with hundreds of votes stays light", async () => {
   // A reading of more than 150 votes keeps each author's summary and leaves the proposed change to the vote page.
   assert.match(html, /<b>Selon son auteur :<\/b>/);
   assert.doesNotMatch(html, /<b>Modification proposée :<\/b>/);
+});
+
+test("each vote of the text page can be linked to", async () => {
+  const { html } = await page("DLR5L17N1");
+  assert.match(html, /<li class="vrow vrow--d" id="v-104">/);
 });

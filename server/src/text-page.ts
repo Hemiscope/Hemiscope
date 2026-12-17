@@ -111,7 +111,7 @@ function hero(page: DossierPage): string {
     <div class="thero__moon" aria-hidden="true"></div>
     <img class="thero__sparks" src="/assets/exclamation.svg" alt="" aria-hidden="true" />
     <div class="wrap fhero__in">
-      <nav class="crumb" aria-label="Fil d'Ariane"><a href="/">Accueil</a>${icon("chev")}<a href="/hemicycle?onglet=textes">Textes de loi</a>${icon("chev")}<span aria-current="page">${escapeHtml(page.title)}</span></nav>
+      <nav class="crumb" aria-label="Fil d'Ariane"><a href="/">Accueil</a>${icon("chev")}<a href="/hemicycle?onglet=textes">Textes de loi</a>${icon("chev")}<span class="crumb__x" aria-current="page" title="${escapeHtml(page.title)}">${escapeHtml(page.title)}</span></nav>
       <div class="fhero__tags"><span class="tag tag-lavande">${escapeHtml(textType(page))}</span>${theme}</div>
       <h1 id="h-texte" class="u-mt-4">${highlightedTitle(page.title)}</h1>
       ${lede ? `<p class="fhero__lede">${escapeHtml(lede)}</p>` : ""}
@@ -294,7 +294,7 @@ function voteRow(vote: ReadingVote, parties: Map<string, Party>, long: boolean):
   const body = vote.amendment
     ? amendmentListed(vote.amendment, authorSummary(vote.amendment.summary, LISTED_SUMMARY), long ? 0 : DISPOSITIF_LISTED)
     : "";
-  return `<li class="vrow vrow--d"><details class="vdet"><summary>${mark(vote.adopted ? "pour" : "contre")}<span class="vrow__t">${groupedLabel(vote.label, vote.amendment, parties)}</span>`
+  return `<li class="vrow vrow--d" id="v-${vote.number}"><details class="vdet"><summary>${mark(vote.adopted ? "pour" : "contre")}<span class="vrow__t">${groupedLabel(vote.label, vote.amendment, parties)}</span>`
     + `<span class="vrow__m"><span class="issue issue--sm">${vote.adopted ? "Adopté" : "Rejeté"}</span><span><b>${vote.pour}</b> pour, <b>${vote.contre}</b> contre, <b>${vote.abstention}</b> abst.</span></span>${icon("down")}</summary>`
     + `<div class="vdet__b">${body}${positionsLine(vote, parties)}`
     + `<p class="u-mt-4"><a class="more" href="${votePath(vote.number, vote.home)}">Qui a voté quoi au scrutin n° ${vote.number}${icon("arrow")}</a></p></div></details></li>`;

@@ -200,7 +200,7 @@ export function voteMarkdown(page: VotePage, context: MarkdownContext): string {
 
   const text = page.home && page.dossier ? `${baseURL}/texte/${encodeURIComponent(page.home)}` : "";
   const room = text && page.dossier
-    ? `Un vote du texte ${link(page.dossier.title, text)} : ${link("Le texte", `${text}#h-clear`)} · ${link(`Les votes (${page.dossier.votes})`, `${text}#h-votes`)} · ${link("Ce qu'en disent les groupes", `${text}#h-groups`)}`
+    ? `Un vote du texte ${link(page.dossier.title, `${text}#v-${page.number}`)} : ${link("Le texte", `${text}#h-clear`)} · ${link(`Les votes (${page.dossier.votes})`, `${text}#h-votes`)} · ${link("Ce qu'en disent les groupes", `${text}#h-groups`)}`
     : "";
 
   return document([

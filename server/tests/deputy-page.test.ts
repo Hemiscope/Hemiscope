@@ -195,7 +195,7 @@ test("the deputy page passes assertSemantic and carries a Person JSON-LD", async
   assert.match(html, /<link rel="canonical" href="[^"]*\/depute\/m-alice-0--lfi-nfp" \/>/);
   assert.match(html, /<meta name="robots" content="index, follow" \/>/);
   assert.match(html, /<meta property="og:image" content="[^"]*\/og\/depute\/m-alice-0--lfi-nfp\.png" \/>/);
-  assert.match(html, /<nav class="crumb" aria-label="Fil d'Ariane"><a href="\/">Accueil<\/a>[^]*?Député·es[^]*?<span aria-current="page">Alice 0<\/span><\/nav>/);
+  assert.match(html, /<nav class="crumb" aria-label="Fil d'Ariane"><a href="\/">Accueil<\/a>[^]*?Député·es[^]*?<span class="crumb__x" aria-current="page">Alice 0<\/span><\/nav>/);
   const blocks = [...html.matchAll(/<script type="application\/ld\+json">([^]*?)<\/script>/g)].map((match) => JSON.parse(match[1]));
   assert.ok(blocks.some((block) => block["@type"] === "BreadcrumbList"));
   const person = blocks.find((block) => block["@type"] === "Person");
