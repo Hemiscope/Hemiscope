@@ -14,12 +14,15 @@ For each dossier on the agenda it also stores what the agenda page shows next to
 it: Government or Members' bill, first author and group, committee in charge and
 the themes of the curated lexicon its title names.
 
+It also keeps the votes on a whole text (Scrutins download, optional) with
+their themes, for the daily theme alerts.
+
 It changes every day while analytics.sqlite is rebuilt once a week, so it gets a
 database of its own (schema: agenda_schema.sql). The ZIP is read directly. Organ
 names, authors and groups come from the AMO download, dossiers from the
 dossiers download; both are optional.
 
-    uv run python scripts/download_open_data.py --only amo dossiers agenda
+    uv run python scripts/download_open_data.py --only amo dossiers agenda scrutins
     uv run python build_agenda_db.py
 """
 
@@ -300,6 +303,28 @@ def add_hearing(db: sqlite3.Connection, row: tuple, dossiers: Dossiers) -> None:
     db.executemany("INSERT OR IGNORE INTO hearing_themes VALUES (?, ?)", [(theme, uid) for theme in themes])
 
 
+def add_key_votes(db: sqlite3.Connection, open_data: Path, lexicon: Path) -> None:
+    """Votes on a whole text and their themes, as analytics.sqlite files them."""
+    if not (open_data / "scrutins" / "json").is_dir():
+        return
+    from analyze_votes import dossier_for_vote, is_key_vote, vote_theme_matcher
+
+    reference = ReferenceData(open_data)
+    matcher = vote_theme_matcher(lexicon)
+    for vote in reference.votes():
+        if not is_key_vote(vote) or vote.vote_type == "MOC":
+            continue
+        dossier = dossier_for_vote(reference, vote)
+        db.execute(
+            "INSERT OR REPLACE INTO key_votes VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (vote.uid, vote.number, vote.date, vote.title, int(vote.adopted), dossier.uid if dossier else "", dossier.title if dossier else ""),
+        )
+        db.executemany(
+            "INSERT OR IGNORE INTO key_vote_themes VALUES (?, ?)",
+            [(theme, vote.uid) for theme in matcher(vote, dossier)],
+        )
+
+
 def build(out: Path, archive: Path, open_data: Path, lexicon: Path = DEFAULT_LEXICON) -> dict[str, int]:
     organs = Organs(open_data)
     dossiers = Dossiers(open_data, organs, lexicon)
@@ -357,6 +382,7 @@ def build(out: Path, archive: Path, open_data: Path, lexicon: Path = DEFAULT_LEX
         "INSERT INTO dossiers VALUES (" + ",".join("?" * 13) + ")",
         [dossiers.row(uid, items[:5]) for uid, items in subjects.items()],
     )
+    add_key_votes(db, open_data, lexicon)
 
     def scalar(sql: str) -> object:
         return db.execute(sql).fetchone()[0]
@@ -370,6 +396,7 @@ def build(out: Path, archive: Path, open_data: Path, lexicon: Path = DEFAULT_LEX
         "dossiers": int(scalar("SELECT COUNT(*) FROM dossiers")),
         "attendance": int(scalar("SELECT COUNT(*) FROM attendance")),
         "hearings": int(scalar("SELECT COUNT(*) FROM hearings")),
+        "key_votes": int(scalar("SELECT COUNT(*) FROM key_votes")),
     }
     meta = {
         "built_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),

@@ -60,6 +60,13 @@ function buildAgenda(today: string): string {
     "classifieur",
   );
   db.prepare("INSERT INTO hearing_themes VALUES (?, ?)").run("fin-de-vie", "C-HEARING");
+  // Votes of the Scrutins download: one already in analytics.sqlite, one too
+  // recent for it.
+  const vote = db.prepare("INSERT INTO key_votes VALUES (?, ?, ?, ?, ?, ?, ?)");
+  vote.run("VTANR5L17V1", 101, "2025-03-12", "l'ensemble de la proposition de loi relative au droit à l'aide à mourir", 1, FIN_DE_VIE, "Fin de vie");
+  vote.run("VTANR5L17V9", 109, addDays(today, -1), "l'ensemble de la proposition de loi relative aux soins palliatifs", 0, "", "");
+  db.prepare("INSERT INTO key_vote_themes VALUES (?, ?)").run("fin-de-vie", "VTANR5L17V1");
+  db.prepare("INSERT INTO key_vote_themes VALUES (?, ?)").run("fin-de-vie", "VTANR5L17V9");
   db.close();
   return file;
 }
@@ -95,13 +102,16 @@ test("a theme's events: on the agenda, debated, a hearing, a vote, never older t
     events.map((event) => [event.kind, event.key, event.date]),
     [
       ["scrutin", "scrutin:VTANR5L17V1", "2025-03-12"],
+      ["scrutin", "scrutin:VTANR5L17V9", "2025-03-13"],
       ["debat", "debat:I-HELD", "2025-03-13"],
       ["audition", "audition:C-HEARING", "2025-03-15"],
       ["ordre", "ordre:I-NEXT", "2025-03-15"],
     ],
   );
-  const [vote, , hearing, next] = events;
-  assert.equal(vote.url, "/scrutin/101");
+  const [vote, fresh, , hearing, next] = events;
+  assert.equal(vote.url, "/scrutin/101", "a vote in both databases once, with its Hemiscope page");
+  assert.equal(fresh.url, "https://www.assemblee-nationale.fr/dyn/17/scrutins/109", "not rebuilt yet: the Assembly's page");
+  assert.match(fresh.detail, /soins palliatifs : rejeté$/);
   assert.match(vote.detail, /adopté$/);
   assert.equal(hearing.title, "Audition de Mme Une, présidente du comité d'éthique");
   assert.equal(hearing.detail, "Commission des affaires sociales");

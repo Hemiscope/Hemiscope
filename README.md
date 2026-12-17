@@ -468,8 +468,11 @@ refused without the consent the dialog asks for, since a followed theme can
 reveal an opinion. The server sends one email a day per account, from 9 a.m.
 Paris time (checked every 15 minutes, claimed once a day in `scheduled_runs`),
 only when the account has news: a text of the theme on the order of business or
-debated in a sitting, a committee hearing on the theme (agenda.sqlite), a vote
-on a whole text of the theme (analytics.sqlite). Events already sent are kept 60
+debated in a sitting, a committee hearing on the theme, a vote on a whole text
+of the theme. Votes come the day after from agenda.sqlite (`key_votes`, built
+from the Scrutins download with the same theme rule as analytics.sqlite), and
+link to the Assembly's page until the weekly rebuild gives them one on Hemiscope.
+The server fetches the agenda again just before sending. Events already sent are kept 60
 days in `theme_notices` and never sent again. It needs `RESEND_API_KEY` and
 `EMAIL_FROM`; the unsubscribe links reuse `/desabonnement` with `p=theme:<id>`.
 
