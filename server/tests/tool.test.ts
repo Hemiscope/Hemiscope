@@ -89,7 +89,11 @@ test("the tool's vote cards, text cards and deputy detail lead to their fiches",
   assert.match(textCard, /text\.hasPage/, "only a text whose dossier has a page");
   assert.match(textCard, /<a class="share-button fiche-link" href="\/texte\/\$\{encodeURIComponent\(text\.uid\)\}">Voir la fiche du texte<\/a>/);
   assert.match(app, /function deputyFicheLink\(person\) \{/);
-  assert.match(app, /href="\/depute\/\$\{encodeURIComponent\(person\.id\)\}">Voir la fiche<\/a>/);
+  assert.match(app, /href="\$\{deputyFichePath\(person\)\}">Voir la fiche<\/a>/);
+  // Choosing a deputy in the tool opens the deputy's page (on the chosen theme, if any).
+  assert.match(app, /const base = `\/depute\/\$\{encodeURIComponent\(person\.id\)\}`;/);
+  assert.match(app, /\$\{base\}\/theme\/\$\{encodeURIComponent\(themeId\)\}/);
+  assert.match(app, /if \(hasDeputyFiche\(person\)\) \{\n    window\.location\.href = deputyFichePath\(person\);/);
   assert.match(app, /<div class="title-actions">\$\{followButton\(person\)\}\$\{deputyFicheLink\(person\)\}/);
   // Shared links keep working.
   assert.match(app, /params\.get\("scrutin"\)/);

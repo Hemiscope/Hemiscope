@@ -30,7 +30,11 @@ test("campaign tags are cleaned and optional", () => {
 
 test("tagged visits are counted per day without anything about the visitor", async () => {
   const started = await startTestApp({}, { ADMIN_EMAILS: "boss@example.org" });
-  const link = `/?depute=${BOB}&utm_source=depute&utm_medium=email&utm_campaign=lancement-deputes`;
+  // The emailed link moves to the deputy's page, its tags with it: the visit is counted there.
+  const tags = "utm_source=depute&utm_medium=email&utm_campaign=lancement-deputes";
+  const sent = await started.client(visitor()).request(`/?depute=${BOB}&${tags}`, { redirect: "manual" });
+  assert.equal(sent.headers.get("location"), `/depute/${BOB}?${tags}`);
+  const link = `/depute/${BOB}?${tags}`;
   for (let index = 0; index < 3; index += 1) {
     assert.equal((await started.client(visitor()).request(link)).status, 200);
   }
@@ -42,7 +46,7 @@ test("tagged visits are counted per day without anything about the visitor", asy
   assert.equal(rows.length, 1, "link previews, prefetches and untagged visits are not counted");
   assert.deepEqual(Object.keys(rows[0]).sort(), ["campaign", "day", "medium", "page", "source", "visits"]);
   assert.equal(rows[0].visits, 3);
-  assert.equal(rows[0].page, "/", "the page, without its query");
+  assert.equal(rows[0].page, `/depute/${BOB}`, "the page, without its query");
 
   const repeat = started.client(visitor());
   for (let index = 0; index < 15; index += 1) {

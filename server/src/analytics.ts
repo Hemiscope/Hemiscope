@@ -1555,6 +1555,25 @@ export class Analytics {
     });
   }
 
+  // The theme pages of the deputies (/depute/<id>/theme/<theme>) that are indexed: a deputy
+  // with a page who spoke at least `min` times on the theme over the legislature, counted as
+  // the deputy page's topics are (Analytics.politician, speakingProfile).
+  deputyThemePages(min: number): Array<{ id: string; theme: string }> {
+    return this.cachedFiche(`deputy-theme-pages:${min}`, () => {
+      const period = this.period();
+      const deputies = new Set(this.indexableFiches().deputes);
+      const rows = this.db
+        .prepare(
+          `SELECT p.id AS id, ta.theme AS theme, COUNT(*) AS n
+           FROM theme_attributions ta JOIN speeches s ON s.sid = ta.sid JOIN politicians p ON p.pid = s.pid
+           WHERE s.date BETWEEN ? AND ?
+           GROUP BY p.id, ta.theme HAVING n >= ? ORDER BY p.id, ta.theme`,
+        )
+        .all(period.firstDay, period.lastDay, min) as Array<{ id: string; theme: string }>;
+      return rows.filter((row) => deputies.has(row.id) && this.themeIds.has(row.theme)).map((row) => ({ id: row.id, theme: row.theme }));
+    });
+  }
+
   private buildDeputyPage(id: string): DeputyPage | null {
     const person = this.db
       .prepare(

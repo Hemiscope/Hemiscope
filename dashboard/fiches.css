@@ -570,3 +570,28 @@ button.linklike { display: inline; padding: 0; border: 0; background: none; font
 .tnav__t span { font-weight: 500; color: var(--text-muted); }
 .tnav__l { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 14px; font-weight: 700; }
 .tnav__l a { color: var(--text-accent); min-height: 44px; display: inline-flex; align-items: center; }
+
+/* ---------- Deputy page: the tool's analyses (deputy-analysis.ts) ---------- */
+.analyse__body { display: grid; gap: 0; min-width: 0; }
+.how { margin-top: 16px; font-size: 14px; color: var(--text-muted); }
+.how summary { cursor: pointer; font-weight: 700; color: var(--text-accent); }
+.how p { margin-top: 8px; }
+.stance { display: grid; gap: 10px; background: var(--bg-surface); border-radius: 20px; padding: 18px 20px; border: 1px solid var(--border-subtle); }
+.stance__h { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; font-size: 15px; }
+.stance__h .tag { min-height: 24px; font-size: 12px; }
+.debate__list .stance .cite { padding: 0; border: 0; background: none; }
+.wording { display: grid; gap: 8px; padding-left: 20px; }
+.words { display: flex; flex-wrap: wrap; gap: 10px; }
+.words li { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 10px 14px; border-radius: var(--radius-pill); background: var(--bg-surface); border: 1px solid var(--border-subtle); }
+.words b { font-weight: 800; }
+.words span, .words small { font-size: 13px; color: var(--text-muted); font-weight: 700; }
+.tp b a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.lock { display: grid; gap: 12px; justify-items: start; margin-bottom: 20px; padding: 24px; border-radius: 24px; background: var(--brand-glace); color: var(--brand-nuit); border: 1px solid var(--border-subtle); box-shadow: var(--shadow-card); }
+.lock[hidden] { display: none; }
+.lock__t { font-size: 20px; font-weight: 800; line-height: 1.25; }
+/* Free analyses used up (fiches.js): the headings stay, the content folds behind the sign-up. */
+.is-metered .fsec--analyse .analyse__body > :not(.lock), .is-metered .fsec--analyse .how { display: none; }
+.fold { margin-top: 12px; }
+.fold > summary { cursor: pointer; font-weight: 800; color: var(--text-accent); padding: 8px 0; }
+.fold > .debate__list { margin-top: 8px; }
+.is-metered .fsec--analyse .fold { display: none; }

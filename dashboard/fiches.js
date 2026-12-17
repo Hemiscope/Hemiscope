@@ -462,6 +462,25 @@
     target.scrollIntoView({ block: "center" });
   }
 
+  // The deputy page's analyses count as one free analysis, like the tool's
+  // deputy view (same key on the server: reopening the page is free). The
+  // cached HTML holds them for everyone; past the free analyses, an anonymous
+  // visitor sees the headings and the sign-up panel. Crawlers are not counted.
+  var CRAWLER = /bot|crawl|spider|slurp|facebookexternalhit|preview|lighthouse|headless/i;
+  function initMeter(panel) {
+    if (CRAWLER.test(navigator.userAgent || "")) return;
+    var id = panel.getAttribute("data-depute") || "";
+    var theme = panel.getAttribute("data-theme") || "";
+    var url = "/api/meter?depute=" + encodeURIComponent(id) + (theme ? "&theme=" + encodeURIComponent(theme) : "");
+    fetch(url, { method: "POST", credentials: "same-origin", headers: { accept: "application/json" } })
+      .then(function (response) {
+        if (response.status !== 429) return;
+        document.body.classList.add("is-metered");
+        panel.hidden = false;
+      })
+      .catch(function () { return null; });
+  }
+
   var FOLDS_KEY = "hemiscope-folds:";
 
   function foldsOf() {
@@ -498,6 +517,8 @@
     for (var t = 0; t < tracks.length; t++) initTrack(tracks[t]);
     var follows = document.querySelectorAll("[data-follow]");
     for (var f = 0; f < follows.length; f++) initFollow(follows[f]);
+    var meter = document.querySelector("[data-meter-lock]");
+    if (meter) initMeter(meter);
     var backs = document.querySelectorAll("a[data-back]");
     for (var b = 0; b < backs.length; b++) initBackLink(backs[b]);
     keepFolds();
@@ -505,7 +526,7 @@
     window.addEventListener("hashchange", openTarget);
   }
 
-  window.HemiscopeFiches = { initDeputyLookup: initDeputyLookup, initReport: initReport, initGroupPicker: initGroupPicker, initTrack: initTrack, initFollow: initFollow, initBackLink: initBackLink, openTarget: openTarget };
+  window.HemiscopeFiches = { initDeputyLookup: initDeputyLookup, initReport: initReport, initGroupPicker: initGroupPicker, initTrack: initTrack, initFollow: initFollow, initBackLink: initBackLink, initMeter: initMeter, openTarget: openTarget };
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", start);
   } else {

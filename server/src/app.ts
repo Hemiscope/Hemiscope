@@ -54,7 +54,8 @@ import { hearingList, openAgenda, parisToday } from "./agenda.ts";
 import { AGENDA_PAGE, withAgenda, withAgendaTeaser } from "./agenda-page.ts";
 import { withLatestVote } from "./home.ts";
 import { finalVoteNumber, isFinanceBill, TEXT_PAGE, withTextPage, type TextExtras } from "./text-page.ts";
-import { DEPUTY_PAGE, withDeputyPage } from "./deputy-page.ts";
+import { DEPUTY_THEME_MIN } from "./deputy-analysis.ts";
+import { deputyThemePath, DEPUTY_PAGE, withDeputyPage } from "./deputy-page.ts";
 import { BUDGET_PAGE, missionShare, withMissionPage, withMissionsIndex } from "./budget-page.ts";
 import { VOTE_PAGE, withVotePage } from "./vote-page.ts";
 import { votePath } from "./fiche-parts.ts";
@@ -258,6 +259,15 @@ async function verifyTurnstile(config: AppConfig, token: string, ip: string): Pr
     return false;
   }
 }
+
+// A theme of the lexicon (a domain or a theme), as the deputy's theme page names it.
+function themeInfo(analytics: Analytics, id: string): { id: string; label: string } | null {
+  const theme = analytics.meta.themes.find((item) => item.id === id);
+  return theme ? { id: theme.id, label: theme.label } : null;
+}
+
+// Query parameters of a sign-in or follow journey: the tool must handle them itself.
+const TOOL_JOURNEY = ["suivre", "verifie", "error", "connexion", "abonner"];
 
 type MeteredView = (analytics: Analytics, period: Period, c: Context) => Record<string, unknown> | null;
 
@@ -531,6 +541,26 @@ export async function createApp(config: AppConfig) {
       return { ...payload, markers };
     }),
   );
+
+  // A deputy page (or its theme page) opened in a browser: the same analysis as
+  // the tool's deputy view over the legislature, counted under the same key, so
+  // opening one after the other costs one analysis. fiches.js folds the page's
+  // analyses when this answers 429. Unknown deputies and themes cost nothing.
+  app.post("/api/meter", (c) => {
+    if (!sameOriginOrSafeGet(config, c.req.raw)) {
+      return c.json({ error: "forbidden" }, 403);
+    }
+    const id = c.req.query("depute") || "";
+    const theme = c.req.query("theme") || "";
+    const analytics = openAnalytics(config.analyticsPath);
+    if (c.req.query("from") || c.req.query("to")) {
+      return c.json({ error: "bad_request" }, 400);
+    }
+    if (analytics && (!analytics.isValidId(id) || !analytics.hasDeputyPage(id) || (theme && !themeInfo(analytics, theme)))) {
+      return c.json({ error: "not_found" }, 404);
+    }
+    return metered(c, "politician", id, () => ({}));
+  });
 
   app.get("/api/party/:id", (c) =>
     metered(c, "party", c.req.param("id"), (analytics, period) => analytics.party(c.req.param("id"), period)),
@@ -1331,27 +1361,39 @@ export async function createApp(config: AppConfig) {
 
   // Deputy pages: same rules as vote pages. Only public data: the follow
   // button's state is read by fiches.js from /api/follows, never cached.
-  function loadDeputy(id: string | null) {
+  function loadDeputy(id: string | null, themeId: string | null = null, withAnalysis = true) {
     const analytics = id ? openAnalytics(config.analyticsPath) : null;
     const bundle = bundleOrNull(config);
     const deputy = analytics && id ? analytics.deputyPage(id) : null;
-    const court = analytics && deputy ? analytics.courtMentionsOfDeputy(deputy.id, COURT_QUOTES_SHOWN) : null;
-    return { bundle, deputy, firstDate: analytics?.meta.firstDate || "", court };
+    const court = analytics && deputy && !themeId ? analytics.courtMentionsOfDeputy(deputy.id, COURT_QUOTES_SHOWN) : null;
+    const theme = analytics && themeId ? themeInfo(analytics, themeId) : null;
+    // The tool's analyses over the whole legislature, filtered by the theme if any.
+    const analysis = analytics && deputy && withAnalysis && (!themeId || theme)
+      ? analytics.politician(deputy.id, analytics.period(), theme?.id || "")
+      : null;
+    const themeLabel = (key: string) => (analytics ? themeInfo(analytics, key)?.label : "") || key;
+    return { bundle, deputy, firstDate: analytics?.meta.firstDate || "", court, extras: { analysis, theme, themeLabel } };
   }
   let deputyPageTemplate: string | null = null;
-  function deputyPageResponse(id: string | null): Response {
-    const { bundle, deputy, firstDate, court } = loadDeputy(id);
+  function deputyPageResponse(id: string | null, themeId: string | null = null): Response {
+    const { bundle, deputy, firstDate, court, extras } = loadDeputy(id, themeId);
+    // An unknown theme is a missing page, like an unknown deputy.
+    const found = Boolean(deputy && (!themeId || extras.theme));
     deputyPageTemplate ??= withSiteChrome(readFileSync(path.join(config.dashboardDir, DEPUTY_PAGE), "utf8"), sitePageOf(DEPUTY_PAGE, new URLSearchParams()), true, hasBudget());
-    return new Response(withDeputyPage(deputyPageTemplate, deputy, bundle, config.baseURL, firstDate, court), {
-      status: deputy ? 200 : 404,
+    return new Response(withDeputyPage(deputyPageTemplate, found ? deputy : null, bundle, config.baseURL, firstDate, court, extras), {
+      status: found ? 200 : 404,
       headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
     });
   }
-  app.get("/depute/:file{[a-z0-9-]{3,80}\\.md}", (c) => {
-    const { bundle, deputy, firstDate, court } = loadDeputy(withoutMd(c.req.param("file")));
-    return markdownResponse(deputy ? deputyMarkdown(deputy, { baseURL: config.baseURL, bundle, firstDate, court }) : null);
-  });
+  function deputyMarkdownResponse(id: string, themeId: string | null): Response {
+    const { bundle, deputy, firstDate, court, extras } = loadDeputy(id, themeId);
+    const found = deputy && (!themeId || extras.theme);
+    return markdownResponse(found ? deputyMarkdown(deputy, { baseURL: config.baseURL, bundle, firstDate, court, ...extras }) : null);
+  }
+  app.get("/depute/:file{[a-z0-9-]{3,80}\\.md}", (c) => deputyMarkdownResponse(withoutMd(c.req.param("file")), null));
   app.get("/depute/:id{[a-z0-9-]{3,80}}", (c) => deputyPageResponse(c.req.param("id")));
+  app.get("/depute/:id{[a-z0-9-]{3,80}}/theme/:file{[a-z-]{2,40}\\.md}", (c) => deputyMarkdownResponse(c.req.param("id"), withoutMd(c.req.param("file"))));
+  app.get("/depute/:id{[a-z0-9-]{3,80}}/theme/:theme{[a-z-]{2,40}}", (c) => deputyPageResponse(c.req.param("id"), c.req.param("theme")));
   app.get("/depute/*", () => deputyPageResponse(null));
   app.get("/depute", () => deputyPageResponse(null));
 
@@ -1400,7 +1442,7 @@ export async function createApp(config: AppConfig) {
       const lastmod = analytics?.meta.lastDate || "";
       const paths = kind === "budget"
         ? budgetSitemapPaths(analytics ? analytics.missions().filter((mission) => analytics.missionPage(mission.slug)?.indexable).map((mission) => mission.slug) : null, Boolean(analytics?.budgetShares() || analytics?.publicMoney()))
-        : sitemapPaths(kind, kind === "pages" ? null : analytics?.indexableFiches() || null);
+        : sitemapPaths(kind, kind === "pages" || !analytics ? null : { ...analytics.indexableFiches(), deputyThemes: kind === "deputes" ? analytics.deputyThemePages(DEPUTY_THEME_MIN) : [] });
       return textResponse(sitemapPart(kind, config.baseURL, paths.map((path) => ({ path, lastmod }))), "application/xml; charset=utf-8");
     });
   }
@@ -1433,6 +1475,15 @@ export async function createApp(config: AppConfig) {
       }
       if (relative === "index.html" || relative === LANDING_PAGE) {
         const analytics = openAnalytics(config.analyticsPath);
+        // The deputy's page is the deputy's home: a link to the tool's deputy view
+        // moves there for good, unless the tool has a sign-in or follow to finish.
+        const deputyId = query.get("depute") || "";
+        if (analytics && deputyId && !TOOL_JOURNEY.some((key) => query.has(key)) && analytics.isValidId(deputyId) && analytics.hasDeputyPage(deputyId)) {
+          const theme = themeInfo(analytics, query.get("theme") || "");
+          // Campaign tags follow, so the visit is still counted (on the fiche).
+          const tags = new URLSearchParams([...query].filter(([key]) => key.startsWith("utm_"))).toString();
+          return moved(`${theme ? deputyThemePath(deputyId, theme.id) : `/depute/${encodeURIComponent(deputyId)}`}${tags ? `?${tags}` : ""}`);
+        }
         const bundle = bundleOrNull(config);
         const target = shareTarget(query, bundle, analytics);
         const canonical = ficheCanonical(config.baseURL, query, analytics, bundle?.partyOrder || []);

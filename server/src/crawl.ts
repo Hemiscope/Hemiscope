@@ -45,7 +45,7 @@ export function sitemapPart(kind: SitemapKind, origin: string, urls: Array<{ pat
 // The paths of one part of the sitemap, from the indexable fiches.
 export function sitemapPaths(
   kind: SitemapKind,
-  fiches: { deputes: string[]; textes: string[]; scrutins: Array<{ number: number; home: string | null }> } | null,
+  fiches: { deputes: string[]; textes: string[]; scrutins: Array<{ number: number; home: string | null }>; deputyThemes?: Array<{ id: string; theme: string }> } | null,
 ): string[] {
   if (kind === "pages") {
     return SITEMAP_PAGES;
@@ -54,7 +54,12 @@ export function sitemapPaths(
     return [];
   }
   if (kind === "deputes") {
-    return fiches.deputes.filter((id) => DEPUTY_ID.test(id)).map((id) => `/depute/${id}`);
+    const themes = new Map<string, string[]>();
+    for (const row of fiches.deputyThemes || []) {
+      if (DEPUTY_ID.test(row.id) && /^[a-z-]{2,40}$/.test(row.theme)) themes.set(row.id, [...(themes.get(row.id) || []), row.theme]);
+    }
+    return fiches.deputes.filter((id) => DEPUTY_ID.test(id))
+      .flatMap((id) => [`/depute/${id}`, ...(themes.get(id) || []).map((theme) => `/depute/${id}/theme/${theme}`)]);
   }
   if (kind === "textes") {
     return fiches.textes.filter((uid) => DOSSIER_UID.test(uid)).map((uid) => `/texte/${uid}`);

@@ -56,6 +56,7 @@ export function edgeMaxAge(pathname: string, query: URLSearchParams): number {
     /^\/texte\/DL[A-Z0-9]{2,30}(?:\.md)?$/.test(pathname) ||
     /^\/texte\/DL[A-Z0-9]{2,30}\/scrutin\/[0-9]{1,6}(?:\.md)?$/.test(pathname) ||
     /^\/depute\/[a-z0-9-]{3,80}(?:\.md)?$/.test(pathname) ||
+    /^\/depute\/[a-z0-9-]{3,80}\/theme\/[a-z-]{2,40}(?:\.md)?$/.test(pathname) ||
     /^\/budget\/[a-z0-9-]{2,80}$/.test(pathname) ||
     /^\/sitemap-(?:pages|deputes|textes|scrutins|budget)\.xml$/.test(pathname)
   ) {

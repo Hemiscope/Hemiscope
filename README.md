@@ -282,13 +282,23 @@ Open http://127.0.0.1:8000.
   `/texte/<uid>` (a legislative dossier: authors, journey between the two
   chambers, AI description when there is one, votes of each reading, what each
   group said) and `/depute/<id>` (a deputy: seat, three activity markers,
-  topics, final votes, votes against the group, latest speeches, « Suivre »).
+  topics, final votes, votes against the group, latest speeches, « Suivre »,
+  then the tool's analyses: vote announcements, key votes missed, whole
+  speeches, « En séance », distinctive words). `/depute/<id>/theme/<theme>`
+  is the same deputy on one theme, indexed from 5 speeches on it. The
+  analyses are in the HTML for everyone and declared as metered content in
+  the JSON-LD; in the browser `fiches.js` calls `POST /api/meter`, which
+  counts one free analysis under the tool's key and folds them once the free
+  analyses are used up.
   An unknown or malformed id answers 404 with the site's « not found » page.
   A fiche that only repeats the official source is `noindex, follow`. The
   dashboard's vote cards, text cards and deputy detail,
   the home page's latest vote and the agenda's texts link to them; the older
-  `/hemicycle?scrutin=N` and `/hemicycle?depute=<id>` addresses keep working
-  and name the fiche as their canonical address when it exists.
+  `/hemicycle?scrutin=N` address keeps working and names the fiche as its
+  canonical address when it exists. `/hemicycle?depute=<id>[&theme=<t>]` (or
+  `/?depute=`) moves for good (301) to the deputy page, campaign tags kept,
+  except during a sign-in or follow (`suivre`, `verifie`, `error`,
+  `connexion`, `abonner`).
 - Budget pages, also rendered from `analytics.sqlite`, free and kept a day at the edge: `/budget` (« Où vont
   1 000 € de dépenses de l'État »: the general budget's payment credits of the most recent file, the finance
   bill as the Government proposed it or the voted finance law when that file is available, the page saying
