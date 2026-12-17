@@ -356,10 +356,12 @@ test("/ is the home page unless the link carries dashboard parameters", async ()
   assert.doesNotMatch(home, /analyses gratuites/);
 
   assert.ok(isHome(await (await request("/?utm_source=x&utm_campaign=y")).text()), "campaign tags alone");
-  for (const path of ["/hemicycle", `/?depute=${BOB}`, `/?depute=${BOB}&suivre=${BOB}`, "/?verifie=1", "/?groupe=RN&utm_source=x"]) {
+  for (const path of ["/hemicycle", `/?depute=${BOB}&suivre=${BOB}`, "/?verifie=1", "/?groupe=RN&utm_source=x"]) {
     assert.ok(isDashboard(await (await request(path)).text()), path);
   }
-  const shared = await (await request(`/hemicycle?depute=${BOB}`)).text();
+  // A deputy link moves to the deputy's page (deputy-analysis.test.ts).
+  assert.equal((await request(`/?depute=${BOB}`, { redirect: "manual" })).status, 301);
+  const shared = await (await request(`/hemicycle?depute=${BOB}&suivre=${BOB}`)).text();
   assert.match(shared, /<title>Ce que dit Bob/);
 });
 

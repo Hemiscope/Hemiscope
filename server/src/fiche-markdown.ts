@@ -7,6 +7,7 @@
 import type { DeputyPage, DeputyVote, DossierPage, VotePage } from "./analytics.ts";
 import type { CourtMention } from "./budget-data.ts";
 import type { DashboardBundle } from "./data.ts";
+import { analysisMarkdown, themeLead, type DeputyAnalysis, type ThemeInfo } from "./deputy-analysis.ts";
 import {
   ACTIVITY_LEAD, activityTexts, bundled, DEPUTY_COURT_TITLE, DEPUTY_QUESTIONS, deputyCourtLead, deviationsLead, hasDeputyCourt, type DeputyCourt, displayName, groupPosition, officialUrl, percent, seatLayout,
   talkTexts, voiceOf,
@@ -456,8 +457,19 @@ function deputyVoteLine(baseURL: string, vote: DeputyVote & { adopted?: boolean 
   return `- ${link(vote.label, `${baseURL}/scrutin/${vote.number}`)} : ${label} ; groupe : ${groupPosition(vote.group)} ; ${isDay(vote.date) ? frenchDate(vote.date) : ""}${outcomeText}`;
 }
 
-export function deputyMarkdown(page: DeputyPage, context: MarkdownContext & { firstDate?: string; court?: DeputyCourt }): string {
+type DeputyMarkdownContext = MarkdownContext & {
+  firstDate?: string;
+  court?: DeputyCourt;
+  analysis?: DeputyAnalysis | null;
+  theme?: ThemeInfo | null;
+  themeLabel?: (id: string) => string;
+};
+
+export function deputyMarkdown(page: DeputyPage, context: DeputyMarkdownContext): string {
   const { baseURL, bundle } = context;
+  const analysis = context.analysis || null;
+  const themeLabel = context.themeLabel || ((id: string) => id);
+  if (context.theme && analysis) return deputyThemeMarkdown(page, { ...context, analysis, theme: context.theme, themeLabel });
   const parties = partiesOf(bundle);
   const voice = voiceOf(page.name);
   const mandate = bundled(page, bundle);
@@ -484,7 +496,7 @@ export function deputyMarkdown(page: DeputyPage, context: MarkdownContext & { fi
     ? [
       `## Les sujets dont ${voice.pronoun} parle le plus`,
       `Part de ses ${speeches} prises de parole qui touchent chaque thème. Une intervention peut en toucher plusieurs.`,
-      table(["Thème", "Interventions", "Part"], page.topics.map((topic) => [markdownText(topic.label), String(topic.speeches), `${percent(topic.share)} %`])),
+      table(["Thème", "Interventions", "Part"], page.topics.map((topic) => [link(topic.label, `${baseURL}/depute/${encodeURIComponent(page.id)}/theme/${encodeURIComponent(topic.id)}`), String(topic.speeches), `${percent(topic.share)} %`])),
       `[Comment un discours est rattaché à un thème](${baseURL}/methode#themes-discours)`,
     ].join("\n\n")
     : "";
@@ -495,7 +507,6 @@ export function deputyMarkdown(page: DeputyPage, context: MarkdownContext & { fi
       "## Ses votes sur les textes importants",
       "Les derniers votes sur l'ensemble d'un texte, avec la position de son groupe.",
       page.finalVotes.map((vote) => deputyVoteLine(baseURL, vote)).join("\n"),
-      link("Tous ses votes", `${baseURL}/hemicycle?depute=${encodeURIComponent(page.id)}`),
     );
   }
   if (page.deviations.comparable) {
@@ -540,12 +551,40 @@ export function deputyMarkdown(page: DeputyPage, context: MarkdownContext & { fi
     activitySection,
     topics,
     blocks.join("\n\n"),
+    analysis ? analysisMarkdown(analysis, voice, null, themeLabel, baseURL).join("\n") : "",
     talks,
     hasDeputyCourt(context.court || null)
       ? [`## ${DEPUTY_COURT_TITLE}`, deputyCourtLead(context.court!), `${COURT_METHOD} [Notre méthode](${baseURL}/methode)`,
         ...context.court!.items.map((item) => courtQuoteMarkdown(item, false))].join("\n\n")
       : "",
     ["## Lire ces chiffres sans se tromper", ...DEPUTY_QUESTIONS.map(([question, answer]) => `### ${question}\n\n${answer}`)].join("\n\n"),
+    sources(lines, canonical),
+  ]);
+}
+
+// The deputy's page on one theme: her or his share of speech, announcements,
+// votes and speeches on the theme, as on /depute/<id>/theme/<theme>.
+function deputyThemeMarkdown(
+  page: DeputyPage,
+  context: DeputyMarkdownContext & { analysis: DeputyAnalysis; theme: ThemeInfo; themeLabel: (id: string) => string },
+): string {
+  const { baseURL, analysis, theme } = context;
+  const voice = voiceOf(page.name);
+  const name = displayName(page.name);
+  const canonical = `${baseURL}/depute/${encodeURIComponent(page.id)}/theme/${encodeURIComponent(theme.id)}`;
+  const lines = [
+    `Votes : scrutins publics de l'Assemblée nationale. Prises de parole : comptes rendus des séances publiques. Mandat et circonscription : ${link("fiche officielle", officialUrl(page))}.`,
+  ];
+  if (isDay(page.dataDate)) lines.push(`Données arrêtées au ${frenchDate(page.dataDate)}.`);
+  return document([
+    `# ${markdownText(name)}`,
+    reference(canonical),
+    `## Sur « ${markdownText(theme.label)} »`,
+    themeLead(analysis, theme, voice),
+    link("Sa fiche à l'Assemblée", officialUrl(page)),
+    link("Toute sa fiche", `${baseURL}/depute/${encodeURIComponent(page.id)}`),
+    link("Comment un discours est rattaché à un thème", `${baseURL}/methode#themes-discours`),
+    analysisMarkdown(analysis, voice, theme, context.themeLabel, baseURL).join("\n"),
     sources(lines, canonical),
   ]);
 }

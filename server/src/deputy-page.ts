@@ -6,6 +6,7 @@ import {
 } from "./fiche-parts.ts";
 import type { CourtMention } from "./budget-data.ts";
 import { escapeHtml } from "./mailer.ts";
+import { ANALYSIS_SELECTOR, analysisSections, DEPUTY_THEME_MIN, themeSection, themeShare, type DeputyAnalysis, type ThemeInfo } from "./deputy-analysis.ts";
 import { COURT_METHOD, courtQuote } from "./text-page.ts";
 import { chamberMembers, constituencies, constituencyLabel, groupDot, inWords, mark, partiesOf, partyOf, type Party } from "./vote-page.ts";
 
@@ -169,7 +170,7 @@ function seatFigure(page: DeputyPage, bundle: DashboardBundle | null, parties: M
       </figure>`;
 }
 
-function hero(page: DeputyPage, bundle: DashboardBundle | null, parties: Map<string, Party>, voice: Voice, mandate: Bundled): string {
+function hero(page: DeputyPage, bundle: DashboardBundle | null, parties: Map<string, Party>, voice: Voice, mandate: Bundled, theme: ThemeInfo | null = null): string {
   const name = displayName(page.name);
   const party = partyOf(parties, page.party);
   const former = mandate.current ? "" : `<div class="fhero__tags"><span class="tag tag--line">${voice.former}</span></div>`;
@@ -189,7 +190,9 @@ function hero(page: DeputyPage, bundle: DashboardBundle | null, parties: Map<str
   return `<section class="fhero fhero--nuit dhero" data-theme="nuit" aria-labelledby="h-dep">
     <div class="wrap fhero__in dhero__grid">
       <div>
-        <nav class="crumb" aria-label="Fil d'Ariane"><a href="/">Accueil</a>${icon("chev")}<a href="/hemicycle?onglet=depute">Député·es</a>${icon("chev")}<span class="crumb__x" aria-current="page">${escapeHtml(name)}</span></nav>
+        <nav class="crumb" aria-label="Fil d'Ariane"><a href="/">Accueil</a>${icon("chev")}<a href="/hemicycle?onglet=depute">Député·es</a>${icon("chev")}${theme
+          ? `<a href="/depute/${encodeURIComponent(page.id)}">${escapeHtml(name)}</a>${icon("chev")}<span class="crumb__x" aria-current="page">${escapeHtml(theme.label)}</span>`
+          : `<span class="crumb__x" aria-current="page">${escapeHtml(name)}</span>`}</nav>
         ${former}
         <h1 id="h-dep">${escapeHtml(name)}</h1>
         <div class="dhero__who">
@@ -274,13 +277,13 @@ function activitySection(page: DeputyPage, voice: Voice, firstDate: string): str
 function topicsSection(page: DeputyPage, voice: Voice): string {
   if (!page.topics.length) return "";
   const rows = page.topics.map((topic) =>
-    `<div class="tp"><b>${escapeHtml(topic.label)}</b><span>${plural(topic.speeches, "intervention", "interventions")}, ${percent(topic.share)} %</span>`
+    `<div class="tp"><b><a href="${deputyThemePath(page.id, topic.id)}">${escapeHtml(topic.label)}</a></b><span>${plural(topic.speeches, "intervention", "interventions")}, ${percent(topic.share)} %</span>`
     + `<div class="tbar" aria-hidden="true"><svg><rect width="${percent(topic.share)}%" height="100%" rx="7" fill="url(#tgrad)"/></svg></div></div>`);
   return `<section class="fsec" aria-labelledby="h-topics">
     <div class="wrap">
       <div class="fsec__head">
         <h2 class="h2" id="h-topics">Les sujets dont ${voice.pronoun} <span class="hl">parle le plus</span></h2>
-        <p class="lead">Part de ses ${page.activity.speeches} prises de parole qui touchent chaque thème. Une intervention peut en toucher plusieurs.</p>
+        <p class="lead">Part de ses ${page.activity.speeches} prises de parole qui touchent chaque thème. Une intervention peut en toucher plusieurs. Chaque thème ouvre ce qu'${voice.pronoun} en a dit et voté.</p>
       </div>
       <div class="topics">${rows.join("")}</div>
       <p class="u-mt-6"><a class="more" href="/methode#themes-discours">Comment un discours est rattaché à un thème${icon("arrow")}</a></p>
@@ -329,7 +332,6 @@ function votesSection(page: DeputyPage, voice: Voice): string {
         <h2 class="h2" id="h-votes">Ses votes sur les textes importants</h2>
         <p class="lead">Les derniers votes sur l'ensemble d'un texte, avec la position de son groupe.</p>
         <ol class="vlist panel u-mt-6">${page.finalVotes.map(voteRow).join("")}</ol>
-        <p class="u-mt-4"><a class="more" href="/hemicycle?depute=${encodeURIComponent(page.id)}">Tous ses votes${icon("chev")}</a></p>
       </div>`
     : "";
   const { comparable, latest } = page.deviations;
@@ -449,11 +451,37 @@ function gradientSprite(): string {
     + "</defs></svg>";
 }
 
+export function deputyThemePath(id: string, theme: string): string {
+  return `/depute/${encodeURIComponent(id)}/theme/${encodeURIComponent(theme)}`;
+}
+
+export type DeputyExtras = {
+  firstDate?: string;
+  court?: DeputyCourt;
+  // The tool's analyses over the legislature (Analytics.politician), filtered by `theme` if any.
+  analysis?: DeputyAnalysis | null;
+  theme?: ThemeInfo | null;
+  themeLabel?: (id: string) => string;
+};
+
 // firstDate: the first day of the data (analytics meta), for « depuis <mois année> ».
-export function renderDeputyPage(page: DeputyPage, bundle: DashboardBundle | null, firstDate = "", court: DeputyCourt = null): string {
+export function renderDeputyPage(page: DeputyPage, bundle: DashboardBundle | null, firstDate = "", court: DeputyCourt = null, extras: DeputyExtras = {}): string {
   const parties = partiesOf(bundle);
   const voice = voiceOf(page.name);
   const mandate = bundled(page, bundle);
+  const { analysis = null, theme = null } = extras;
+  const label = extras.themeLabel || ((id: string) => id);
+  const analyses = analysis ? analysisSections(analysis, voice, theme, label, page.id) : "";
+  if (theme && analysis) {
+    return [
+      voteSprite(),
+      iconSprite(ICONS),
+      hero(page, bundle, parties, voice, mandate, theme),
+      themeSection(analysis, theme, voice, page.id),
+      analyses,
+      sources(page),
+    ].filter(Boolean).join("\n");
+  }
   return [
     voteSprite(),
     iconSprite(ICONS),
@@ -462,11 +490,17 @@ export function renderDeputyPage(page: DeputyPage, bundle: DashboardBundle | nul
     activitySection(page, voice, firstDate),
     topicsSection(page, voice),
     votesSection(page, voice),
+    analyses,
     talksSection(page),
     courtSection(court),
     explainSection(),
     sources(page),
   ].filter(Boolean).join("\n");
+}
+
+// The theme page is indexed when the deputy's page is and she or he spoke enough on it.
+export function themeIndexable(page: DeputyPage, analysis: DeputyAnalysis, theme: ThemeInfo): boolean {
+  return page.indexable && themeShare(analysis, theme.id).speeches >= DEPUTY_THEME_MIN;
 }
 
 function description(page: DeputyPage, bundle: DashboardBundle | null, parties: Map<string, Party>): string {
@@ -480,21 +514,23 @@ function description(page: DeputyPage, bundle: DashboardBundle | null, parties: 
 }
 
 export function withDeputyPage(
-  html: string, page: DeputyPage | null, bundle: DashboardBundle | null, baseURL: string, firstDate = "", court: DeputyCourt = null,
+  html: string, page: DeputyPage | null, bundle: DashboardBundle | null, baseURL: string, firstDate = "", court: DeputyCourt = null, extras: DeputyExtras = {},
 ): string {
-  if (!page) {
+  const { analysis = null, theme = null } = extras;
+  if (!page || (theme && !analysis)) {
     const head = '<title>Fiche introuvable · Hemiscope</title>\n    <meta name="robots" content="noindex" />';
     return html.replace(HEAD_SLOT, head).replace(FICHE_SLOT, notFoundPage());
   }
   const parties = partiesOf(bundle);
   const party = partyOf(parties, page.party);
   const name = displayName(page.name);
-  const canonical = `${baseURL}/depute/${encodeURIComponent(page.id)}`;
+  const home = `${baseURL}/depute/${encodeURIComponent(page.id)}`;
+  const canonical = theme ? `${baseURL}${deputyThemePath(page.id, theme.id)}` : home;
   const person = {
     "@context": "https://schema.org",
     "@type": "Person",
     name,
-    url: canonical,
+    url: home,
     // A former deputy is named as on the page header, agreed with the name.
     jobTitle: bundled(page, bundle).current ? "Député·e" : voiceOf(page.name).former,
     memberOf: [
@@ -503,21 +539,38 @@ export function withDeputyPage(
     ],
     sameAs: officialUrl(page),
   };
+  const title = theme ? `Ce que dit ${name} sur « ${theme.label} » à l'Assemblée nationale` : deputyTitle(page);
+  // Metered analyses: in the HTML for everyone, declared as such (Google's
+  // structured data for subscription and paywalled content), never cloaked.
+  const webPage = analysis
+    ? {
+      "@context": "https://schema.org",
+      "@type": "WebPage",
+      name: title,
+      url: canonical,
+      isAccessibleForFree: false,
+      hasPart: { "@type": "WebPageElement", isAccessibleForFree: false, cssSelector: ANALYSIS_SELECTOR },
+    }
+    : null;
+  const crumbs: Array<[string, string]> = [
+    ["Accueil", `${baseURL}/`],
+    ["Député·es", `${baseURL}/hemicycle?onglet=depute`],
+    [name, home],
+  ];
+  if (theme) crumbs.push([theme.label, canonical]);
   const head = pageHead({
-    title: deputyTitle(page),
-    description: description(page, bundle, parties),
+    title,
+    description: theme && analysis ? themeDescription(page, analysis, theme, party) : description(page, bundle, parties),
     canonical,
-    index: page.indexable,
+    index: theme && analysis ? themeIndexable(page, analysis, theme) : page.indexable,
     markdown: `${canonical}.md`,
     image: `${baseURL}/og/depute/${encodeURIComponent(page.id)}.png`,
-    jsonLd: [
-      breadcrumbLd([
-        ["Accueil", `${baseURL}/`],
-        ["Député·es", `${baseURL}/hemicycle?onglet=depute`],
-        [name, canonical],
-      ]),
-      person,
-    ],
+    jsonLd: [breadcrumbLd(crumbs), person, ...(webPage ? [webPage] : [])],
   });
-  return html.replace(HEAD_SLOT, head).replace(FICHE_SLOT, renderDeputyPage(page, bundle, firstDate, court));
+  return html.replace(HEAD_SLOT, head).replace(FICHE_SLOT, renderDeputyPage(page, bundle, firstDate, court, extras));
+}
+
+function themeDescription(page: DeputyPage, analysis: DeputyAnalysis, theme: ThemeInfo, party: Party): string {
+  const { speeches } = themeShare(analysis, theme.id);
+  return `${displayName(page.name)} (${party.label}) sur « ${theme.label} » : ${plural(speeches, "intervention", "interventions")} en séance, ses annonces de vote et ses votes sur les textes du thème, depuis les données officielles de l'Assemblée nationale.`;
 }

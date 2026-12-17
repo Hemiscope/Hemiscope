@@ -20,6 +20,8 @@ const FICHES = [
   "/texte/DLR5L17N10",
   "/depute/m-alice-0--lfi-nfp",
   "/depute/m-bob--rn",
+  "/depute/m-bob--rn/theme/securite",
+  "/depute/m-alice-0--lfi-nfp/theme/fin-de-vie",
 ];
 
 function decodeHtml(text: string): string {

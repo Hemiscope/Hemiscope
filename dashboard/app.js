@@ -383,11 +383,22 @@ function canFollow(person) {
 
 // The deputy's own page: only a deputy with a public vote or a speech has one
 // (the server answers 404 otherwise), never a minister or an unnamed speaker.
+function hasDeputyFiche(person) {
+  return Boolean(person) && !isOtherParty(person.party) && Boolean(person.acteurId) && (person.speechCount > 0 || Boolean(person.votedFrom));
+}
+
+// The deputy's page is the deputy's home (2026-12-17): the tool's analyses
+// live there, on the theme page when a theme is chosen.
+function deputyFichePath(person, themeId = state.themeId) {
+  const base = `/depute/${encodeURIComponent(person.id)}`;
+  return themeId && themeMap.has(themeId) ? `${base}/theme/${encodeURIComponent(themeId)}` : base;
+}
+
 function deputyFicheLink(person) {
-  if (!person || isOtherParty(person.party) || !person.acteurId || !(person.speechCount > 0 || person.votedFrom)) {
+  if (!hasDeputyFiche(person)) {
     return "";
   }
-  return `<a class="share-button fiche-link" href="/depute/${encodeURIComponent(person.id)}">Voir la fiche</a>`;
+  return `<a class="share-button fiche-link" href="${deputyFichePath(person)}">Voir la fiche</a>`;
 }
 
 function followButton(person) {
@@ -4056,6 +4067,10 @@ function selectPolitician(personId, openDialog = true) {
   if (!person) {
     return;
   }
+  if (hasDeputyFiche(person)) {
+    window.location.href = deputyFichePath(person);
+    return;
+  }
   state.selectedId = person.id;
   state.tab = "depute";
   if (isOtherParty(person.party)) {
@@ -4613,6 +4628,7 @@ async function boot() {
     return;
   }
   const pendingFollow = new URLSearchParams(window.location.search).get("suivre");
+  const signingIn = new URLSearchParams(window.location.search).has("connexion");
   const pendingTheme = new URLSearchParams(window.location.search).get("abonner");
   readUrl();
   commit();
@@ -4634,6 +4650,10 @@ async function boot() {
   // now, the emailed link keeps ?suivre= (readUrl has already dropped it).
   if (pendingFollow && !Gate.state.session && politiciansById.has(pendingFollow)) {
     askToFollow(pendingFollow);
+  } else if (!signingIn && hasDeputyFiche(politiciansById.get(state.selectedId))) {
+    // Back signed in (or followed): the deputy's page is where the analyses are.
+    window.location.replace(deputyFichePath(politiciansById.get(state.selectedId)));
+    return;
   }
   // Same for « S'abonner » on a theme: the consent is asked here, once signed in.
   if (pendingTheme && canFollowTheme(pendingTheme) && !themeFollows.ids.has(pendingTheme)) {

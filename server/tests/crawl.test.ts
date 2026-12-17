@@ -128,10 +128,10 @@ test("a shared /hemicycle link names the fiche as canonical", async () => {
     const html = await (await request(path)).text();
     return (/<link rel="canonical" href="([^"]*)" \/>/.exec(html) || ["", ""])[1];
   };
-  assert.equal(await canonical(`/hemicycle?depute=${ALICE}`), `${ORIGIN}/depute/${ALICE}`);
-  assert.equal(await canonical(`/hemicycle?depute=${ALICE}&onglet=votes`), `${ORIGIN}/depute/${ALICE}`);
+  // A deputy link moves to the fiche (deputy-analysis.test.ts); during a follow, the canonical names it.
+  assert.equal(await canonical(`/hemicycle?depute=${ALICE}&suivre=${ALICE}`), `${ORIGIN}/depute/${ALICE}`);
+  assert.equal(await canonical(`/?depute=${ALICE}&suivre=${ALICE}`), `${ORIGIN}/depute/${ALICE}`);
   assert.equal(await canonical("/hemicycle?scrutin=105"), `${ORIGIN}/scrutin/105`);
-  assert.equal(await canonical(`/?depute=${ALICE}`), `${ORIGIN}/depute/${ALICE}`);
   // No fiche: the current canonical stays.
   assert.equal(await canonical("/hemicycle?scrutin=999999"), `${ORIGIN}/`);
   assert.equal(await canonical("/hemicycle?depute=mme-carla--gouv"), `${ORIGIN}/?depute=mme-carla--gouv`);
@@ -141,7 +141,7 @@ test("a shared /hemicycle link names the fiche as canonical", async () => {
   const plain = await noscript("/hemicycle");
   assert.match(plain, /href="\/agenda"/);
   assert.match(plain, /href="\/sitemap\.xml"/);
-  assert.match(await noscript(`/hemicycle?depute=${ALICE}`), new RegExp(`href="/depute/${ALICE}"`));
+  assert.match(await noscript(`/hemicycle?depute=${ALICE}&suivre=${ALICE}`), new RegExp(`href="/depute/${ALICE}"`));
   assert.match(await noscript("/hemicycle?scrutin=105"), /href="\/scrutin\/105"/);
 });
 
