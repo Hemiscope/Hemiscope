@@ -9,6 +9,8 @@
   a meeting the Assembly removes does not linger as a stale extracted file.
 - Amendments (about 380 MB zipped) and the written, government and oral
   questions: also kept as ZIPs, read directly by the parsers.
+- Petitions: the weekly survey data.gouv.fr (DINUM) makes of the Assemblée's
+  official petition platform, a CSV under the Licence Ouverte 2.0 (petitions.py).
 """
 
 from __future__ import annotations
@@ -19,9 +21,9 @@ import zipfile
 from pathlib import Path
 
 try:
-    from scripts._fetch import download_zip  # python -m scripts.download_open_data
+    from scripts._fetch import download_csv, download_zip  # python -m scripts.download_open_data
 except ModuleNotFoundError:
-    from _fetch import download_zip  # python scripts/download_open_data.py
+    from _fetch import download_csv, download_zip  # python scripts/download_open_data.py
 
 
 BASE_URL = "https://data.assemblee-nationale.fr/static/openData/repository/17"
@@ -36,6 +38,13 @@ DATASETS = {
     "questions_gouvernement": f"{BASE_URL}/questions/questions_gouvernement/Questions_gouvernement.json.zip",
     "questions_orales": f"{BASE_URL}/questions/questions_orales_sans_debat/Questions_orales_sans_debat.json.zip",
 }
+# Plain CSV files: (url, header the file must start with). Written as <name>.csv.
+CSV_FILES = {
+    "petitions": (
+        "https://data-pipeline-open.s3.sbg.io.cloud.ovh.net/an_petitions/petitions.csv",
+        "titre;description;date_publication;nb_votes;statut;date_limite_vote;commission;legislature",
+    ),
+}
 ARCHIVE_ONLY = {"agenda", "amendements", "questions_ecrites", "questions_gouvernement", "questions_orales"}
 DEFAULT_OUT_DIR = Path("data/raw/opendata")
 
@@ -43,7 +52,7 @@ DEFAULT_OUT_DIR = Path("data/raw/opendata")
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
-    parser.add_argument("--only", choices=sorted(DATASETS), nargs="*")
+    parser.add_argument("--only", choices=sorted([*DATASETS, *CSV_FILES]), nargs="*")
     parser.add_argument("--force", action="store_true")
     return parser.parse_args()
 
@@ -72,7 +81,15 @@ def extract(archive: Path, target: Path, force: bool) -> None:
 
 def main() -> int:
     args = parse_args()
-    for name in args.only or sorted(DATASETS):
+    for name in args.only or sorted([*DATASETS, *CSV_FILES]):
+        if name in CSV_FILES:
+            url, header = CSV_FILES[name]
+            target = args.out_dir / f"{name}.csv"
+            if target.exists() and not args.force:
+                print(f"[skip] {target}")
+            else:
+                download_csv(url, target, header=header)
+            continue
         archive = args.out_dir / f"{name}.json.zip"
         download(DATASETS[name], archive, args.force)
         if name not in ARCHIVE_ONLY:

@@ -1471,6 +1471,18 @@ span.swatch.vote-mark.vote-abstention {
   line-height: 1.4;
 }
 
+/* Petitions filed with the committee of a domain (theme panel): official order, no status */
+.petition-list {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+}
+
+.petition-list li {
+  padding: 8px 0;
+  border-top: 1px solid var(--border-subtle);
+}
+
 .detail-dialog {
   width: min(760px, calc(100vw - 28px));
   max-height: min(780px, calc(100vh - 28px));

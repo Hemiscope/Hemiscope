@@ -1,4 +1,4 @@
-import type { DossierPage, DossierStep, ProcedureFacts, ReadingVote, VoteKind, VotePage } from "./analytics.ts";
+import type { DossierPage, DossierStep, PetitionList, ProcedureFacts, ReadingVote, VoteKind, VotePage } from "./analytics.ts";
 import { amendmentListed } from "./amendment-parts.ts";
 import type { DashboardBundle } from "./data.ts";
 import {
@@ -6,6 +6,7 @@ import {
   homeOf, sourcesSection, votePath, voteSprite, type Seat,
 } from "./fiche-parts.ts";
 import type { CourtMention } from "./budget-data.ts";
+import { petitionsSection } from "./petitions.ts";
 import { factHtml, termButton, textTerms } from "./glossary.ts";
 import { escapeHtml } from "./mailer.ts";
 import {
@@ -524,6 +525,8 @@ export type TextExtras = {
   procedure?: ProcedureFacts | null;
   court?: { total: number; items: CourtMention[]; amendments: number } | null;
   missions?: Array<{ slug: string; label: string }> | null;
+  // The petitions filed with the committee of the text's domain (petitions.ts), once published.
+  petitions?: PetitionList | null;
 };
 
 // An initial finance bill (not an amending, end-of-management, approval or social security bill) votes the credits of the budget's missions.
@@ -653,6 +656,7 @@ export function renderTextPage(page: DossierPage, bundle: DashboardBundle | null
     groupsSection(page, bundle, parties, vote),
     debateSection(page, parties),
     courtSection(extras.court, parties),
+    petitionsSection(extras.petitions ?? null),
     sources(page),
   ].filter(Boolean).join("\n");
 }

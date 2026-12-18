@@ -422,6 +422,10 @@ button.linklike { display: inline; padding: 0; border: 0; background: none; font
 .debate__list .cite { background: var(--bg-surface); border-radius: 20px; padding: 18px 20px; border: 1px solid var(--border-subtle); }
 .debate__list .cite figcaption .tag { min-height: 24px; font-size: 12px; margin-right: 6px; }
 
+/* Petitions filed with the text's committee (text page): official order, no status */
+.petitions { display: grid; gap: 0; list-style: none; margin: 0; padding: 0; }
+.petitions li { padding: 12px 0; border-top: 1px solid var(--border-subtle); }
+
 /* Missions of a finance bill (text page): links to the budget pages, official order */
 .missions { display: grid; gap: 0 32px; }
 .missions li { padding: 10px 0; border-top: 1px solid var(--border-subtle); }

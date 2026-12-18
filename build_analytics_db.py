@@ -43,6 +43,7 @@ from reference_data import DEFAULT_OPEN_DATA_DIR, GOVERNMENT, GROUP_CODES, Refer
 from speakers import SpeakerResolver
 from state_accounts import aggregate, amendment_slugs, load_aliases, load_plain, mission_code, read_dump
 from public_finance import MAIN_TAXES, PublicFinance, load_public_finance, page_of
+from petitions import load_masked, load_petitions
 from state_credits import BudgetSources, credits, general_budget_labels, load_budget_sources, source_url, unmapped_programmes
 from state_performance import indicators, unmatched_labels
 from texts import DOSSIER_URL, group_speeches, texts_of_speech
@@ -62,6 +63,8 @@ DEFAULT_AMENDMENTS = DEFAULT_OPEN_DATA_DIR / "amendements.json.zip"
 DEFAULT_STATE_ACCOUNTS = Path("data/raw/state/state-accounts.jsonl.gz")
 # Written by scripts/collect_court_notes.py (www.ccomptes.fr); skipped when missing.
 DEFAULT_COURT_NOTES = Path("data/raw/court/court-notes.jsonl.gz")
+# Written by scripts/download_open_data.py (--only petitions, data.gouv.fr); skipped when missing.
+DEFAULT_PETITIONS = DEFAULT_OPEN_DATA_DIR / "petitions.csv"
 DEFAULT_QUESTIONS = tuple(
     DEFAULT_OPEN_DATA_DIR / f"questions_{kind}.json.zip" for kind in ("ecrites", "gouvernement", "orales")
 )
@@ -93,6 +96,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--court-notes", type=Path, default=DEFAULT_COURT_NOTES,
         help="budget notes of the Cour des comptes and their recommendations (collect_court_notes.py); skipped when missing",
+    )
+    parser.add_argument(
+        "--petitions", type=Path, default=DEFAULT_PETITIONS,
+        help="petitions of the Assemblée's platform (data.gouv.fr survey, petitions.py); skipped when missing",
     )
     parser.add_argument(
         "--budget-sources", type=Path, default=None,
@@ -207,6 +214,8 @@ class Builder:
         self.budget_report: dict | None = None
         # Set by add_court_notes (kept in meta.courtNotes).
         self.court_report: dict | None = None
+        # Set by add_petitions: the date of the data.gouv.fr survey (kept in meta.petitionsUpdated).
+        self.petitions_updated: str | None = None
         self.pids: dict[str, int] = {}
         self.sids: dict[str, int] = {}
         # Every spelling of "cour des comptes" met in the kept speeches (the coverage total).
@@ -657,6 +666,15 @@ class Builder:
         )
         return {"spending": len(finance.spending), "revenue": len(finance.revenue), "taxes": len(finance.taxes), "files": finance.read}
 
+    def add_petitions(self, rows: list[dict], updated: str | None) -> int:
+        """The petitions petitions.load_petitions kept; updated is the date of the survey (None: no file)."""
+        self.db.executemany(
+            "INSERT OR IGNORE INTO petitions VALUES (?, ?, ?, ?, ?, ?, ?)",
+            ((row["id"], row["title"], row["filed_on"], row["signatures"], row["committee"], row["domain"], row["url"]) for row in rows),
+        )
+        self.petitions_updated = updated if rows else None
+        return len(rows)
+
     def add_court_notes(self, notes: list[dict]) -> dict:
         """The Cour des comptes' notes (scripts/collect_court_notes.py) and their recommendations.
 
@@ -863,7 +881,18 @@ class Builder:
             meta["budgetCoverage"] = self.budget_report
         if self.court_report is not None:
             meta["courtNotes"] = self.court_report
+        if self.petitions_updated is not None:
+            meta["petitionsUpdated"] = self.petitions_updated
         self.db.executemany("INSERT INTO meta VALUES (?, ?)", [(key, json.dumps(value)) for key, value in meta.items()])
+
+
+def read_petitions(path: Path | None, lexicon: Path) -> tuple[list[dict], str | None]:
+    """The kept petitions and the date of the survey (the file's date), or nothing without the file."""
+    if path is None or not path.is_file() or not lexicon.is_file():
+        return [], None
+    domains = json.loads(lexicon.read_text(encoding="utf-8")).get("domains", [])
+    updated = date.fromtimestamp(path.stat().st_mtime).isoformat()
+    return load_petitions(path, domains, load_masked()), updated
 
 
 def theme_catalog(lexicon: Path) -> list[dict]:
@@ -899,6 +928,7 @@ def build(
     budget_sources: Path | None = None,
     court_notes: Path | None = None,
     public_finance: Path | None = None,
+    petitions: Path | None = None,
 ) -> dict[str, int]:
     from analyze_votes import title_theme_matcher, vote_theme_matcher
 
@@ -937,6 +967,7 @@ def build(
         builder.add_questions(iter_questions(archive), reference) for archive in question_archives if archive.is_file()
     )
     text_count = builder.add_texts(reference, raw_speeches, title_theme_matcher(lexicon))
+    petition_count = builder.add_petitions(*read_petitions(petitions, lexicon))
     builder.add_descriptions(descriptions or [])
     builder.add_stances(stances or [])
     builder.add_meta(corpus_totals, theme_catalog(lexicon), builder.stance_vote_agreement())
@@ -949,7 +980,7 @@ def build(
         "amendments": amendment_count, "questions": question_count, "missions": budget["missions"],
         "credits": budget["credits"], "indicators": budget["indicators"],
         "court_notes": court["notes"], "court_recommendations": court["recommendations"],
-        "public_spending": public["spending"],
+        "public_spending": public["spending"], "petitions": petition_count,
         "vote_tally_gaps": len({number for number, *_rest in tally_gaps}),
         "government_speech_gaps": sum(count for *_rest, count in minister_gaps),
     }
@@ -977,13 +1008,15 @@ def main() -> None:
         args.budget_sources,
         args.court_notes,
         args.public_finance,
+        args.petitions,
     )
     print(
         f"Wrote {args.out}: {counts['politicians']} politicians, {counts['speeches']} speeches, "
         f"{counts['votes']} votes, {counts['texts']} texts, {counts['amendments']} amendments, "
         f"{counts['questions']} questions, {counts['missions']} missions, {counts['credits']} credit rows, "
         f"{counts['indicators']} indicators, {counts['court_notes']} Cour des comptes notes, "
-        f"{counts['court_recommendations']} recommendations, {counts['public_spending']} public spending rows"
+        f"{counts['court_recommendations']} recommendations, {counts['public_spending']} public spending rows, "
+        f"{counts['petitions']} petitions"
     )
     if counts["vote_tally_gaps"]:
         print(

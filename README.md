@@ -39,7 +39,7 @@ Run from the repository root.
 
 ```bash
 uv run python scripts/download_assemblee_data.py
-uv run python scripts/download_open_data.py  # AMO, votes, dossiers, agenda, amendments, questions
+uv run python scripts/download_open_data.py  # AMO, votes, dossiers, agenda, amendments, questions, petitions
 uv run python extract_speeches.py "data/raw/xml/compteRendu/*.xml" "extracted_texts/project_full"
 uv run --extra topics python analyze_themes.py
 uv run python analyze_stances.py
@@ -312,6 +312,13 @@ Open http://127.0.0.1:8000.
   `COURT_RECOMMENDATIONS_PUBLISHED=1`, and the sentences and amendments citing the Cour on text and deputy
   pages until `COURT_CITATIONS_PUBLISHED=1` (see the variable table below). The method, with the two automatic
   methods and their measured precision, is on `/methode#budget`.
+- Petitions (roadmap case 10): `build_analytics_db.py` reads `data/raw/opendata/petitions.csv`, the weekly
+  survey data.gouv.fr makes of the Assemblée's petition platform (`download_open_data.py --only petitions`,
+  Licence Ouverte 2.0), and keeps the petitions of the current legislature filed with a permanent committee:
+  title, filing date, signatures, committee and official link, never their text, author or status
+  (`petitions.py`). Without the file, there are none. A text page and the domain page of the tool list the
+  petitions filed with the committee of that domain, newest first, once `PETITIONS_PUBLISHED=1`. A title
+  listed in `petitions/masked.txt` is replaced by « Titre non reproduit sur Hemiscope ».
 - Robots: `/robots.txt` (everything allowed but `/api/`, `/admin` and
   `/desabonnement`, no rule of its own for AI crawlers), `/sitemap.xml` (an
   index of `/sitemap-pages.xml`, `-deputes`, `-textes`, `-scrutins` and `-budget`, which
@@ -618,6 +625,7 @@ Environment (`server/.env`):
 | `DASHBOARD_DATA_PATH`, `DATA_DIR` | First-load bundle and server data directory |
 | `COURT_RECOMMENDATIONS_PUBLISHED` | Shows the Cour des comptes recommendations on mission pages. Hidden by default; set to `1` only once the Méthode page publishes a precision of at least 85 % |
 | `COURT_CITATIONS_PUBLISHED` | Shows the sentences of the debates and the amendments that cite the Cour des comptes on text and deputy pages (HTML and Markdown). Hidden by default; set to `1` only once the Méthode page publishes a precision of at least 85 % |
+| `PETITIONS_PUBLISHED` | Shows the petitions of the Assemblée's platform on text pages and domain pages. Hidden by default; set to `1` only once the maintainer has checked the titles shown and the Méthode and conditions pages describe the block |
 | `COMMUNES_PATH` | Commune table for « Trouver mon député » (default `dashboard/data/communes.json`) |
 | `AGENDA_DB_URL` | Where the server downloads `agenda.sqlite.gz` (https). Production defaults to the `data` release of this repository; `off` disables the download. Unset elsewhere |
 | `AGENDA_DB_PATH` | The agenda database (default `DATA_DIR/agenda.sqlite` when downloading, else `analysis_outputs/agenda.sqlite`) |

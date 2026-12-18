@@ -1,0 +1,5 @@
+# Petitions whose title Hemiscope does not reproduce (petitions.py, MASKED_TITLE).
+# One petition id per line (the number after "i-" in its official URL), then a comment
+# with the date and the rule applied. The rule is the same for every petition: a title
+# that imputes a precise fact to a named person, or holds an outrageous term about them,
+# or names a private person who asked for it. Its date, signatures and link stay.

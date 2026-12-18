@@ -63,6 +63,7 @@ import { deputyMarkdown, textMarkdown, voteMarkdown } from "./fiche-markdown.ts"
 import { EDGE_CACHE_HEADER, edgeCacheValue } from "./edge-cache.ts";
 import { budgetSitemapPaths, llmsTxt, MISSION_SLUG, robotsTxt, SITEMAP_KINDS, sitemapIndex, sitemapPart, sitemapPaths } from "./crawl.ts";
 import { GLOSSARY_PAGE, withGlossary } from "./glossary.ts";
+import { petitionsPublished } from "./petitions.ts";
 import { SITE_MENU_SCRIPT, sitePageOf, siteFooter, siteHeader, withSiteChrome } from "./site-chrome.ts";
 
 type SessionUser = { id?: string; email?: string | null } | null;
@@ -136,6 +137,8 @@ const CARD_MAX_AGE_SECONDS = 24 * 60 * 60;
 const CAMPAIGN_VISITS_PER_MINUTE = 10;
 // Quotes naming the Cour des comptes shown on a text or deputy page, newest first.
 const COURT_QUOTES_SHOWN = 5;
+// Petitions listed on a text page or a domain page, newest first (petitions.ts).
+const PETITIONS_SHOWN = 10;
 
 function simplePage(title: string, body: string, status = 200): Response {
   const html = `<!doctype html>
@@ -568,7 +571,11 @@ export async function createApp(config: AppConfig) {
   );
 
   app.get("/api/theme/:id", (c) =>
-    metered(c, "theme", c.req.param("id"), (analytics, period) => analytics.theme(c.req.param("id"), period)),
+    metered(c, "theme", c.req.param("id"), (analytics, period) => {
+      const view = analytics.theme(c.req.param("id"), period);
+      const petitions = view && petitionsPublished() ? analytics.petitionsOfDomain(c.req.param("id"), PETITIONS_SHOWN) : null;
+      return petitions ? { ...view, petitions } : view;
+    }),
   );
 
   app.get("/api/assembly", (c) => metered(c, "assembly", "", (analytics, period) => analytics.assembly(period)));
@@ -993,6 +1000,9 @@ export async function createApp(config: AppConfig) {
     if (kind === "scrutin" && id) {
       return `scrutin n° ${id}`;
     }
+    if (kind === "petition" && id) {
+      return `pétition i-${id} (https://petitions.assemblee-nationale.fr/initiatives/i-${id})`;
+    }
     if (kind === "texte" && id) {
       return `texte « ${openAnalytics(config.analyticsPath)?.dossierTitle(id) || id} »`;
     }
@@ -1340,6 +1350,7 @@ export async function createApp(config: AppConfig) {
           procedure: analytics.procedureFacts(dossier.uid),
           court: analytics.courtMentionsOfDossier(dossier.uid, COURT_QUOTES_SHOWN),
           missions: isFinanceBill(dossier) ? analytics.missions() : null,
+          petitions: petitionsPublished() && dossier.domain ? analytics.petitionsOfDomain(dossier.domain.id, PETITIONS_SHOWN) : null,
         }
       : {};
     return { bundle, dossier, finalVote, extras };

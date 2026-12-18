@@ -34,6 +34,8 @@ test("a report needs a real message, and the page link is optional", () => {
   assert.deepEqual(parseReport({ message: "faux" }), { error: "invalid_message" });
   assert.deepEqual(parseReport({ message: MESSAGE, email: "pas-une-adresse" }), { error: "invalid_email" });
   assert.deepEqual(parseReport({ subject: "admin:1", message: MESSAGE }), { error: "invalid_subject" });
+  // A petition on a text page (petitions.ts): its title can be masked on request.
+  assert.equal(parseReport({ subject: "petition:5001", message: MESSAGE }).subject, "petition:5001");
   for (const subject of ["scrutin:101", "textes", "auditions"]) {
     assert.equal("error" in parseReport({ subject, message: MESSAGE }), false, subject);
   }

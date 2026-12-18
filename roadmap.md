@@ -149,7 +149,7 @@ Les cas 62 et 63 ont été ajoutés après la première version (§ 4.2.1).
 | 7 | Export calendrier (ICS) | Confort pour les journalistes ; faible coût, faible impact. | ⏸ |
 | 8 | Prédire l'issue d'un vote | Spéculatif ; peut influencer ; les erreurs seraient très visibles. | ❌ |
 | 9 | « Ce que ce texte change pour vous » (simulateur individuel) | Impossible à faire juste sans expertise texte par texte. Une erreur devient de la désinformation. | ❌ |
-| 10 | Pétitions de l'Assemblée et consultations ouvertes sur le même sujet | Donne un levier d'action ; secondaire. | ⏸ |
+| 10 | Pétitions de l'Assemblée et consultations ouvertes sur le même sujet | Donne un levier d'action ; secondaire. | 🟡 partiel : pétitions de l'Assemblée, rattachées par la commission saisie (décembre 2026) |
 
 #### Q2. Comprendre un texte
 
@@ -806,7 +806,7 @@ Prérequis : charte IA publiée (§ 7), relecture ouverte en place (§ 7, règle
 | # | Cas | Condition pour le reprendre |
 | --- | --- | --- |
 | 7 | Export calendrier (ICS) | Demande des journalistes après R3 |
-| 10 | Pétitions et consultations liées | Après R3, si les données des pétitions sont exploitables |
+| 10 | Pétitions et consultations liées | En partie fait le 18 décembre 2026 : les pétitions de l'Assemblée sur la fiche texte et la page d'un domaine, rattachées par la commission saisie, ordre de dépôt, sans auteur ni statut, en ligne seulement une fois `PETITIONS_PUBLISHED=1` (après relecture des titres et mise à jour des pages Méthode et Conditions). Restent le Sénat (aucun rattachement officiel) et les 31 thèmes (rattachement par le titre, à évaluer sur 100 pétitions, 85 % exigés) |
 | 15 | Avant / après des articles de code | Après R2, en s'appuyant sur les versions consolidées de Légifrance |
 | 22 | Version FALC ou audio | Partenaire spécialisé pour la relecture |
 | 33 | Réseau des cosignatures | Après R6 |
@@ -862,6 +862,7 @@ S'applique à R5, R7b, R19, à toute reformulation automatique et, pour R17, à 
 | Rapports officiels thématiques (rapport au Parlement sur les exportations d'armement, Cour des comptes, expertises collectives…) | Sources primaires et synthèses pour les éclairages | ⬜ au cas par cas | R17 |
 | Panel de médias (une dizaine, critères de qualité publiés) | Articles pour les éclairages | ⬜ à constituer, critères soumis aux avis publics | R17 |
 | Textes de définition officiels (Code de la défense, règlements européens…) | Définitions citées par l'alerte « termes différents » | ⬜ au cas par cas | R17 |
+| Pétitions de l'Assemblée (petitions.assemblee-nationale.fr), relevé hebdomadaire de data.gouv.fr (DINUM, Licence Ouverte 2.0) | Titre, date de dépôt, signatures, commission saisie, lien officiel ; ni texte, ni auteur, ni statut (statut « acceptée » mal relevé) | ✅ intégré, affichage derrière `PETITIONS_PUBLISHED` | 10 |
 
 Les jeux de l'Assemblée sont sous Licence Ouverte ; leur présence a été vérifiée le 17 novembre 2026 sous
 `https://data.assemblee-nationale.fr/static/openData/repository/17/`.
@@ -931,3 +932,4 @@ Les neuf décisions ouvertes au lancement ont été tranchées le 30 novembre 20
 | 2026-12-03 | Lexique : nouveau thème « Numérique et intelligence artificielle » (titres seulement, pas encore les discours) et formes ajoutées (natalité, réindustrialisation, diplomatique, migrants, terroriste, européennes...). Auditions avec thème : 2 782 → 3 199 sur 4 724 ; précision des ajouts 98/100 (juge IA). Votes : 264 changent de thème, tous dans 4 dossiers vérifiés (ArcelorMittal, cybersécurité, réseaux sociaux et mineurs). |
 | 2026-12-04 | Lexique : 31e et dernier thème « Religion et laïcité » (titres seulement), puis liste des thèmes figée à 31 sur décision du mainteneur : un nouveau sujet se range dans un thème existant. Auditions : 46 gagnent le thème, 45 à raison après relecture des 46 (l'erreur : une adjointe « en charge des cultes » auditionnée sur les musées). Votes : 33 gagnent le thème, tous sur la proposition de loi contre l'antisémitisme dans l'enseignement supérieur. |
 | 2026-12-10 | Budget : cas R26 (🟡, phase 2, après la mise en ligne du site) : page « Où vont 1 000 € de dépenses de l'État », une page par mission, notes et recommandations de la Cour des comptes, amendements sur chaque mission, citations de la Cour sur les fiches ; 74 cas, 26 retenus. Trois sources ajoutées (§ 8). Plan : `docs/superpowers/plans/2026-12-10-cour-des-comptes-dans-les-fiches.md`. |
+| 2026-12-18 | Cas 10 en partie (décision D-061) : pétitions de l'Assemblée relevées chaque semaine par data.gouv.fr, rattachées à un texte ou à un domaine par la commission saisie, la plus récente d'abord ; titre seul, entre guillemets, jamais l'auteur ni le statut ; bloc éteint jusqu'à `PETITIONS_PUBLISHED=1`. Source ajoutée (§ 8). |

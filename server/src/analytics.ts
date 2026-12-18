@@ -378,6 +378,9 @@ function lru<T>(cache: Map<string, unknown>, limit: number, key: string, compute
   return value;
 }
 
+export type PetitionItem = { id: number; title: string; filedOn: string; signatures: number; url: string };
+export type PetitionList = { committee: string; total: number; updated: string; items: PetitionItem[] };
+
 export class Analytics {
   readonly path: string;
   readonly db: DatabaseSync;
@@ -402,6 +405,9 @@ export class Analytics {
   private readonly anchored: Set<string>;
   // Databases built before text themes file a text only under its domain and its votes' themes.
   private readonly hasTextThemes: boolean;
+  // Databases built before petitions (case 10) have no such table; petitionsUpdated is the survey date.
+  private readonly hasPetitions: boolean;
+  private readonly petitionsUpdated: string;
   private readonly budget: BudgetData;
   private cache = new Map<string, unknown>();
   private ficheCache = new Map<string, unknown>();
@@ -441,6 +447,10 @@ export class Analytics {
     this.hasTexts = ["texts", "text_days", "text_votes"].every((name) => tables.has(name));
     this.hasDescriptions = this.hasTexts && tables.has("text_descriptions");
     this.hasTextThemes = this.hasTexts && tables.has("text_themes");
+    this.hasPetitions = tables.has("petitions");
+    this.petitionsUpdated = typeof (meta as Record<string, unknown>).petitionsUpdated === "string"
+      ? String((meta as Record<string, unknown>).petitionsUpdated)
+      : "";
     // Prompt v2 adds the same three headings for every group; older databases have no such column.
     this.hasGroupPositions =
       this.hasDescriptions &&
@@ -574,6 +584,28 @@ export class Analytics {
         ? { referral: dossier.cc_referral, decision: dossier.cc_decision, label: dossier.cc_decision_label }
         : null;
       return { engagements, cmp, readings, lastWord, accelerated, council, promulgated: dossier.promulgated };
+    });
+  }
+
+  // The petitions the Assemblée filed with the committee of a domain (petitions.py), newest first: the
+  // order of filing, never the number of signatures. null for a theme, an unknown id or no petition.
+  petitionsOfDomain(domainId: string, limit = 10): PetitionList | null {
+    const domain = this.themeIds.get(domainId);
+    if (!this.hasPetitions || !domain || domain.type !== "domain") return null;
+    return this.cached(`petitions:${domainId}:${limit}`, () => {
+      const total = Number((this.db.prepare("SELECT COUNT(*) AS n FROM petitions WHERE domain = ?").get(domainId) as { n: number }).n);
+      if (!total) return null;
+      const committee = this.db
+        .prepare("SELECT committee FROM petitions WHERE domain = ? GROUP BY committee ORDER BY COUNT(*) DESC, committee LIMIT 1")
+        .get(domainId) as { committee: string };
+      const items = this.db
+        .prepare(
+          `SELECT id, title, filed_on AS filedOn, signatures, url FROM petitions
+           WHERE domain = ? ORDER BY filed_on DESC, id DESC LIMIT ?`,
+        )
+        .all(domainId, limit)
+        .map((row) => ({ ...(row as unknown as PetitionItem) }));
+      return { committee: committee.committee, total, updated: this.petitionsUpdated, items };
     });
   }
 

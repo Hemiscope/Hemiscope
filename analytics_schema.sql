@@ -300,3 +300,11 @@ CREATE TABLE court_recommendations (
   status TEXT, addressee TEXT,
   PRIMARY KEY (note_id, number)
 ) WITHOUT ROWID;
+-- Petitions of the current legislature on the Assemblée's official platform (petitions.py), from the weekly
+-- survey of data.gouv.fr. domain is the lexicon domain of the committee the Assemblée filed the petition with.
+-- No text, no author, no status (petitions.py says why). meta.petitionsUpdated is the date of the survey.
+CREATE TABLE petitions (
+  id INTEGER PRIMARY KEY, title TEXT NOT NULL, filed_on TEXT NOT NULL, signatures INTEGER NOT NULL,
+  committee TEXT NOT NULL, domain TEXT NOT NULL, url TEXT NOT NULL
+);
+CREATE INDEX petitions_domain ON petitions (domain, filed_on);

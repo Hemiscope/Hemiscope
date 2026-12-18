@@ -24,6 +24,7 @@ import os
 import re
 import sys
 import time
+import email.utils
 import urllib.error
 import urllib.request
 import zipfile
@@ -59,8 +60,12 @@ def _expected_total(response, start: int) -> int | None:
     return None
 
 
-def _fetch_once(url: str, part: Path, timeout: float) -> int | None:
-    """One attempt, resuming at the current size of ``part``. Returns the expected size."""
+def _fetch_once(url: str, part: Path, timeout: float, text: bool = False, stamp: list | None = None) -> int | None:
+    """One attempt, resuming at the current size of ``part``. Returns the expected size.
+
+    text: a text file (CSV) is expected, so only an HTML page is refused. stamp: receives the
+    server's Last-Modified time, when it sends one.
+    """
     have = part.stat().st_size if part.exists() else 0
     headers = {"User-Agent": USER_AGENT, "Accept-Encoding": "identity"}
     if have:
@@ -69,11 +74,17 @@ def _fetch_once(url: str, part: Path, timeout: float) -> int | None:
 
     with urllib.request.urlopen(request, timeout=timeout) as response:
         content_type = response.headers.get("Content-Type", "").lower()
-        if "html" in content_type or content_type.startswith("text/"):
+        if "html" in content_type or (content_type.startswith("text/") and not text):
             snippet = response.read(160)
             raise InvalidArchive(
-                f"the server answered {content_type!r} instead of a ZIP: {snippet!r}"
+                f"the server answered {content_type!r} instead of {'a CSV' if text else 'a ZIP'}: {snippet!r}"
             )
+        modified = response.headers.get("Last-Modified")
+        if stamp is not None and modified:
+            try:
+                stamp.append(email.utils.parsedate_to_datetime(modified).timestamp())
+            except (TypeError, ValueError):
+                pass
         if have and response.status != 206:
             have = 0  # the server ignored Range: start again from zero
         expected = _expected_total(response, have)
@@ -99,6 +110,13 @@ def _check_zip(path: Path) -> None:
         raise InvalidArchive(f"corrupt entry in the ZIP: {broken}")
 
 
+def _check_csv(path: Path, header: str) -> None:
+    with path.open("rb") as handle:
+        start = handle.read(len(header.encode("utf-8")) + 3).decode("utf-8", errors="replace").lstrip("\ufeff")
+    if not start.startswith(header):
+        raise InvalidArchive(f"unexpected CSV header: {start!r}")
+
+
 def download_zip(
     url: str,
     dest: str | os.PathLike[str],
@@ -107,7 +125,25 @@ def download_zip(
     timeout: float = 60.0,
 ) -> Path:
     """Download ``url`` to ``dest``. ``dest`` only ever holds a complete, valid ZIP."""
-    dest = Path(dest)
+    return _download(url, Path(dest), _check_zip, attempts=attempts, timeout=timeout)
+
+
+def download_csv(
+    url: str,
+    dest: str | os.PathLike[str],
+    *,
+    header: str,
+    attempts: int = 6,
+    timeout: float = 60.0,
+) -> Path:
+    """Download the CSV ``url`` to ``dest``, which keeps the server's date (Last-Modified).
+
+    ``dest`` only ever holds a complete file that starts with ``header``.
+    """
+    return _download(url, Path(dest), lambda path: _check_csv(path, header), attempts=attempts, timeout=timeout, text=True)
+
+
+def _download(url: str, dest: Path, check, *, attempts: int, timeout: float, text: bool = False) -> Path:
     dest.parent.mkdir(parents=True, exist_ok=True)
     part = dest.with_name(dest.name + ".part")
     part.unlink(missing_ok=True)
@@ -117,11 +153,14 @@ def download_zip(
 
     for attempt in range(1, attempts + 1):
         try:
-            expected = _fetch_once(url, part, timeout)
+            stamp: list[float] = []
+            expected = _fetch_once(url, part, timeout, text, stamp)
             size = part.stat().st_size
             if expected is not None and size != expected:
                 raise IncompleteDownload(f"incomplete download: {size} of {expected} bytes")
-            _check_zip(part)
+            check(part)
+            if stamp:
+                os.utime(part, (stamp[0], stamp[0]))
             os.replace(part, dest)
             print(f"[ok] wrote {dest} ({size} bytes)", flush=True)
             return dest
