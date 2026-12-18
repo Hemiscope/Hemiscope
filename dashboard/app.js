@@ -2166,6 +2166,49 @@ function block(title, body, { help = "", id = "" } = {}) {
     </section>`;
 }
 
+// Petitions the Assemblée filed with the committee of a domain (server/src/petitions.ts, same wording):
+// newest first, title in quotes as its author wrote it, no status and no progress bar. The server sends
+// them only once PETITIONS_PUBLISHED=1.
+const PETITIONS_LEAD =
+  "Pétitions déposées par des particuliers sur la plateforme officielle de l'Assemblée nationale et renvoyées à cette commission. "
+  + "Leur titre est celui de leur auteur. Hemiscope les relaie toutes, dans l'ordre de dépôt, sans en soutenir aucune.";
+const PETITIONS_THRESHOLDS =
+  "Au-delà de 100 000 signatures, une pétition est mise en avant sur le site de l'Assemblée ; la commission décide librement "
+  + "de l'examiner ou de la classer. Au-delà de 500 000 signatures venant d'au moins 30 départements ou collectivités "
+  + "d'outre-mer, la Conférence des présidents peut organiser un débat en séance. Aucune de ces étapes n'est automatique "
+  + "(Règlement de l'Assemblée nationale, art. 148).";
+
+function fmtLongDate(iso) {
+  const date = new Date(`${iso}T12:00:00`);
+  return Number.isNaN(date.getTime()) ? iso || "" : date.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+}
+
+function petitionsBlock(petitions) {
+  if (!petitions?.items?.length) {
+    return "";
+  }
+  const committee = String(petitions.committee || "");
+  const title = `Pétitions renvoyées à la ${committee.charAt(0).toLowerCase()}${committee.slice(1)}`;
+  const shown = petitions.items.length < petitions.total
+    ? `<p class="source-note">${escapeHtml(`${fmtInt(petitions.total)} pétitions au total, les ${petitions.items.length} plus récentes ci-dessous.`)} <a href="https://petitions.assemblee-nationale.fr/initiatives" target="_blank" rel="noopener">Toutes les pétitions sur le site de l'Assemblée</a></p>`
+    : "";
+  const items = petitions.items
+    .map((item) => `
+      <li>
+        <p>« ${escapeHtml(item.title)} »</p>
+        <p class="source-note">Déposée le ${escapeHtml(fmtLongDate(item.filedOn))} · ${escapeHtml(plural(item.signatures, "signature", "signatures"))} · <a href="${escapeHtml(item.url)}" target="_blank" rel="noopener">Voir sur le site de l'Assemblée</a></p>
+      </li>`)
+    .join("");
+  const updated = petitions.updated ? `, mis à jour le ${fmtLongDate(petitions.updated)}` : "";
+  return block(
+    title,
+    `${note(PETITIONS_LEAD)}${shown}<ul class="petition-list">${items}</ul>
+      ${note(`Source : relevé hebdomadaire de data.gouv.fr (DINUM) de la plateforme des pétitions de l'Assemblée nationale, Licence Ouverte 2.0${updated}.`)}
+      ${reportLine()}`,
+    { help: PETITIONS_THRESHOLDS },
+  );
+}
+
 // ---------------------------------------------------------------- deputy
 
 function activitySentence(view) {
@@ -2861,6 +2904,7 @@ function renderThemePanel() {
       ${block("Comment les groupes ont voté", voteList(view.keyVotes, { groups: true, empty: "Aucun vote clé sur ce thème pendant la période." }, 4), {
         help: "Votes clés liés aux textes de ce thème, avec la position majoritaire de chaque groupe (calculée à partir des votes de ses membres).",
       })}
+      ${petitionsBlock(view.petitions)}
       ${block(
         "Ce que les groupes ont annoncé",
         stanceCards(stances, {

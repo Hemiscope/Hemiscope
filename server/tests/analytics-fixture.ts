@@ -466,6 +466,20 @@ export function buildAnalyticsFixture(
       question_author: { matched: 4, total: 10 },
     },
   };
+  // Petitions of the Assemblée's platform (petitions.py): three filed with the social affairs committee,
+  // one with the Commission des lois. Titles are invented.
+  const insertPetition = db.prepare("INSERT INTO petitions VALUES (?, ?, ?, ?, ?, ?, ?)");
+  const SOCIAL = "Commission des affaires sociales";
+  const LOIS = "Commission des lois constitutionnelles, de la législation et de l’administration générale de la République";
+  for (const [id, title, filedOn, signatures, committee, domain] of [
+    [5001, "Pour un meilleur accès aux soins en zone rurale", "2026-03-02", 125000, SOCIAL, "social"],
+    [5002, "Réformer le congé parental <vite>", "2026-05-10", 812, SOCIAL, "social"],
+    [5006, "Titre non reproduit sur Hemiscope. Voir la page officielle.", "2026-06-01", 40, SOCIAL, "social"],
+    [5003, "Garantir la sécurité des gares", "2026-01-20", 4300, LOIS, "lois"],
+  ] as const) {
+    insertPetition.run(id, title, filedOn, signatures, committee, domain, `https://petitions.assemblee-nationale.fr/initiatives/i-${id}`);
+  }
+  (meta as Record<string, unknown>).petitionsUpdated = "2026-12-14";
   const insertMeta = db.prepare("INSERT INTO meta VALUES (?, ?)");
   for (const [key, value] of Object.entries(meta)) {
     if (key === "joinCoverage" && options.withoutJoinCoverage) {

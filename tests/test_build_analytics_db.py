@@ -532,6 +532,38 @@ class PublicFinanceTests(unittest.TestCase):
             )
 
 
+class PetitionsBuildTests(unittest.TestCase):
+    def test_petitions_are_stored_with_the_survey_date(self) -> None:
+        import os
+        from datetime import datetime
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            csv_path = root / "petitions.csv"
+            shutil.copy(FIXTURE_DIR / "petitions" / "petitions.csv", csv_path)
+            stamp = datetime(2026, 12, 14, 3, 0).timestamp()
+            os.utime(csv_path, (stamp, stamp))
+            reference = ReferenceData(open_data_tree(root))
+            out = root / "analytics.sqlite"
+            counts = build(out, [], [], reference, SpeakerResolver(reference, root / "by_speaker"), petitions=csv_path)
+            db = sqlite3.connect(out)
+            self.addCleanup(db.close)
+            self.assertEqual(counts["petitions"], 4)
+            meta = dict(db.execute("SELECT key, value FROM meta").fetchall())
+            self.assertEqual(json.loads(meta["petitionsUpdated"]), "2026-12-14")
+
+    def test_no_petition_file_means_no_petition(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            reference = ReferenceData(open_data_tree(root))
+            out = root / "analytics.sqlite"
+            counts = build(out, [], [], reference, SpeakerResolver(reference, root / "by_speaker"), petitions=root / "none.csv")
+            db = sqlite3.connect(out)
+            self.addCleanup(db.close)
+            self.assertEqual(counts["petitions"], 0)
+            self.assertIsNone(db.execute("SELECT value FROM meta WHERE key = 'petitionsUpdated'").fetchone())
+
+
 class StanceVoteAgreementTests(unittest.TestCase):
     def test_joint_debates_are_not_compared_with_one_bill(self) -> None:
         db = sqlite3.connect(":memory:")
