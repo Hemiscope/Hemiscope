@@ -233,7 +233,7 @@ type Memo = {
   themes: Map<string, { speeches: number; keyVotes: number }>;
 };
 
-// Computed once per analytics.sqlite (rebuilt weekly): a pass over the theme
+// Computed once per analytics.sqlite (rebuilt daily): a pass over the theme
 // attributions and the votes.
 const memos = new WeakMap<Analytics, Memo>();
 

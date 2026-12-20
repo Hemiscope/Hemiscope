@@ -206,7 +206,7 @@ that reads a PDF with pypdf; CI does).
 `.github/workflows/refresh-agenda.yml` rebuilds `agenda.sqlite` every day at
 04:13, 06:13 and 08:13 UTC, since GitHub delays or drops busy scheduled slots
 (or by hand from the Actions tab), and publishes it on the `data`
-release as `agenda.sqlite.gz`, next to the weekly `analytics.sqlite.gz`. It
+release as `agenda.sqlite.gz`, next to the daily `analytics.sqlite.gz`. It
 refuses to publish a database smaller than the current legislature
 (800 sittings, 5,000 committee meetings, 4,000 agenda items, 100,000
 attendance rows) or one with an unexpected attendance status. These floors
@@ -472,7 +472,7 @@ with `Authorization: Bearer $ALERTS_CRON_TOKEN` and `{"through": "<day>"}`.
 The server answers 409 `stale` while it still runs an older database: the step
 retries for up to 45 minutes, then fails without sending anything. It then
 polls `GET /api/cron/alerts` and logs the counts (sent, failed, up to date),
-never an address. A second call in the same week sends nothing new: each
+never an address. A second call for the same corpus day sends nothing new: each
 follow remembers the last corpus day already reported. Without
 `ALERTS_CRON_TOKEN` on the server the route answers 404; without the
 `ALERTS_CRON_TOKEN` secret in the `production` environment the step is skipped.
@@ -488,7 +488,7 @@ only when the account has news: a text of the theme on the order of business or
 debated in a sitting, a committee hearing on the theme, a vote on a whole text
 of the theme. Votes come the day after from agenda.sqlite (`key_votes`, built
 from the Scrutins download with the same theme rule as analytics.sqlite), and
-link to the Assembly's page until the weekly rebuild gives them one on Hemiscope.
+link to the Assembly's page until the next daily rebuild gives them one on Hemiscope.
 The server fetches the agenda again just before sending. Events already sent are kept 60
 days in `theme_notices` and never sent again. It needs `RESEND_API_KEY` and
 `EMAIL_FROM`; the unsubscribe links reuse `/desabonnement` with `p=theme:<id>`.
@@ -498,7 +498,7 @@ days in `theme_notices` and never sent again. It needs `RESEND_API_KEY` and
 A signed-in account can follow up to 10 deputies (`GET/POST /api/follows`,
 `DELETE /api/follows/:id`); an anonymous visitor who clicks « Suivre » goes
 through the email form and the follow is applied when the link is opened.
-The Monday « Refresh data » workflow sends them on its own once Render serves
+The daily « Refresh data » workflow sends them on its own once Render serves
 the database it just built (see below). They can also be sent from `/admin`
 (section « Alertes ») or from the command line:
 

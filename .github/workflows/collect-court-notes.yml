@@ -21,7 +21,7 @@ on:
         required: false
         default: ""
   schedule:
-    - cron: "0 5 * * 1"   # Monday 05:00 UTC, before Refresh data
+    - cron: "0 5 * * 1"   # Monday 05:00 UTC, built in by the next Refresh data
 
 concurrency:
   # Same group as Refresh data and Describe texts: they write the same release.
