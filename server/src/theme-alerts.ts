@@ -54,7 +54,7 @@ const EVENTS_PER_THEME = 6;
 // did not run, never brings up old news.
 const PAST_DAYS = 7;
 // Votes come the day after from agenda.sqlite (key_votes), else with the
-// weekly analytics rebuild.
+// daily analytics rebuild.
 const VOTE_DAYS = 14;
 const NOTICE_KEEP_DAYS = 60;
 const SHOWN_STATES = ["confirme", "eventuel"];

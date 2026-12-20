@@ -1,5 +1,5 @@
 # Writes the text descriptions (describe_texts.py, roadmap R5) every evening, in a
-# batch of its own, and keeps them on the "data" release. Refresh data (Monday)
+# batch of its own, and keeps them on the "data" release. Refresh data (every morning)
 # then builds them into the database the site reads.
 # Since 1 December 2026 the site shows them without a human read, labelled as
 # AI-written; themes/texts_review.json "rejected" takes a faulty one down.

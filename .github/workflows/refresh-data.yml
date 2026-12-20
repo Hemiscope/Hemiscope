@@ -2,7 +2,8 @@
 # publishes it on the "data" release. The Render build downloads that release;
 # this service has 512 MB and cannot run the pipeline itself.
 #
-# Monday 04:00 UTC, or by hand from the Actions tab. The job only runs on main.
+# Every day at 04:00 UTC, about an hour after the Assemblée publishes the
+# previous day's reports (around 03:00 UTC), or by hand from the Actions tab. The job only runs on main.
 # After the release is updated, a commit of .github/data-stamp makes Render
 # redeploy. Set the RENDER_DEPLOY_HOOK_URL secret of the "production"
 # environment to deploy without that commit.
@@ -17,7 +18,7 @@ on:
         required: false
         default: ""
   schedule:
-    - cron: "0 4 * * 1"
+    - cron: "0 4 * * *"
 
 concurrency:
   group: refresh-data
