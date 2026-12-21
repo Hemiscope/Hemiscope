@@ -56,6 +56,18 @@ jobs:
           uv run python scripts/download_open_data.py --only amo scrutins dossiers agenda \
             amendements questions_ecrites questions_gouvernement questions_orales
 
+      # Petitions of the Assemblée's platform (data.gouv.fr weekly survey, petitions.py). A failed
+      # download must not stop the daily rebuild: build_analytics_db.py skips a missing file and the
+      # petition block simply does not appear until the next run.
+      - name: Download the petitions
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          if ! uv run python scripts/download_open_data.py --only petitions; then
+            echo "::warning title=Petitions::The petitions CSV could not be downloaded; the database is built without them."
+            exit 1
+          fi
+
       - name: Extract speeches and asides
         run: |
           set -euo pipefail
