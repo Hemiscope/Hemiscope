@@ -55,6 +55,13 @@ test("text page lists the petitions filed with its committee", () => withPetitio
   assert.match(block, /Leur titre est celui de leur auteur\. Hemiscope les relaie toutes, dans l(?:'|&#39;)ordre de dépôt, sans en soutenir aucune\./);
   // Titles in French quotes, escaped, newest first; date, signatures and official link; no status.
   assert.match(block, /« Réformer le congé parental &lt;vite&gt; »/);
+  // A masked title is Hemiscope's notice, not the author's words: no quotes.
+  assert.match(block, /<p>Titre non reproduit sur Hemiscope\. Voir la page officielle\.<\/p>/);
+  assert.doesNotMatch(block, /« Titre non reproduit/);
+  // Art. 148 of the Règlement: no step is automatic, 100 000 signatures do not bring an examination.
+  assert.match(block, /Chaque pétition est renvoyée à une commission, qui décide de l(?:'|&#39;)examiner ou de la classer\./);
+  assert.match(block, /au-delà de 500 000 signatures venant d(?:'|&#39;)au moins 30 départements ou collectivités d(?:'|&#39;)outre-mer, un débat en séance publique est possible sur décision de la Conférence des présidents\. Rien de cela n(?:'|&#39;)est automatique/);
+  assert.doesNotMatch(block, /mise en avant|décide librement/);
   assert.ok(block.indexOf("Titre non reproduit") < block.indexOf("Réformer le congé parental"));
   assert.ok(block.indexOf("Réformer le congé parental") < block.indexOf("Pour un meilleur accès"));
   assert.match(block, /Déposée le 2 mars 2026/);
@@ -87,4 +94,8 @@ test("the domain page of the tool carries its petitions only once published", as
   const app = readFileSync(path.join(root, "dashboard", "app.js"), "utf8");
   assert.match(app, /Pétitions renvoyées à la/);
   assert.match(app, /Voir sur le site de l'Assemblée/);
+  // Same thresholds wording and same masked notice as the server.
+  assert.match(app, /Chaque pétition est renvoyée à une commission/);
+  assert.doesNotMatch(app, /mise en avant sur le site|décide librement/);
+  assert.match(app, /item\.title === MASKED_TITLE/);
 });

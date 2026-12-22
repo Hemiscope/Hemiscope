@@ -3,3 +3,17 @@
 # with the date and the rule applied. The rule is the same for every petition: a title
 # that imputes a precise fact to a named person, or holds an outrageous term about them,
 # or names a private person who asked for it. Its date, signatures and link stay.
+# 2026-12-22 · HEM-85 entry review
+8396  # unproven offence imputed to an identifiable person
+5462  # unproven offence imputed to a named company
+3872  # pejorative judgment attached to a non-elected person's name
+2896  # names a private person
+3244  # names a private person
+3605  # names a private person
+4316  # names a private person
+3603  # names a private person
+7458  # names private persons
+8057  # names private persons
+2674  # identifies a minor victim
+6171  # identifies a minor victim
+6242  # identifies a minor victim

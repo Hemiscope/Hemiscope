@@ -16,13 +16,18 @@ export const PETITIONS_PLATFORM = "https://petitions.assemblee-nationale.fr/init
 export const PETITIONS_LEAD =
   "Pétitions déposées par des particuliers sur la plateforme officielle de l'Assemblée nationale et renvoyées à cette commission. "
   + "Leur titre est celui de leur auteur. Hemiscope les relaie toutes, dans l'ordre de dépôt, sans en soutenir aucune.";
-// Wording of the rules in force (Règlement de l'Assemblée nationale, art. 148). Never "threshold reached":
-// the survey does not say from how many départements the signatures come.
+// Wording of the rules in force (Règlement de l'Assemblée nationale, art. 148). Every petition goes to a
+// committee (al. 2-3); above 100 000 signatures it is put online (al. 1), never examined by right; a debate
+// in the chamber needs more than 500 000 signatures from 30 départements and a decision of the Conférence des
+// présidents (al. 6). Never "threshold reached": the survey does not say where the signatures come from.
 export const PETITIONS_THRESHOLDS =
-  "Au-delà de 100 000 signatures, une pétition est mise en avant sur le site de l'Assemblée ; la commission décide librement "
-  + "de l'examiner ou de la classer. Au-delà de 500 000 signatures venant d'au moins 30 départements ou collectivités "
-  + "d'outre-mer, la Conférence des présidents peut organiser un débat en séance. Aucune de ces étapes n'est automatique "
+  "Chaque pétition est renvoyée à une commission, qui décide de l'examiner ou de la classer. Au-delà de 100 000 "
+  + "signatures, elle est mise en ligne sur le site de l'Assemblée, sans examen obligatoire ; au-delà de 500 000 "
+  + "signatures venant d'au moins 30 départements ou collectivités d'outre-mer, un débat en séance publique est "
+  + "possible sur décision de la Conférence des présidents. Rien de cela n'est automatique "
   + "(Règlement de l'Assemblée nationale, art. 148).";
+// Title petitions.py puts in place of a masked one (petitions/masked.txt): Hemiscope's notice, shown unquoted.
+export const MASKED_TITLE = "Titre non reproduit sur Hemiscope. Voir la page officielle.";
 
 export function petitionsTitle(committee: string): string {
   return `Pétitions renvoyées à la ${committee.charAt(0).toLowerCase()}${committee.slice(1)}`;
@@ -43,7 +48,8 @@ export function petitionsSection(list: PetitionList | null): string {
     : "";
   const items = list.items.map((item) => {
     const signatures = `${SIGNATURES.format(item.signatures)} ${item.signatures > 1 ? "signatures" : "signature"}`;
-    return `<li class="petition"><p>« ${escapeHtml(item.title)} »</p>`
+    const title = item.title === MASKED_TITLE ? MASKED_TITLE : `« ${item.title} »`;
+    return `<li class="petition"><p>${escapeHtml(title)}</p>`
       + `<p class="src">Déposée le ${frenchDate(item.filedOn)} · ${signatures} · `
       + `<a href="${escapeHtml(item.url)}" target="_blank" rel="noopener">Voir sur le site de l'Assemblée</a> · `
       + `<button type="button" class="linklike" data-report-subject="petition:${item.id}">Signaler une erreur</button></p></li>`;

@@ -40,6 +40,11 @@ class LoadPetitionsTests(unittest.TestCase):
         self.assertEqual(rows[5006]["url"], "https://petitions.assemblee-nationale.fr/initiatives/i-5006")
         self.assertNotEqual(rows[5001]["title"], MASKED_TITLE)
 
+    def test_the_shipped_list_masks_the_titles_of_the_entry_review(self) -> None:
+        # HEM-85: titles that impute an offence, judge or name a private person, or identify a minor.
+        reviewed = {8396, 5462, 3872, 2896, 3244, 3605, 4316, 3603, 7458, 8057, 2674, 6171, 6242}
+        self.assertLessEqual(reviewed, load_masked())
+
     def test_masked_list_reads_ids_and_skips_comments(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "masked.txt"
