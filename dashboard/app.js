@@ -2173,10 +2173,13 @@ const PETITIONS_LEAD =
   "Pétitions déposées par des particuliers sur la plateforme officielle de l'Assemblée nationale et renvoyées à cette commission. "
   + "Leur titre est celui de leur auteur. Hemiscope les relaie toutes, dans l'ordre de dépôt, sans en soutenir aucune.";
 const PETITIONS_THRESHOLDS =
-  "Au-delà de 100 000 signatures, une pétition est mise en avant sur le site de l'Assemblée ; la commission décide librement "
-  + "de l'examiner ou de la classer. Au-delà de 500 000 signatures venant d'au moins 30 départements ou collectivités "
-  + "d'outre-mer, la Conférence des présidents peut organiser un débat en séance. Aucune de ces étapes n'est automatique "
+  "Chaque pétition est renvoyée à une commission, qui décide de l'examiner ou de la classer. Au-delà de 100 000 "
+  + "signatures, elle est mise en ligne sur le site de l'Assemblée, sans examen obligatoire ; au-delà de 500 000 "
+  + "signatures venant d'au moins 30 départements ou collectivités d'outre-mer, un débat en séance publique est "
+  + "possible sur décision de la Conférence des présidents. Rien de cela n'est automatique "
   + "(Règlement de l'Assemblée nationale, art. 148).";
+// Hemiscope's notice in place of a masked title (petitions/masked.txt): shown without quotes.
+const MASKED_TITLE = "Titre non reproduit sur Hemiscope. Voir la page officielle.";
 
 function fmtLongDate(iso) {
   const date = new Date(`${iso}T12:00:00`);
@@ -2195,7 +2198,7 @@ function petitionsBlock(petitions) {
   const items = petitions.items
     .map((item) => `
       <li>
-        <p>« ${escapeHtml(item.title)} »</p>
+        <p>${escapeHtml(item.title === MASKED_TITLE ? MASKED_TITLE : `« ${item.title} »`)}</p>
         <p class="source-note">Déposée le ${escapeHtml(fmtLongDate(item.filedOn))} · ${escapeHtml(plural(item.signatures, "signature", "signatures"))} · <a href="${escapeHtml(item.url)}" target="_blank" rel="noopener">Voir sur le site de l'Assemblée</a></p>
       </li>`)
     .join("");
