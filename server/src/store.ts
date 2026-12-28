@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { purgeNewsletter } from "./newsletter.ts";
 
 export type Store = DatabaseSync;
 
@@ -140,6 +141,18 @@ export function openStore(sqlitePath: string): Store {
       handled_by TEXT
     );
     CREATE INDEX IF NOT EXISTS error_reports_status ON error_reports (status, created_at);
+    -- « La lettre d'Hemiscope » (newsletter.ts): one list, unrelated to the
+    -- follows; the opt-outs are keyed hashes of the address.
+    CREATE TABLE IF NOT EXISTS newsletter_subscribers (
+      email TEXT PRIMARY KEY,
+      subscribed_at TEXT NOT NULL,
+      consent_version TEXT NOT NULL,
+      source TEXT NOT NULL
+    ) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS newsletter_optouts (
+      email_hash TEXT PRIMARY KEY,
+      opted_out_at TEXT NOT NULL
+    ) WITHOUT ROWID;
   `);
   migrateCampaignVisits(db);
   // Read-only weekly totals (weeks start on Monday) for the social media sheet.
@@ -190,6 +203,7 @@ export function purgeStale(db: Store, now = Date.now()): void {
   db.prepare("DELETE FROM rate_windows WHERE window_start < ?").run(nowSeconds - 24 * 60 * 60);
   db.prepare("DELETE FROM campaign_visits WHERE day < ?").run(new Date(now - CAMPAIGN_RETENTION_DAYS * DAY_MS).toISOString().slice(0, 10));
   db.prepare("DELETE FROM error_reports WHERE created_at < ?").run(new Date(now - REPORT_RETENTION_DAYS * DAY_MS).toISOString());
+  purgeNewsletter(db, now);
   const tables = new Set(
     (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as Array<{ name: string }>).map(
       (row) => row.name,

@@ -24,7 +24,7 @@ const SITEMAP_NS = "http://www.sitemaps.org/schemas/sitemap/0.9";
 // learnt from. Content-Signal (contentsignals.org) says so for every use,
 // training included (maintainer's decision, 9 December 2026).
 export function robotsTxt(origin: string): string {
-  return ["User-agent: *", "Content-Signal: search=yes, ai-input=yes, ai-train=yes", "Allow: /", "Disallow: /api/", "Disallow: /admin", "Disallow: /desabonnement", "", `Sitemap: ${origin}/sitemap.xml`, ""].join("\n");
+  return ["User-agent: *", "Content-Signal: search=yes, ai-input=yes, ai-train=yes", "Allow: /", "Disallow: /api/", "Disallow: /admin", "Disallow: /desabonnement", "Disallow: /lettre/", "", `Sitemap: ${origin}/sitemap.xml`, ""].join("\n");
 }
 
 function lastmodTag(lastmod: string): string {

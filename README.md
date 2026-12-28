@@ -319,8 +319,8 @@ Open http://127.0.0.1:8000.
   (`petitions.py`). Without the file, there are none. A text page and the domain page of the tool list the
   petitions filed with the committee of that domain, newest first, once `PETITIONS_PUBLISHED=1`. A title
   listed in `petitions/masked.txt` is replaced by « Titre non reproduit sur Hemiscope ».
-- Robots: `/robots.txt` (everything allowed but `/api/`, `/admin` and
-  `/desabonnement`, no rule of its own for AI crawlers), `/sitemap.xml` (an
+- Robots: `/robots.txt` (everything allowed but `/api/`, `/admin`,
+  `/desabonnement` and `/lettre/`, no rule of its own for AI crawlers), `/sitemap.xml` (an
   index of `/sitemap-pages.xml`, `-deputes`, `-textes`, `-scrutins` and `-budget`, which
   list only the indexed fiches, from `Analytics.indexableFiches()`, the same
   rule as each fiche's `meta robots`) and `/llms.txt` (what the site is, the
@@ -492,6 +492,21 @@ link to the Assembly's page until the next daily rebuild gives them one on Hemis
 The server fetches the agenda again just before sending. Events already sent are kept 60
 days in `theme_notices` and never sent again. It needs `RESEND_API_KEY` and
 `EMAIL_FROM`; the unsubscribe links reuse `/desabonnement` with `p=theme:<id>`.
+
+### « La lettre d'Hemiscope » (newsletter sign-up)
+
+One list, the same letter for everyone, unrelated to the follows (`server/src/newsletter.ts`).
+A signed-in account subscribes in one click (`GET/POST/DELETE /api/newsletter`, the POST
+with `{"source"}`). A visitor without an account posts `{"email", "source"}` to
+`/api/newsletter/request` (same guards as the sign-in link) and gets a signed link to
+`/lettre/confirmer`, valid 48 hours: nothing is stored before it is opened. A subscriber
+row holds the address, the time, the version of the consent text
+(`NEWSLETTER_CONSENT_VERSION`) and the source (`compte`, `accueil`, `theme`, `fiche` or
+`suivi`), never which deputy or theme. Unsubscribing (`/lettre/desabonnement`, one
+click, signed with `BETTER_AUTH_SECRET`) or deleting the account leaves only a keyed
+hash on the exclusion list, which `newsletterRecipients()` applies. Subscribers
+without an account go 3 years after their consent, opt-out hashes 3 years after the
+opt-out. No letter is sent from here yet.
 
 ### « Suivre mon député » alerts
 
