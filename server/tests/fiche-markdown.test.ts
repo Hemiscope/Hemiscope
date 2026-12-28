@@ -44,7 +44,9 @@ function mainOf(html: string): string {
 
 function htmlHeadings(html: string, level: number): string[] {
   const pattern = new RegExp(`<h${level}[^>]*>([\\s\\S]*?)<\\/h${level}>`, "g");
-  return [...mainOf(html).matchAll(pattern)].map((match) => normalise(decodeHtml(match[1].replace(/<[^>]+>/g, ""))));
+  // The newsletter block is not part of the fiche, and is not in its Markdown.
+  const main = mainOf(html).replace(/<section class="newsletter"[\s\S]*?<\/section>/g, "");
+  return [...main.matchAll(pattern)].map((match) => normalise(decodeHtml(match[1].replace(/<[^>]+>/g, ""))));
 }
 
 function unescapeMarkdown(text: string): string {

@@ -40,15 +40,17 @@
     });
     say("Vous êtes déconnecté.");
     refresh();
+    window.HemiscopeLettre?.refresh();
   });
 
   document.getElementById("deleteAccountButton")?.addEventListener("click", async () => {
-    if (!window.confirm("Supprimer définitivement votre compte et votre adresse email ?")) {
+    if (!window.confirm("Supprimer définitivement votre compte, votre adresse email et votre abonnement à la lettre ?")) {
       return;
     }
     const response = await fetch("/api/account/delete", { method: "POST", credentials: "include" });
     say(response.ok ? "Votre compte et votre adresse ont été supprimés." : "La suppression a échoué. Réessayez.");
     refresh();
+    window.HemiscopeLettre?.refresh();
   });
 
   refresh();

@@ -20,7 +20,7 @@ test("public pages, assets and open-data API reads may be cached at the edge", (
   for (const page of ["/hemicycle", "/index.html", "/conditions", "/methode", "/a-propos"]) {
     assert.equal(edgeMaxAge(page, query()), DAY, page);
   }
-  for (const asset of ["/app.js", "/pages.js", "/styles.css", "/quota-gate.js", "/assets/palais.png"]) {
+  for (const asset of ["/app.js", "/pages.js", "/styles.css", "/quota-gate.js", "/newsletter.js", "/assets/palais.png"]) {
     assert.equal(edgeMaxAge(asset, query()), DAY, asset);
   }
   for (const api of ["/api/votes", "/api/texts", "/api/communes", "/api/vote/1234"]) {

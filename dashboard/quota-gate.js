@@ -347,7 +347,7 @@ window.HemiscopeGate = (function createGate() {
 
   async function deleteAccount() {
     const confirmed = window.confirm(
-      "Supprimer définitivement votre compte ? Votre adresse email, vos sessions et les députés que vous suivez seront effacés immédiatement.",
+      "Supprimer définitivement votre compte ? Votre adresse email, vos sessions, les députés et les thèmes que vous suivez et votre abonnement à la lettre seront effacés immédiatement.",
     );
     if (!confirmed) {
       return;

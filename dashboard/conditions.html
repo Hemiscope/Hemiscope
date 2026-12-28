@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="/tokens.css?v=hemiscope-1" />
     <link rel="stylesheet" href="/styles.css?v=pages-5" />
     <script src="/site-menu.js?v=entete-1"></script>
+    <script src="/newsletter.js?v=lettre-1" defer></script>
   </head>
   <body class="page-body">
     <!-- site-header -->
@@ -16,6 +17,7 @@
       <div class="page-wrap">
         <h1 class="page-title">Conditions d’utilisation <span class="hl">et confidentialité</span></h1>
         <p class="page-lead">Ce que vous pouvez faire sur Hemiscope, les données que nous traitons (les vôtres et celles des député·es) et vos droits.</p>
+        <p class="source-note">Mis à jour le <time datetime="2026-12-28">28 décembre 2026</time> : ajout de la lettre d’Hemiscope.</p>
       </div>
     </header>
 
@@ -29,6 +31,7 @@
             <li><a href="#service">Le service</a></li>
             <li><a href="#email">Pourquoi une adresse email</a></li>
             <li><a href="#alertes">Suivre un député ou un thème (alertes par email)</a></li>
+            <li><a href="#lettre">La lettre d’Hemiscope</a></li>
             <li><a href="#donnees">Données traitées et durées de conservation</a></li>
             <li><a href="#base-legale">Base légale et destinataires</a></li>
             <li><a href="#droits">Vos droits</a></li>
@@ -41,7 +44,7 @@
       <section class="page-card page-key-card" id="en-bref">
         <h2>En bref</h2>
         <p>
-          L’outil est gratuit. Après 10 analyses, nous vous demandons de confirmer une adresse email pour une seule raison, la <strong>prévention des abus</strong> (robots, aspiration massive des données). Nous n’envoyons ni lettre d’information ni publicité, et nous ne cédons votre adresse à personne. Si vous choisissez de <strong>suivre un député</strong>, vous recevez en plus ses alertes, que vous arrêtez en un clic.
+          L’outil est gratuit. Après 10 analyses, nous vous demandons de confirmer une adresse email pour une seule raison, la <strong>prévention des abus</strong> (robots, aspiration massive des données). Nous n’envoyons aucune publicité. La lettre d’information d’Hemiscope n’est envoyée qu’à ceux qui s’y abonnent, et vous vous désabonnez en un clic. Nous ne cédons votre adresse à personne. Si vous choisissez de <strong>suivre un député</strong>, vous recevez en plus ses alertes, que vous arrêtez en un clic.
         </p>
       </section>
 
@@ -53,6 +56,7 @@
           <button type="button" class="page-button is-danger" id="deleteAccountButton">Supprimer mon compte</button>
         </div>
         <p id="accountMessage" class="source-note" hidden></p>
+        <!-- lettre:compte -->
       </section>
 
       <section class="page-card" id="service">
@@ -78,10 +82,10 @@
           Pour éviter les usages abusifs (robots, aspiration massive des données), nous vérifions que chaque
           utilisateur est une personne réelle. Votre email sert à cela : il permet de vous envoyer un lien de
           connexion à usage unique, valable 15 minutes. Il ne sert à rien d’autre, sauf aux alertes que vous demandez
-          vous-même en suivant un député (voir ci-dessous).
+          vous-même en suivant un député, et à la lettre d’Hemiscope si vous vous y abonnez (voir ci-dessous).
         </p>
         <ul>
-          <li>Aucune lettre d’information, aucune prospection commerciale ou politique.</li>
+          <li>Aucune prospection commerciale ou politique. Nous ne vous envoyons notre lettre d’information que si vous la demandez (voir ci-dessous).</li>
           <li>Aucune cession, location ou revente de votre adresse.</li>
           <li>Les adresses jetables (boîtes temporaires) sont refusées, car elles ne prouvent rien.</li>
           <li>Votre adresse n’est enregistrée qu’au moment où vous ouvrez le lien reçu : une demande non confirmée
@@ -118,8 +122,27 @@
         </ul>
       </section>
 
+      <section class="page-card" id="lettre">
+        <h2>4. La lettre d’Hemiscope</h2>
+        <p>
+          La lettre d’Hemiscope présente des constats tirés des données officielles de l’Assemblée nationale, au plus une
+          fois par mois. Elle est la même pour tous les abonnés : elle ne dépend ni des député·es ni des thèmes que vous suivez.
+        </p>
+        <p>
+          Vous la recevez seulement si vous cochez la case « Je veux recevoir la lettre d’Hemiscope » ou cliquez sur
+          « M’abonner ». Si vous n’avez pas de compte, nous vous envoyons d’abord un e-mail de confirmation : rien n’est
+          enregistré tant que vous n’avez pas cliqué sur le lien.
+        </p>
+        <p>
+          Chaque lettre contient un lien pour vous désabonner en un clic, sans vous connecter. Vous pouvez aussi le faire
+          depuis « Votre compte ». Nous ne mesurons pas l’ouverture des lettres ni les clics de chaque abonné : aucun pixel
+          de suivi, aucun lien personnalisé.
+        </p>
+        <p>Pas de lettre pendant la campagne présidentielle, du 21 février au 2 mai 2027.</p>
+      </section>
+
       <section class="page-card" id="donnees">
-        <h2>4. Données traitées et durées de conservation</h2>
+        <h2>5. Données traitées et durées de conservation</h2>
         <table class="terms-table">
           <thead>
             <tr><th>Donnée</th><th>Pourquoi</th><th>Conservation</th></tr>
@@ -139,6 +162,16 @@
               <td>Thèmes que vous suivez, date de l’abonnement et liste des événements déjà envoyés</td>
               <td>Vous envoyer les alertes demandées, sans répéter ce qui a déjà été envoyé</td>
               <td>Jusqu’au désabonnement ou à la suppression de votre compte ; 60 jours pour la liste des événements envoyés</td>
+            </tr>
+            <tr>
+              <td>Adresse e-mail de l’abonné à la lettre, date et source de l’abonnement, version du texte accepté</td>
+              <td>Envoyer la lettre et prouver votre accord</td>
+              <td>Jusqu’au désabonnement ; au plus 3 ans sans ouverture de compte ni nouvel accord pour un abonné sans compte</td>
+            </tr>
+            <tr>
+              <td>Liste des adresses désabonnées de la lettre</td>
+              <td>Ne plus jamais vous écrire par erreur</td>
+              <td>3 ans après le désabonnement, sous forme d’empreinte chiffrée</td>
             </tr>
             <tr>
               <td>Nombre de visites arrivées par un lien de campagne (par jour, source et campagne indiquées dans le
@@ -194,35 +227,37 @@
       </section>
 
       <section class="page-card" id="base-legale">
-        <h2>5. Base légale et destinataires</h2>
+        <h2>6. Base légale et destinataires</h2>
         <p>
           Ce traitement repose sur l’intérêt légitime de l’éditeur à protéger le service contre les abus
           (article 6.1.f du RGPD). Les alertes reposent sur votre demande : elles sont l’exécution du service que vous
           activez en cliquant sur « Suivre », et s’arrêtent dès que vous le souhaitez (article 6.1.b). Les thèmes que vous
-          suivez reposent sur votre consentement exprès (articles 6.1.a et 9.2.a), que vous retirez en vous désabonnant. Les signalements
+          suivez reposent sur votre consentement exprès (articles 6.1.a et 9.2.a), que vous retirez en vous désabonnant. La lettre d’information repose sur votre consentement (article 6.1.a), que vous
+          retirez en vous désabonnant. Les signalements
           d’erreur reposent sur l’intérêt légitime de l’éditeur à publier des informations exactes (article 6.1.f). Les cookies
           utilisés sont strictement nécessaires au fonctionnement du service et ne demandent donc pas de consentement.
         </p>
         <p>
           Seuls y accèdent l’éditeur, son hébergeur et, pour l’envoi du lien de confirmation, son prestataire
-          d’envoi d’emails (lien de confirmation et alertes). Si une vérification anti-robot (Cloudflare Turnstile) est activée, elle est chargée
-          uniquement dans le formulaire d’inscription.
+          d’envoi d’emails (liens de confirmation, dont celui de la lettre, et alertes). Si une vérification anti-robot (Cloudflare Turnstile) est activée, elle est chargée
+          uniquement dans les formulaires d’inscription (compte et lettre).
         </p>
       </section>
 
       <section class="page-card" id="droits">
-        <h2>6. Vos droits</h2>
+        <h2>7. Vos droits</h2>
         <p>
           Vous pouvez accéder à vos données, les rectifier, vous opposer à leur traitement ou en demander
           l’effacement. Le bouton « Supprimer mon compte » ci-dessus efface immédiatement votre adresse, vos
-          sessions, vos compteurs d’analyses, vos lieux de connexion et la liste des députés que vous suivez. Pour toute autre demande, écrivez à l’éditeur du service (coordonnées dans
+          sessions, vos compteurs d’analyses, vos lieux de connexion, la liste des députés et des thèmes que vous suivez, et votre
+          abonnement à la lettre. Pour toute autre demande, écrivez à l’éditeur du service (coordonnées dans
           les <a href="/mentions-legales">mentions légales</a>). Vous pouvez aussi adresser une
           réclamation à la CNIL (<a href="https://www.cnil.fr/fr/plaintes" target="_blank" rel="noopener">cnil.fr</a>).
         </p>
       </section>
 
       <section class="page-card" id="contenus">
-        <h2>7. Utilisation des contenus</h2>
+        <h2>8. Utilisation des contenus</h2>
         <p>
           Les analyses sont fournies à titre informatif. Un thème attribué ou une position estimée peut être
           erroné : vérifiez toujours la citation dans le compte rendu officiel, accessible depuis chaque extrait.
@@ -232,7 +267,7 @@
       </section>
 
       <section class="page-card" id="donnees-deputes">
-        <h2>8. Données des député·es</h2>
+        <h2>9. Données des député·es</h2>
         <p>
           Hemiscope publie des informations sur l’activité des député·es. Ce sont des données personnelles, même quand
           elles sont publiques. Cette section explique ce que nous en faisons et quels sont les droits des député·es

@@ -5703,3 +5703,71 @@ span.vote-mark.vote-abstention {
   height: 100%;
   background: var(--accent);
 }
+
+/* « La lettre d'Hemiscope » (newsletter.js): a quiet block, never a window over the page. */
+.newsletter-wrap:empty {
+  display: none;
+}
+
+.newsletter {
+  max-width: 640px;
+  margin-block: var(--space-6);
+  padding: var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+}
+
+.newsletter-title {
+  margin: 0 0 var(--space-2);
+  font-size: 1.1rem;
+}
+
+.newsletter-consent {
+  margin: 0 0 var(--space-3);
+}
+
+.newsletter-form {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: end;
+}
+
+.newsletter-email {
+  display: grid;
+  flex: 1 1 240px;
+  gap: 4px;
+}
+
+.newsletter-email input {
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 1px solid var(--strong-line);
+  border-radius: var(--radius);
+  font: inherit;
+}
+
+.newsletter-email[hidden],
+.newsletter-turnstile[hidden],
+.newsletter-status[hidden],
+.newsletter-consent[hidden],
+.newsletter-submit[hidden] {
+  display: none;
+}
+
+.newsletter-status {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.newsletter-status.is-error {
+  color: var(--text-danger);
+}
+
+.newsletter-note {
+  margin: var(--space-3) 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}

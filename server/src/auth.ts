@@ -21,7 +21,7 @@ export function magicLinkEmail(url: string): string {
     "<p>Bonjour,</p>",
     "<p>Pour éviter les usages abusifs (robots, aspiration massive des données), nous vérifions que chaque utilisateur de <strong>Hemiscope</strong> est une personne réelle.</p>",
     `<p><a href="${href}">Confirmer mon adresse et continuer</a></p>`,
-    "<p>Ce lien est valable 15 minutes. Votre adresse sert uniquement à cette vérification : aucune lettre d’information, aucune prospection, aucune cession.</p>",
+    "<p>Ce lien est valable 15 minutes. Votre adresse sert uniquement à cette vérification : aucune lettre d’information sans votre accord, aucune prospection, aucune cession.</p>",
     "<p>Si vous n’êtes pas à l’origine de cette demande, ignorez ce message : rien ne sera conservé.</p>",
   ].join("\n");
 }
