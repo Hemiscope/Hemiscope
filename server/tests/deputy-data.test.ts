@@ -21,8 +21,8 @@ test("the terms explain what is done with the deputies' data", async () => {
 
   const section = sectionOf(terms, "donnees-deputes");
   assert.ok(section, "the section exists");
-  assert.match(section, /<h2>8\. Données des député·es<\/h2>/);
-  assert.ok(terms.indexOf('id="contenus"') < terms.indexOf('id="donnees-deputes"'), "after section 7");
+  assert.match(section, /<h2>9\. Données des député·es<\/h2>/);
+  assert.ok(terms.indexOf('id="contenus"') < terms.indexOf('id="donnees-deputes"'), "after section 8");
   assert.match(section, /<table class="terms-table">/);
   assert.match(section, /<a href="\/mentions-legales">mentions légales<\/a>/);
   assert.match(section, /href="\/methode"/);

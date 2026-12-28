@@ -147,7 +147,8 @@ test("every block of the home page names its feature and leads to a live page", 
 test("both searches keep the dashboard's GET contract", async () => {
   const { request } = await startTestApp();
   const home = await (await request("/")).text();
-  const forms = home.match(/<form[\s\S]*?<\/form>/g) || [];
+  // The newsletter block has its own form, which posts in the browser.
+  const forms = (home.match(/<form[\s\S]*?<\/form>/g) || []).filter((form) => !form.includes("newsletter-form"));
   assert.equal(forms.length, 2);
   for (const form of forms) {
     assert.match(form, /action="\/hemicycle"/);

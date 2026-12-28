@@ -2933,7 +2933,21 @@ function renderThemePanel() {
         ),
       )}
       ${block("Extraits", renderExcerptList(view.excerpts))}
+      <div class="newsletter-wrap" data-newsletter-slot></div>
     </div>`;
+}
+
+// The « M'abonner » block of the newsletter at the bottom of a theme: the
+// server writes it into a template, newsletter.js handles it.
+function mountNewsletterSlots() {
+  const template = $("newsletterTheme");
+  if (!template || !window.HemiscopeLettre) {
+    return;
+  }
+  document.querySelectorAll("[data-newsletter-slot]:empty").forEach((slot) => {
+    slot.append(template.content.cloneNode(true));
+    window.HemiscopeLettre.mount(slot);
+  });
 }
 
 // ---------------------------------------------------------------- assembly
@@ -4099,6 +4113,7 @@ function render() {
   renderSearchResults();
   renderChamber();
   renderAnalysis();
+  mountNewsletterSlots();
   if (dialog.open) {
     renderDialog();
   }
@@ -4640,11 +4655,13 @@ window.addEventListener("hemiscope:unlocked", () => {
   [...viewStatus.entries()].forEach(([path, status]) => status === "locked" && viewStatus.delete(path));
   load();
   Promise.all([loadFollows(), loadThemeFollows()]).then(render);
+  window.HemiscopeLettre?.refresh();
 });
 
 window.addEventListener("hemiscope:account", () => {
   renderAccountFollows();
   renderAccountThemes();
+  window.HemiscopeLettre?.refresh();
 });
 
 // ---------------------------------------------------------------- boot

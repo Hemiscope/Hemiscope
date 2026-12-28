@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="/tokens.css?v=hemiscope-1" />
     <link rel="stylesheet" href="/styles.css?v=pages-5" />
     <script src="/site-menu.js?v=entete-1"></script>
+    <script src="/newsletter.js?v=lettre-1" defer></script>
   </head>
   <body data-mode="citizen">
     <!-- site-header -->
@@ -130,7 +131,7 @@
         <p class="gate-why">
           Pour éviter les usages abusifs (robots, aspiration massive des données), nous vérifions que chaque utilisateur est
           une personne réelle. Votre email sert uniquement à cela, et aux alertes que vous demandez vous-même en suivant
-          un député : pas de newsletter, pas de revente, pas de prospection.
+          un député : pas de lettre d'information sans votre accord, pas de revente, pas de prospection.
         </p>
         <label class="field">
           <span>Adresse email</span>
@@ -170,11 +171,12 @@
         <button class="close-button" id="closeAccount" type="button" aria-label="Fermer">×</button>
       </div>
       <div class="gate-body">
-        <p>Connecté avec <strong id="accountEmail"></strong>. Votre adresse sert à vérifier que vous êtes une personne réelle et, si vous suivez des députés ou des thèmes, à vous envoyer leurs alertes.</p>
+        <p>Connecté avec <strong id="accountEmail"></strong>. Votre adresse sert à vérifier que vous êtes une personne réelle et, si vous suivez des députés ou des thèmes, à vous envoyer leurs alertes, et la lettre d'Hemiscope si vous vous y abonnez.</p>
         <h3 class="account-follows-title">Députés suivis</h3>
         <div class="account-follows" id="accountFollows"></div>
         <h3 class="account-follows-title">Thèmes suivis</h3>
         <div class="account-follows" id="accountThemes"></div>
+        <!-- lettre:compte -->
         <p class="source-note" id="accountMessage" role="status" hidden></p>
         <div class="gate-actions">
           <button class="gate-secondary" id="signOutButton" type="button">Se déconnecter</button>
@@ -183,6 +185,9 @@
         <p class="source-note"><a href="/conditions">Conditions et données personnelles</a></p>
       </div>
     </dialog>
+
+    <!-- The newsletter block app.js adds at the bottom of a theme. -->
+    <template id="newsletterTheme"><!-- lettre:theme --></template>
 
     <dialog id="themeFollowDialog" class="detail-dialog gate-dialog" aria-labelledby="themeFollowTitle">
       <div class="dialog-bar">

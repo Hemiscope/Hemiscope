@@ -77,6 +77,7 @@ import { budgetSitemapPaths, llmsTxt, MISSION_SLUG, robotsTxt, SITEMAP_KINDS, si
 import { GLOSSARY_PAGE, withGlossary } from "./glossary.ts";
 import { petitionsPublished } from "./petitions.ts";
 import { SITE_MENU_SCRIPT, sitePageOf, siteFooter, siteHeader, withSiteChrome } from "./site-chrome.ts";
+import { withNewsletter } from "./newsletter-block.ts";
 
 type SessionUser = { id?: string; email?: string | null } | null;
 type NodeBindings = { incoming?: IncomingMessage };
@@ -727,6 +728,11 @@ export async function createApp(config: AppConfig) {
   app.get("/og/:kind{depute|groupe|theme|texte|scrutin}/:file{[^/]+\\.png}", (c) =>
     cardResponse(c, c.req.param("kind") as ShareKind, decodeURIComponent(c.req.param("file").slice(0, -4))),
   );
+
+  // The shared header and footer, and the newsletter blocks of the page.
+  function pageChrome(...args: Parameters<typeof withSiteChrome>): string {
+    return withNewsletter(withSiteChrome(...args), config.turnstileSiteKey);
+  }
 
   let budgetWarnedAt = 0;
   // Checks shared by every email a visitor asks for (the sign-in link, the
@@ -1484,7 +1490,7 @@ export async function createApp(config: AppConfig) {
   let votePageTemplate: string | null = null;
   function votePageResponse(number: number | null): Response {
     const { bundle, vote } = loadVote(number);
-    votePageTemplate ??= withSiteChrome(readFileSync(path.join(config.dashboardDir, VOTE_PAGE), "utf8"), sitePageOf(VOTE_PAGE, new URLSearchParams()), true, hasBudget());
+    votePageTemplate ??= pageChrome(readFileSync(path.join(config.dashboardDir, VOTE_PAGE), "utf8"), sitePageOf(VOTE_PAGE, new URLSearchParams()), true, hasBudget());
     return new Response(withVotePage(votePageTemplate, vote, bundle, config.baseURL), {
       status: vote ? 200 : 404,
       headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
@@ -1535,7 +1541,7 @@ export async function createApp(config: AppConfig) {
   let textPageTemplate: string | null = null;
   function textPageResponse(uid: string | null): Response {
     const { bundle, dossier, finalVote, extras } = loadText(uid);
-    textPageTemplate ??= withSiteChrome(readFileSync(path.join(config.dashboardDir, TEXT_PAGE), "utf8"), sitePageOf(TEXT_PAGE, new URLSearchParams()), true, hasBudget());
+    textPageTemplate ??= pageChrome(readFileSync(path.join(config.dashboardDir, TEXT_PAGE), "utf8"), sitePageOf(TEXT_PAGE, new URLSearchParams()), true, hasBudget());
     return new Response(withTextPage(textPageTemplate, dossier, bundle, config.baseURL, finalVote, extras), {
       status: dossier ? 200 : 404,
       headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
@@ -1569,7 +1575,7 @@ export async function createApp(config: AppConfig) {
     const { bundle, deputy, firstDate, court, extras } = loadDeputy(id, themeId);
     // An unknown theme is a missing page, like an unknown deputy.
     const found = Boolean(deputy && (!themeId || extras.theme));
-    deputyPageTemplate ??= withSiteChrome(readFileSync(path.join(config.dashboardDir, DEPUTY_PAGE), "utf8"), sitePageOf(DEPUTY_PAGE, new URLSearchParams()), true, hasBudget());
+    deputyPageTemplate ??= pageChrome(readFileSync(path.join(config.dashboardDir, DEPUTY_PAGE), "utf8"), sitePageOf(DEPUTY_PAGE, new URLSearchParams()), true, hasBudget());
     return new Response(withDeputyPage(deputyPageTemplate, found ? deputy : null, bundle, config.baseURL, firstDate, court, extras), {
       status: found ? 200 : 404,
       headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
@@ -1592,7 +1598,7 @@ export async function createApp(config: AppConfig) {
   // slug gets the site's « not found » page, never cached.
   let budgetPageTemplate: string | null = null;
   function budgetTemplate(): string {
-    budgetPageTemplate ??= withSiteChrome(readFileSync(path.join(config.dashboardDir, BUDGET_PAGE), "utf8"), sitePageOf(BUDGET_PAGE, new URLSearchParams()), true, hasBudget());
+    budgetPageTemplate ??= pageChrome(readFileSync(path.join(config.dashboardDir, BUDGET_PAGE), "utf8"), sitePageOf(BUDGET_PAGE, new URLSearchParams()), true, hasBudget());
     return budgetPageTemplate;
   }
   const htmlResponse = (html: string, found: boolean) =>
@@ -1608,7 +1614,7 @@ export async function createApp(config: AppConfig) {
   }
   let glossaryPageTemplate: string | null = null;
   app.get("/glossaire", () => {
-    glossaryPageTemplate ??= withGlossary(withSiteChrome(readFileSync(path.join(config.dashboardDir, GLOSSARY_PAGE), "utf8"), sitePageOf(GLOSSARY_PAGE, new URLSearchParams()), true, hasBudget()), config.baseURL);
+    glossaryPageTemplate ??= withGlossary(pageChrome(readFileSync(path.join(config.dashboardDir, GLOSSARY_PAGE), "utf8"), sitePageOf(GLOSSARY_PAGE, new URLSearchParams()), true, hasBudget()), config.baseURL);
     return htmlResponse(glossaryPageTemplate, true);
   });
   app.get("/budget", () => {
@@ -1658,7 +1664,7 @@ export async function createApp(config: AppConfig) {
       // The agenda is free: not an analysis, and it should be indexed.
       if (relative === AGENDA_PAGE) {
         const html = withAgenda(
-          withSiteChrome(readFileSync(absolute, "utf8"), page, false, hasBudget()),
+          pageChrome(readFileSync(absolute, "utf8"), page, false, hasBudget()),
           openAgenda(config.agendaPath),
           openAnalytics(config.analyticsPath),
           bundleOrNull(config),
@@ -1682,7 +1688,7 @@ export async function createApp(config: AppConfig) {
         const bundle = bundleOrNull(config);
         const target = shareTarget(query, bundle, analytics);
         const canonical = ficheCanonical(config.baseURL, query, analytics, bundle?.partyOrder || []);
-        let html = withHeadTags(withSiteChrome(readFileSync(absolute, "utf8"), page, false, hasBudget()), headTags(config.baseURL, target, bundle, analytics, canonical));
+        let html = withHeadTags(pageChrome(readFileSync(absolute, "utf8"), page, false, hasBudget()), headTags(config.baseURL, target, bundle, analytics, canonical));
         if (canonical) {
           const fichePath = canonical.slice(config.baseURL.length);
           html = html.replace("<!-- noscript-fiche -->", ` (<a href="${escapeHtml(fichePath)}">la fiche de ce lien</a>)`);
@@ -1697,7 +1703,7 @@ export async function createApp(config: AppConfig) {
         });
       }
       if (ext === ".html") {
-        return new Response(withSiteChrome(readFileSync(absolute, "utf8"), page, false, hasBudget()), {
+        return new Response(pageChrome(readFileSync(absolute, "utf8"), page, false, hasBudget()), {
           headers: { "Content-Type": CONTENT_TYPES[ext], "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
         });
       }

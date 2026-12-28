@@ -508,6 +508,11 @@ hash on the exclusion list, which `newsletterRecipients()` applies. Subscribers
 without an account go 3 years after their consent, opt-out hashes 3 years after the
 opt-out. No letter is sent from here yet.
 
+The « M'abonner » block (`server/src/newsletter-block.ts`) replaces the
+`<!-- lettre:compte|accueil|theme|fiche -->` slots of the pages; it is static, so the
+pages stay cacheable, and `dashboard/newsletter.js` reads the visitor's state from
+`/api/newsletter` in the browser. No window over the page, nothing ticked in advance.
+
 ### « Suivre mon député » alerts
 
 A signed-in account can follow up to 10 deputies (`GET/POST /api/follows`,
