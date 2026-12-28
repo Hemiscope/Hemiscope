@@ -85,3 +85,15 @@ test("the box subscribes with the source « suivi » only, never the deputy or t
   assert.match(script, /source: "suivi"/);
   assert.doesNotMatch(script.slice(script.indexOf("function followBox")), /politicianId|themeId|theme:/);
 });
+
+test("every script a page loads is served, newsletter.js included", async () => {
+  const { request } = await startTestApp();
+  for (const path of ["/", `/depute/${ALICE}`, "/texte/DLR5L17N1", "/hemicycle", "/conditions"]) {
+    const html = await (await request(path)).text();
+    for (const [, src] of html.matchAll(/<script src="(\/[^"?]+)/g)) {
+      const response = await request(src);
+      assert.equal(response.status, 200, `${src} (loaded by ${path})`);
+      assert.match(response.headers.get("content-type") ?? "", /javascript/);
+    }
+  }
+});
