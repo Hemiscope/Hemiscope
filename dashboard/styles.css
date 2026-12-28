@@ -5771,3 +5771,21 @@ span.vote-mark.vote-abstention {
   color: var(--muted);
   font-size: 0.85rem;
 }
+
+/* The newsletter box of a follow window (D-064): apart, unticked. */
+.newsletter-box {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  margin-block: var(--space-3);
+  font-size: 0.9rem;
+}
+
+.newsletter-box[hidden] {
+  display: none;
+}
+
+.newsletter-box input {
+  flex: none;
+  margin-top: 3px;
+}
