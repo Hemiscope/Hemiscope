@@ -46,7 +46,19 @@ import { buildCard, ficheCanonical, headTags, isCachedCard, renderCard, shareTar
 import { addFollow, listFollows, MAX_FOLLOWS, removeAllFollows, removeFollow, verifyUnsubscribe } from "./follows.ts";
 import { addThemeFollow, isFollowableTheme, listThemeFollows, removeAllThemeFollows, removeThemeFollow, THEME_PREFIX } from "./theme-alerts.ts";
 import { sendFollowAlerts, type AlertRun } from "./alerts.ts";
-import { escapeHtml } from "./mailer.ts";
+import { escapeHtml, sendEmail } from "./mailer.ts";
+import {
+  confirmEmail,
+  confirmUrl,
+  isNewsletterSource,
+  isSubscribed,
+  NEWSLETTER_CONSENT_TEXT,
+  NEWSLETTER_CONSENT_VERSION,
+  readConfirmToken,
+  subscribe,
+  unsubscribe,
+  verifyUnsubscribeToken,
+} from "./newsletter.ts";
 import { campaignOf, campaignReport, isCrawler, isPublicPage, recordCampaignVisit } from "./campaigns.ts";
 import { closeReport, createReport, listReports, notifyReport, parseReport, REPORTS_PER_HOUR, type Report } from "./reports.ts";
 import { LANDING_PAGE, opensDashboard, withLandingFigures } from "./landing.ts";
@@ -717,6 +729,41 @@ export async function createApp(config: AppConfig) {
   );
 
   let budgetWarnedAt = 0;
+  // Checks shared by every email a visitor asks for (the sign-in link, the
+  // newsletter confirmation): the answer to send back, or null when it may go.
+  async function emailRequestRefused(c: Context, email: string, ip: string, deviceId: string, turnstileToken: string): Promise<Response | null> {
+    if (!isValidEmail(email)) {
+      return c.json({ error: "invalid_email" }, 400);
+    }
+    if (isDisposableEmail(email)) {
+      return c.json({ error: "disposable_email" }, 400);
+    }
+    if (isBlockedEmail(db, email)) {
+      return applyDeviceCookie(config, c.json({ error: "account_blocked" }, 403), deviceId);
+    }
+    if (!(await verifyTurnstile(config, turnstileToken, ip))) {
+      return c.json({ error: "captcha_failed" }, 400);
+    }
+    const wait = emailCooldownSeconds(db, config.secret, email, EMAIL_RESEND_COOLDOWN_SECONDS);
+    if (wait > 0) {
+      return applyDeviceCookie(config, c.json({ error: "resend_cooldown", retryAfter: wait }, 429), deviceId);
+    }
+    const dailyWait = emailDailyLimitSeconds(db, config.secret, email, EMAIL_MAX_PER_DAY);
+    if (dailyWait > 0) {
+      return applyDeviceCookie(config, c.json({ error: "email_daily_limit", retryAfter: dailyWait }, 429), deviceId);
+    }
+
+    const serviceWait = emailServiceLimitSeconds(db, config.secret, config.emailDailyLimit);
+    if (serviceWait > 0) {
+      if (Date.now() - budgetWarnedAt > PURGE_INTERVAL_MS) {
+        budgetWarnedAt = Date.now();
+        console.warn(`[register] EMAIL_DAILY_LIMIT (${config.emailDailyLimit}) reached: no link is sent until it frees up.`);
+      }
+      return applyDeviceCookie(config, c.json({ error: "daily_limit", retryAfter: serviceWait }, 503), deviceId);
+    }
+    return null;
+  }
+
   app.post("/api/register", async (c) => {
     if (!originAllowed(config, c.req.header("origin"))) {
       return c.json({ error: "forbidden" }, 403);
@@ -739,34 +786,9 @@ export async function createApp(config: AppConfig) {
       return applyDeviceCookie(config, c.json(checkEmail), deviceId);
     }
     const email = normalizeEmail(String(body.email || ""));
-    if (!isValidEmail(email)) {
-      return c.json({ error: "invalid_email" }, 400);
-    }
-    if (isDisposableEmail(email)) {
-      return c.json({ error: "disposable_email" }, 400);
-    }
-    if (isBlockedEmail(db, email)) {
-      return applyDeviceCookie(config, c.json({ error: "account_blocked" }, 403), deviceId);
-    }
-    if (!(await verifyTurnstile(config, String(body.turnstileToken || ""), ip))) {
-      return c.json({ error: "captcha_failed" }, 400);
-    }
-    const wait = emailCooldownSeconds(db, config.secret, email, EMAIL_RESEND_COOLDOWN_SECONDS);
-    if (wait > 0) {
-      return applyDeviceCookie(config, c.json({ error: "resend_cooldown", retryAfter: wait }, 429), deviceId);
-    }
-    const dailyWait = emailDailyLimitSeconds(db, config.secret, email, EMAIL_MAX_PER_DAY);
-    if (dailyWait > 0) {
-      return applyDeviceCookie(config, c.json({ error: "email_daily_limit", retryAfter: dailyWait }, 429), deviceId);
-    }
-
-    const serviceWait = emailServiceLimitSeconds(db, config.secret, config.emailDailyLimit);
-    if (serviceWait > 0) {
-      if (Date.now() - budgetWarnedAt > PURGE_INTERVAL_MS) {
-        budgetWarnedAt = Date.now();
-        console.warn(`[register] EMAIL_DAILY_LIMIT (${config.emailDailyLimit}) reached: no link is sent until it frees up.`);
-      }
-      return applyDeviceCookie(config, c.json({ error: "daily_limit", retryAfter: serviceWait }, 503), deviceId);
+    const refused = await emailRequestRefused(c, email, ip, deviceId, String(body.turnstileToken || ""));
+    if (refused) {
+      return refused;
     }
 
     // Only a query string of the dashboard is accepted, so the link can never
@@ -800,6 +822,8 @@ export async function createApp(config: AppConfig) {
     const signedOut = await auth.api.signOut({ headers: withClientIp(c.req.raw.headers, requestIp()), asResponse: true });
     db.prepare(`DELETE FROM "user" WHERE id = ?`).run(user.id);
     if (user.email) {
+      // The newsletter goes with the account (the address joins the opt-outs).
+      unsubscribe(db, config.secret, user.email);
       // Magic-link rows hold {"email","name"} as JSON; other verification rows may not be JSON.
       db.prepare(
         `DELETE FROM verification
@@ -917,6 +941,159 @@ export async function createApp(config: AppConfig) {
     }
     removeThemeFollow(db, user.id, c.req.param("id"));
     return c.json({ ok: true, ...themeFollowPayload(user.id) });
+  });
+
+  // « La lettre d'Hemiscope » (newsletter.ts). A signed-in reader has already
+  // proven the address: one click. A visitor without an account gets a signed
+  // link by email, and nothing is stored before it is opened.
+  async function newsletterReader(c: Context, write: boolean): Promise<{ email: string } | Response> {
+    const sameOrigin = write ? originAllowed(config, c.req.header("origin")) : sameOriginOrSafeGet(config, c.req.raw);
+    if (!sameOrigin) {
+      return c.json({ error: "forbidden" }, 403);
+    }
+    const user = (await currentSession(auth, db, c.req.raw))?.user;
+    if (!user?.id || !user.email) {
+      return c.json({ error: "not_signed_in" }, 401);
+    }
+    return { email: user.email };
+  }
+
+  app.get("/api/newsletter", async (c) => {
+    const reader = await newsletterReader(c, false);
+    return reader instanceof Response ? reader : c.json({ subscribed: isSubscribed(db, reader.email) });
+  });
+
+  app.post("/api/newsletter", async (c) => {
+    const reader = await newsletterReader(c, true);
+    if (reader instanceof Response) {
+      return reader;
+    }
+    let body: { source?: string };
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: "invalid_json" }, 400);
+    }
+    if (!isNewsletterSource(body.source)) {
+      return c.json({ error: "invalid_source" }, 400);
+    }
+    subscribe(db, config.secret, reader.email, body.source, NEWSLETTER_CONSENT_VERSION);
+    return c.json({ ok: true, subscribed: true });
+  });
+
+  app.delete("/api/newsletter", async (c) => {
+    const reader = await newsletterReader(c, true);
+    if (reader instanceof Response) {
+      return reader;
+    }
+    unsubscribe(db, config.secret, reader.email);
+    return c.json({ ok: true, subscribed: false });
+  });
+
+  app.post("/api/newsletter/request", async (c) => {
+    if (!originAllowed(config, c.req.header("origin"))) {
+      return c.json({ error: "forbidden" }, 403);
+    }
+    const { deviceId } = deviceFromRequest(config, c.req.raw);
+    const ip = requestIp();
+    if (registerRateLimited(db, config.secret, ip)) {
+      return applyDeviceCookie(config, c.json({ error: "rate_limited" }, 429), deviceId);
+    }
+    let body: { email?: string; source?: string; website?: string; turnstileToken?: string };
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: "invalid_json" }, 400);
+    }
+    const checkEmail = { ok: true, checkEmail: true, resendIn: EMAIL_RESEND_COOLDOWN_SECONDS };
+    if (String(body.website || "").trim()) {
+      return applyDeviceCookie(config, c.json(checkEmail), deviceId);
+    }
+    if (!isNewsletterSource(body.source)) {
+      return c.json({ error: "invalid_source" }, 400);
+    }
+    const email = normalizeEmail(String(body.email || ""));
+    const refused = await emailRequestRefused(c, email, ip, deviceId, String(body.turnstileToken || ""));
+    if (refused) {
+      return refused;
+    }
+    // Already on the list: no new email, and the same answer, so the form
+    // tells nobody who is subscribed.
+    if (isSubscribed(db, email)) {
+      return applyDeviceCookie(config, c.json(checkEmail), deviceId);
+    }
+    const link = confirmUrl(config.baseURL, config.secret, email, body.source);
+    if (config.hasMailer) {
+      await sendEmail(config, { to: email, subject: "Confirmez votre abonnement à la lettre d’Hemiscope", html: confirmEmail(link) });
+    } else if (!config.isProduction) {
+      console.info(`[newsletter] confirmation link for ${email}: ${link}`);
+    }
+    recordEmailSend(db, config.secret, email);
+    return applyDeviceCookie(config, c.json({ ...checkEmail, ...(config.exposeMagicLink ? { devLink: link } : {}) }), deviceId);
+  });
+
+  const invalidLetterLink = () =>
+    simplePage(
+      "Lien invalide ou expiré",
+      "<p>Ce lien est incomplet, a été modifié ou a expiré (il est valable 48 heures). Demandez-en un nouveau depuis le site, ou gérez votre abonnement depuis « Votre compte ».</p>",
+      400,
+    );
+
+  // Mail scanners open links, so GET only asks for confirmation; the POST acts.
+  app.get("/lettre/confirmer", (c) => {
+    if (!readConfirmToken(config.secret, c.req.query("t") || "")) {
+      return invalidLetterLink();
+    }
+    const query = new URLSearchParams({ t: c.req.query("t") || "" });
+    return simplePage(
+      "Confirmer votre abonnement",
+      `<p>${escapeHtml(NEWSLETTER_CONSENT_TEXT)}</p>
+       <form method="post" action="/lettre/confirmer?${escapeHtml(query.toString())}">
+         <button class="page-button" type="submit">Je confirme mon abonnement</button>
+       </form>`,
+    );
+  });
+
+  app.post("/lettre/confirmer", (c) => {
+    const request = readConfirmToken(config.secret, c.req.query("t") || "");
+    if (!request) {
+      return invalidLetterLink();
+    }
+    subscribe(db, config.secret, request.email, request.source, request.version);
+    return simplePage(
+      "C’est noté",
+      "<p>Vous êtes abonné·e à la lettre d’Hemiscope. Chaque lettre contient un lien pour vous désabonner en un clic.</p>",
+    );
+  });
+
+  function letterUnsubscribeTarget(c: Context): string | null {
+    const email = normalizeEmail(c.req.query("e") || "");
+    return email && verifyUnsubscribeToken(config.secret, email, c.req.query("t") || "") ? email : null;
+  }
+
+  app.get("/lettre/desabonnement", (c) => {
+    const email = letterUnsubscribeTarget(c);
+    if (!email) {
+      return invalidLetterLink();
+    }
+    const query = new URLSearchParams({ e: email, t: c.req.query("t") || "" });
+    return simplePage(
+      "Se désabonner de la lettre",
+      `<p>Vous allez arrêter la lettre d’Hemiscope pour ${escapeHtml(email)}. Vos alertes et votre compte, si vous en avez un, ne changent pas.</p>
+       <form method="post" action="/lettre/desabonnement?${escapeHtml(query.toString())}">
+         <button class="page-button" type="submit">Confirmer</button>
+       </form>`,
+    );
+  });
+
+  // Also the target of one-click List-Unsubscribe (RFC 8058).
+  app.post("/lettre/desabonnement", (c) => {
+    const email = letterUnsubscribeTarget(c);
+    if (!email) {
+      return invalidLetterLink();
+    }
+    unsubscribe(db, config.secret, email);
+    return simplePage("C’est noté", "<p>Vous ne recevrez plus la lettre d’Hemiscope. Vous pouvez vous réabonner à tout moment depuis le site.</p>");
   });
 
   // Linked from every alert. Mail scanners open links, so GET only asks for
