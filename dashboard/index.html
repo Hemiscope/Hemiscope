@@ -6,9 +6,9 @@
     <title>Hemiscope : ce que font vos député·es à l’Assemblée</title>
     <link rel="icon" href="/assets/hemiscope-symbole-nuit.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/tokens.css?v=hemiscope-1" />
-    <link rel="stylesheet" href="/styles.css?v=pages-5" />
+    <link rel="stylesheet" href="/styles.css?v=pages-6" />
     <script src="/site-menu.js?v=entete-1"></script>
-    <script src="/newsletter.js?v=lettre-1" defer></script>
+    <script src="/newsletter.js?v=lettre-2" defer></script>
   </head>
   <body data-mode="citizen">
     <!-- site-header -->
@@ -141,6 +141,7 @@
           <span>Site web (laisser vide)</span>
           <input id="gateWebsite" type="text" name="website" tabindex="-1" autocomplete="off" />
         </label>
+        <!-- lettre-case:gateNewsletter -->
         <div id="gateTurnstile" class="gate-turnstile" hidden></div>
         <p class="gate-error" id="gateError" role="alert" hidden></p>
         <button class="gate-submit" id="gateSubmit" type="submit">Recevoir le lien de confirmation</button>
@@ -201,6 +202,7 @@
           jamais, ne les croise avec rien et les efface avec votre compte. En confirmant, vous acceptez ce traitement
           (article 9 du RGPD). Un lien dans chaque email arrête l'abonnement. <a href="/conditions#alertes">En savoir plus</a>
         </p>
+        <!-- lettre-case:themeFollowNewsletter -->
         <div class="gate-actions">
           <button class="gate-submit" id="themeFollowConfirm" type="button">Je m'abonne</button>
           <button class="gate-secondary" id="themeFollowCancel" type="button">Annuler</button>
@@ -240,7 +242,7 @@
 
     <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-    <script src="quota-gate.js?v=marque-2"></script>
-    <script src="app.js?v=marque-2"></script>
+    <script src="quota-gate.js?v=lettre-2"></script>
+    <script src="app.js?v=lettre-2"></script>
   </body>
 </html>

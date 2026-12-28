@@ -34,6 +34,20 @@ export function newsletterBlock(source: BlockSource, turnstileSiteKey: string): 
     </section>`;
 }
 
+// The box of a follow window (D-064), written into <!-- lettre-case:ID -->:
+// unticked, never needed to follow, hidden until newsletter.js knows the
+// reader is not subscribed yet. Ticking it records the source « suivi » only.
+const BOX_SLOT = /<!-- lettre-case:([A-Za-z]+) -->/g;
+
+export function newsletterBox(id: string): string {
+  return `<label class="newsletter-box" data-newsletter-box hidden>
+          <input type="checkbox" id="${escapeHtml(id)}" name="lettre" />
+          <span>${escapeHtml(NEWSLETTER_CONSENT_TEXT)} <a href="/conditions#lettre" target="_blank" rel="noopener">En savoir plus</a></span>
+        </label>`;
+}
+
 export function withNewsletter(html: string, turnstileSiteKey: string): string {
-  return html.replace(SLOT, (_slot, source: BlockSource) => newsletterBlock(source, turnstileSiteKey));
+  return html
+    .replace(SLOT, (_slot, source: BlockSource) => newsletterBlock(source, turnstileSiteKey))
+    .replace(BOX_SLOT, (_slot, id: string) => newsletterBox(id));
 }

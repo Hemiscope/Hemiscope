@@ -28,6 +28,7 @@
         state = next;
         loading = null;
         blocks.forEach(render);
+        if (state && state.signedIn && takeFollowChoice() && !state.subscribed) return followSubscribe();
         return next;
       });
     return loading;
@@ -196,6 +197,46 @@
       });
   }
 
+  // The box of a follow window (D-064). It is shown only to a reader who is
+  // not subscribed, is never needed to follow, and records the source
+  // « suivi » only: never which deputy or theme was followed.
+  var FOLLOW_KEY = "hemiscope.lettre-suivi";
+  var FOLLOW_TTL = 30 * 60 * 1000;
+
+  function followBox(input) {
+    var box = input && input.closest("[data-newsletter-box]");
+    if (!box) return;
+    input.checked = false;
+    box.hidden = !state || state.subscribed;
+  }
+
+  function followSubscribe() {
+    return post("/api/newsletter", "POST", { source: "suivi" })
+      .then(function (result) {
+        if (result.ok) state = { signedIn: true, subscribed: Boolean(result.payload.subscribed) };
+        blocks.forEach(render);
+        return state;
+      })
+      .catch(function () { return state; });
+  }
+
+  // Ticked in the address form of « Suivre »: kept in this browser until the
+  // emailed link is opened (the same browser, maybe another tab), then used once.
+  function rememberFollowChoice() {
+    try { window.localStorage.setItem(FOLLOW_KEY, String(Date.now())); } catch (error) { /* private mode */ }
+  }
+
+  function forgetFollowChoice() {
+    try { window.localStorage.removeItem(FOLLOW_KEY); } catch (error) { /* private mode */ }
+  }
+
+  function takeFollowChoice() {
+    var at = 0;
+    try { at = Number(window.localStorage.getItem(FOLLOW_KEY) || 0); } catch (error) { return false; }
+    forgetFollowChoice();
+    return at > 0 && Date.now() - at < FOLLOW_TTL;
+  }
+
   function mount(root) {
     var found = root.matches && root.matches("[data-newsletter]") ? [root] : Array.prototype.slice.call(root.querySelectorAll("[data-newsletter]"));
     found.forEach(function (block) {
@@ -222,8 +263,12 @@
       blocks.forEach(function (block) { block.dataset.newsletterSent = ""; block.dataset.newsletterSaid = ""; parts(block).submit.hidden = false; });
       return load();
     },
-    // For the follow dialogs: is the box still worth showing?
     state: function () { return state; },
+    // The follow windows (app.js, quota-gate.js).
+    followBox: followBox,
+    followSubscribe: followSubscribe,
+    rememberFollowChoice: rememberFollowChoice,
+    forgetFollowChoice: forgetFollowChoice,
   };
 
   function start() { mount(document); }

@@ -512,6 +512,10 @@ The « M'abonner » block (`server/src/newsletter-block.ts`) replaces the
 `<!-- lettre:compte|accueil|theme|fiche -->` slots of the pages; it is static, so the
 pages stay cacheable, and `dashboard/newsletter.js` reads the visitor's state from
 `/api/newsletter` in the browser. No window over the page, nothing ticked in advance.
+The follow windows (the address form of « Suivre » a deputy, the « S'abonner » window
+of a theme) carry an unticked box from `<!-- lettre-case:ID -->`, hidden for a
+subscriber; it subscribes with the source `suivi` once the address is proven (after
+the emailed link, the choice waits 30 minutes in `localStorage`).
 
 ### « Suivre mon député » alerts
 

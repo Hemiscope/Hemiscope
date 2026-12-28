@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { NEWSLETTER_CONSENT_TEXT } from "../src/newsletter.ts";
 import { newsletterBlock, withNewsletter } from "../src/newsletter-block.ts";
@@ -57,4 +58,30 @@ test("the terms no longer promise « no newsletter » and explain the newsletter
   assert.match(terms, /La lettre d’information repose sur votre consentement \(article 6\.1\.a\)/);
   assert.match(terms, /3 ans après le désabonnement, sous forme d’empreinte chiffrée/);
   assert.match(terms, /Mis à jour le <time datetime="\d{4}-\d{2}-\d{2}">/);
+});
+
+// D-064: a box of its own, unticked, never needed to follow, in the « Suivre »
+// window of a deputy (the address form) and the « S'abonner » window of a theme.
+test("the follow windows carry a separate, unticked newsletter box", async () => {
+  const { request } = await startTestApp();
+  const tool = await (await request("/hemicycle")).text();
+  for (const [dialog, id] of [["accessGate", "gateNewsletter"], ["themeFollowDialog", "themeFollowNewsletter"]]) {
+    const html = tool.match(new RegExp(`<dialog id="${dialog}"[\\s\\S]*?</dialog>`))?.[0] || "";
+    const box = html.match(new RegExp(`<label[^>]*data-newsletter-box[^>]*>[\\s\\S]*?</label>`))?.[0] || "";
+    assert.ok(box, `${dialog}: the box`);
+    assert.match(box, new RegExp(`<input type="checkbox" id="${id}"`), dialog);
+    assert.doesNotMatch(box, /checked|required/, `${dialog}: unticked and optional`);
+    assert.ok(box.includes(NEWSLETTER_CONSENT_TEXT), `${dialog}: the consent text, word for word`);
+    assert.match(box, /\shidden[\s>]/, `${dialog}: hidden until the script knows it is worth showing`);
+  }
+  // In the theme window, the article 9 consent keeps its own wording, apart.
+  const theme = tool.match(/<dialog id="themeFollowDialog"[\s\S]*?<\/dialog>/)?.[0] || "";
+  assert.ok(theme.indexOf("article 9 du RGPD") < theme.indexOf("data-newsletter-box"));
+  assert.doesNotMatch(theme.match(/<label[^>]*data-newsletter-box[\s\S]*?<\/label>/)?.[0] || "", /article 9|thème/);
+});
+
+test("the box subscribes with the source « suivi » only, never the deputy or the theme", () => {
+  const script = readFileSync(new URL("../../dashboard/newsletter.js", import.meta.url), "utf8");
+  assert.match(script, /source: "suivi"/);
+  assert.doesNotMatch(script.slice(script.indexOf("function followBox")), /politicianId|themeId|theme:/);
 });

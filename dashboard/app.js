@@ -501,6 +501,7 @@ function askToFollow(personId) {
     lead: `Recevez un email quand ${name} prend la parole ou vote à l'Assemblée. Confirmez simplement votre adresse : c'est gratuit, et un clic suffit pour arrêter.`,
     returnTo: `?depute=${encodeURIComponent(personId)}&suivre=${encodeURIComponent(personId)}`,
     retry: () => changeFollow(personId, true),
+    newsletter: true,
   });
 }
 
@@ -615,6 +616,7 @@ function openThemeConsent(themeId) {
   $("themeFollowTitle").textContent = `S'abonner à « ${label} »`;
   $("themeFollowLead").textContent =
     `Recevez un email quand un texte sur « ${label} » est inscrit à l'ordre du jour, débattu ou voté, et quand une commission organise une audition sur ce thème. Un email par jour au plus, seulement s'il y a du nouveau.`;
+  window.HemiscopeLettre?.followBox($("themeFollowNewsletter"));
   const consent = $("themeFollowDialog");
   if (!consent.open) {
     consent.showModal();
@@ -645,9 +647,16 @@ function toggleThemeFollow(themeId) {
 
 $("themeFollowConfirm").addEventListener("click", () => {
   const themeId = themeFollows.pending;
+  const box = $("themeFollowNewsletter");
+  // A separate consent from the article 9 one: the newsletter records the
+  // source « suivi » only, never the theme.
+  const newsletter = Boolean(box?.checked && !box.closest("[data-newsletter-box]").hidden);
   $("themeFollowDialog").close();
   if (themeId) {
     changeThemeFollow(themeId, true);
+  }
+  if (newsletter) {
+    window.HemiscopeLettre?.followSubscribe();
   }
 });
 $("themeFollowCancel").addEventListener("click", () => $("themeFollowDialog").close());

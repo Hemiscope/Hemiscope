@@ -133,7 +133,9 @@ window.HemiscopeGate = (function createGate() {
   // Opened by the quota, by « Se connecter », or by an action that needs an
   // account (following a deputy): `retry` runs once the address is confirmed
   // in this tab, and `returnTo` is the dashboard query the emailed link comes back to.
-  function show({ title = "", lead = "", retry = null, returnTo = null } = {}) {
+  // `newsletter`: show the box of « La lettre d'Hemiscope » (the « Suivre »
+  // window of a deputy, D-064); newsletter.js decides whether it is worth it.
+  function show({ title = "", lead = "", retry = null, returnTo = null, newsletter = false } = {}) {
     const dialog = $("accessGate");
     const limit = state.quota?.limit || 10;
     $("gateTitle").textContent = title || "Continuez sans limite";
@@ -143,6 +145,13 @@ window.HemiscopeGate = (function createGate() {
       state.pendingRetry = retry;
     }
     state.returnTo = returnTo;
+    const box = $("gateNewsletter");
+    if (newsletter && window.HemiscopeLettre) {
+      window.HemiscopeLettre.followBox(box);
+    } else if (box) {
+      box.checked = false;
+      box.closest("[data-newsletter-box]").hidden = true;
+    }
     showError("");
     setStep(state.email && Date.now() < state.resendAt + 15 * 60 * 1000 ? "check" : "form");
     if (!dialog.open) {
@@ -289,6 +298,15 @@ window.HemiscopeGate = (function createGate() {
     const button = $("gateSubmit");
     showError("");
     button.disabled = true;
+    const box = $("gateNewsletter");
+    if (box && !box.closest("[data-newsletter-box]").hidden && window.HemiscopeLettre) {
+      // Used once the emailed link is opened; never needed to follow.
+      if (box.checked) {
+        window.HemiscopeLettre.rememberFollowChoice();
+      } else {
+        window.HemiscopeLettre.forgetFollowChoice();
+      }
+    }
     try {
       const payload = await register(email, String($("gateWebsite")?.value || ""));
       showCheckStep(email, payload);
