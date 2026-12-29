@@ -103,11 +103,13 @@ export function openStore(sqlitePath: string): Store {
       PRIMARY KEY (user_id, politician_id)
     );
     -- « S'abonner à un thème » (theme-alerts.ts): the themes an account follows,
-    -- and the events already emailed to it (kept 60 days).
+    -- and the events already emailed to it (kept 60 days). consent_version is
+    -- the text accepted (NULL for the follows recorded before it was kept).
     CREATE TABLE IF NOT EXISTS theme_follows (
       user_id TEXT NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
       theme TEXT NOT NULL,
       created_at TEXT NOT NULL,
+      consent_version TEXT,
       PRIMARY KEY (user_id, theme)
     );
     CREATE TABLE IF NOT EXISTS theme_notices (
@@ -155,6 +157,7 @@ export function openStore(sqlitePath: string): Store {
     ) WITHOUT ROWID;
   `);
   migrateCampaignVisits(db);
+  migrateThemeFollows(db);
   // Read-only weekly totals (weeks start on Monday) for the social media sheet.
   db.exec(`
     CREATE VIEW IF NOT EXISTS campaign_weeks AS
@@ -162,6 +165,15 @@ export function openStore(sqlitePath: string): Store {
       FROM campaign_visits GROUP BY week, source, medium, campaign, page;
   `);
   return db;
+}
+
+// Theme follows first kept no version of the consent text: the column is
+// added empty, never filled with a guess.
+function migrateThemeFollows(db: Store): void {
+  const columns = db.prepare("PRAGMA table_info(theme_follows)").all() as Array<{ name: string }>;
+  if (!columns.some((column) => column.name === "consent_version")) {
+    db.exec("ALTER TABLE theme_follows ADD COLUMN consent_version TEXT");
+  }
 }
 
 // Visits were first counted per day without the page (home and dashboard

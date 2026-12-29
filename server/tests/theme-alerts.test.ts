@@ -9,7 +9,8 @@ import { addDays, openAgenda } from "../src/agenda.ts";
 import { openAnalytics } from "../src/analytics.ts";
 import { unsubscribeToken } from "../src/follows.ts";
 import type { OutgoingEmail } from "../src/mailer.ts";
-import { claimDailyRun, sendThemeAlerts, themeEvents } from "../src/theme-alerts.ts";
+import { openStore } from "../src/store.ts";
+import { claimDailyRun, sendThemeAlerts, THEME_CONSENT_TEXT, THEME_CONSENT_VERSION, themeEvents } from "../src/theme-alerts.ts";
 import { analyticsFixturePath, ORIGIN, startTestApp } from "./helpers.ts";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -92,6 +93,41 @@ test("subscribing to a theme needs an account, a real theme and an explicit cons
   assert.equal((await (await subscribe(request, "fin-de-vie")).json()).added, false);
   const removed = await (await request("/api/theme-follows/fin-de-vie", { method: "DELETE", headers: { origin: ORIGIN } })).json();
   assert.deepEqual(removed.themes, []);
+});
+
+test("a theme follow records the version of the consent text accepted (GDPR art. 7.1)", async () => {
+  const app = await startTestApp();
+  const { request, signIn } = app.client(ownIp());
+  await signIn("theme-consent@example.org");
+  assert.equal((await subscribe(request, "fin-de-vie")).status, 200);
+  const row = app.db.prepare("SELECT consent_version FROM theme_follows WHERE theme = ?").get("fin-de-vie") as { consent_version: string | null };
+  assert.equal(row.consent_version, THEME_CONSENT_VERSION);
+  // The version names the text shown in the dialog.
+  const page = readFileSync(path.join(ROOT, "dashboard", "index.html"), "utf8").replace(/\s+/g, " ");
+  assert.ok(page.includes(THEME_CONSENT_TEXT), "the dialog shows THEME_CONSENT_TEXT");
+});
+
+test("follows recorded before the consent version keep an empty version", () => {
+  const file = path.join(mkdtempSync(path.join(os.tmpdir(), "hemiscope-theme-store-")), "store.sqlite");
+  const old = new DatabaseSync(file);
+  old.exec(`
+    CREATE TABLE "user" (id TEXT PRIMARY KEY);
+    INSERT INTO "user" VALUES ('u1');
+    CREATE TABLE theme_follows (
+      user_id TEXT NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+      theme TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (user_id, theme)
+    );
+    INSERT INTO theme_follows VALUES ('u1', 'fin-de-vie', '2026-12-01T10:00:00.000Z');
+  `);
+  old.close();
+  const db = openStore(file);
+  assert.deepEqual({ ...(db.prepare("SELECT theme, created_at, consent_version FROM theme_follows").get() as object) }, {
+    theme: "fin-de-vie",
+    created_at: "2026-12-01T10:00:00.000Z",
+    consent_version: null,
+  });
 });
 
 test("a theme's events: on the agenda, debated, a hearing, a vote, never older than a week", () => {
