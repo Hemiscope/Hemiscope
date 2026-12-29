@@ -97,3 +97,21 @@ test("every script a page loads is served, newsletter.js included", async () => 
     }
   }
 });
+
+// Polo, 29 December 2026: a centred banner, as wide as the page's content,
+// with an image. The account box keeps its compact block, without an image.
+test("outside « Votre compte », the block is a banner with a brand image", async () => {
+  for (const source of ["accueil", "fiche", "theme"] as const) {
+    const html = newsletterBlock(source, "");
+    assert.match(html, /class="newsletter newsletter--banner"/, source);
+    assert.match(html, /<img class="newsletter-art[^"]*" src="\/assets\/[a-z-]+\.(webp|svg)"[^>]* alt=""/, `${source}: a decorative image`);
+  }
+  assert.doesNotMatch(newsletterBlock("compte", ""), /newsletter--banner|<img/);
+  const { request } = await startTestApp();
+  for (const [, src] of newsletterBlock("accueil", "").matchAll(/<img[^>]* src="([^"]+)"/g)) {
+    assert.equal((await request(src)).status, 200, src);
+  }
+  // On a fiche, the banner sits in the same column as the sections above it.
+  const fiche = await (await request("/texte/DLR5L17N1")).text();
+  assert.match(fiche, /<div class="wrap newsletter-wrap">\s*<section class="newsletter newsletter--banner"/);
+});
