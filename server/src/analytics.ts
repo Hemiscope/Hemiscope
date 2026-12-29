@@ -220,6 +220,8 @@ export type DossierPage = {
     groups: Array<{ group: string; these: Quote[]; arguments: Quote[]; mesures: Quote[] }>;
     generatedOn: string;
   } | null;
+  // The first paragraphs of the exposé des motifs, word for word (motives.py), and its official page.
+  motives: { author: "government" | "author"; url: string; paragraphs: string[] } | null;
   indexable: boolean;
   filedOn: string;
   readings: Array<{
@@ -407,6 +409,8 @@ export class Analytics {
   private readonly hasTextThemes: boolean;
   // Databases built before petitions (case 10) have no such table; petitionsUpdated is the survey date.
   private readonly hasPetitions: boolean;
+  // Databases built before the exposés des motifs (case R5) have no such table.
+  private readonly hasMotives: boolean;
   private readonly petitionsUpdated: string;
   private readonly budget: BudgetData;
   private cache = new Map<string, unknown>();
@@ -448,6 +452,7 @@ export class Analytics {
     this.hasDescriptions = this.hasTexts && tables.has("text_descriptions");
     this.hasTextThemes = this.hasTexts && tables.has("text_themes");
     this.hasPetitions = tables.has("petitions");
+    this.hasMotives = tables.has("dossier_motives");
     this.petitionsUpdated = typeof (meta as Record<string, unknown>).petitionsUpdated === "string"
       ? String((meta as Record<string, unknown>).petitionsUpdated)
       : "";
@@ -1314,6 +1319,17 @@ export class Analytics {
   // The page of a legislative dossier: its journey between the chambers, who filed it,
   // the votes of each reading and, once written, the description of its debates. A dossier
   // nobody debated still has a page (filing and steps only); a text row only adds debates.
+  private motivesOf(uid: string): DossierPage["motives"] {
+    if (!this.hasMotives) return null;
+    const row = this.db.prepare("SELECT author_kind, url, excerpt FROM dossier_motives WHERE dossier_uid = ?").get(uid) as
+      | { author_kind: string; url: string; excerpt: string }
+      | undefined;
+    if (!row) return null;
+    const paragraphs = (JSON.parse(row.excerpt) as unknown[]).filter((item): item is string => typeof item === "string" && item.trim() !== "");
+    if (!paragraphs.length) return null;
+    return { author: row.author_kind === "government" ? "government" : "author", url: row.url, paragraphs };
+  }
+
   dossier(uid: string, options: { showUnreviewed: boolean; today?: string }): DossierPage | null {
     const today = options.today || new Date().toISOString().slice(0, 10);
     return this.cachedFiche(`dossier:${uid}:${options.showUnreviewed}:${today}`, () => this.buildDossier(uid, options.showUnreviewed, today));
@@ -1617,6 +1633,7 @@ export class Analytics {
       steps,
       next,
       description,
+      motives: this.motivesOf(row.uid),
       // A description is keyed by text, so today it implies a texts row; kept for descriptions that may exist without a debate.
       indexable: Boolean(text) || voteRows.length > 0 || description !== null,
       filedOn,

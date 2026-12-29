@@ -39,7 +39,7 @@ Run from the repository root.
 
 ```bash
 uv run python scripts/download_assemblee_data.py
-uv run python scripts/download_open_data.py  # AMO, votes, dossiers, agenda, amendments, questions, petitions
+uv run python scripts/download_open_data.py  # AMO, votes, dossiers (and their exposés des motifs), agenda, amendments, questions, petitions
 uv run python extract_speeches.py "data/raw/xml/compteRendu/*.xml" "extracted_texts/project_full"
 uv run --extra topics python analyze_themes.py
 uv run python analyze_stances.py
@@ -319,6 +319,14 @@ Open http://127.0.0.1:8000.
   (`petitions.py`). Without the file, there are none. A text page and the domain page of the tool list the
   petitions filed with the committee of that domain, newest first, once `PETITIONS_PUBLISHED=1`. A title
   listed in `petitions/masked.txt` is replaced by « Titre non reproduit sur Hemiscope ».
+- Exposés des motifs (roadmap R5, « Le texte en bref »): right after the dossiers archive,
+  `download_open_data.py` fetches the exposé of the first deposited text of each dossier debated in the
+  Assemblée, one page per text (about 450 pages, five minutes): the Assemblée's open-data HTML
+  (`/dyn/opendata/<uid>.html`) for a text filed there, senat.fr (`/leg/exposes-des-motifs/…-expose.html`) for
+  one filed at the Sénat first. It writes `data/raw/opendata/motives.jsonl` (`motives.py`), which
+  `build_analytics_db.py --motives` reads into `dossier_motives`: the first paragraphs, word for word, cut at
+  the end of a sentence. A page that cannot be read gives no block on the text page, never a warning there.
+  Finance bills give no excerpt: their motives come article by article, under no general heading.
 - Robots: `/robots.txt` (everything allowed but `/api/`, `/admin`,
   `/desabonnement` and `/lettre/`, no rule of its own for AI crawlers), `/sitemap.xml` (an
   index of `/sitemap-pages.xml`, `-deputes`, `-textes`, `-scrutins` and `-budget`, which

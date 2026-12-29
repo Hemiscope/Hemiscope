@@ -532,6 +532,39 @@ class PublicFinanceTests(unittest.TestCase):
             )
 
 
+class MotivesBuildTests(unittest.TestCase):
+    def test_the_excerpt_of_each_exposé_is_stored_with_its_page(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "motives.jsonl"
+            row = {"dossier": "DLR5L17N54608", "document": "PRJLSNR5S479B0801", "author": "government",
+                   "url": "https://www.senat.fr/leg/exposes-des-motifs/pjl25-801-expose.html",
+                   "paragraphs": ["Le titre Ier porte sur les mesures d'accélération de la construction."]}
+            known = {**row, "dossier": "DLR5L17N51670", "document": "PIONANR5L17B1100", "author": "author",
+                     "url": "https://www.assemblee-nationale.fr/dyn/opendata/PIONANR5L17B1100.html"}
+            # DLR5L17N54608 is not a dossier of this tree: its row is skipped.
+            path.write_text(json.dumps(row, ensure_ascii=False) + "\n" + json.dumps(known, ensure_ascii=False) + "\n", encoding="utf-8")
+            reference = ReferenceData(open_data_tree(root))
+            out = root / "analytics.sqlite"
+            counts = build(out, [], [], reference, SpeakerResolver(reference, root / "by_speaker"), motives=path)
+            db = sqlite3.connect(out)
+            self.addCleanup(db.close)
+            self.assertEqual(counts["motives"], 1)
+            stored = db.execute("SELECT dossier_uid, document_uid, author_kind, url, excerpt FROM dossier_motives").fetchall()
+            self.assertEqual(stored, [("DLR5L17N51670", "PIONANR5L17B1100", "author", known["url"], json.dumps(row["paragraphs"], ensure_ascii=False))])
+
+    def test_no_motives_file_means_no_exposé(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            reference = ReferenceData(open_data_tree(root))
+            out = root / "analytics.sqlite"
+            counts = build(out, [], [], reference, SpeakerResolver(reference, root / "by_speaker"), motives=root / "none.jsonl")
+            db = sqlite3.connect(out)
+            self.addCleanup(db.close)
+            self.assertEqual(counts["motives"], 0)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM dossier_motives").fetchone(), (0,))
+
+
 class PetitionsBuildTests(unittest.TestCase):
     def test_petitions_are_stored_with_the_survey_date(self) -> None:
         import os

@@ -9,6 +9,9 @@
   a meeting the Assembly removes does not linger as a stale extracted file.
 - Amendments (about 380 MB zipped) and the written, government and oral
   questions: also kept as ZIPs, read directly by the parsers.
+- Exposés des motifs: right after the dossiers, the motives of each dossier
+  debated in the Assemblée, one page per text from the Assemblée or the Sénat
+  (motives.py), written to motives.jsonl. No archive of the documents exists.
 - Petitions: the weekly survey data.gouv.fr (DINUM) makes of the Assemblée's
   official petition platform, a CSV under the Licence Ouverte 2.0 (petitions.py).
 """
@@ -24,6 +27,11 @@ try:
     from scripts._fetch import download_csv, download_zip  # python -m scripts.download_open_data
 except ModuleNotFoundError:
     from _fetch import download_csv, download_zip  # python scripts/download_open_data.py
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from motives import PAUSE, collect_motives  # noqa: E402
 
 
 BASE_URL = "https://data.assemblee-nationale.fr/static/openData/repository/17"
@@ -94,6 +102,13 @@ def main() -> int:
         download(DATASETS[name], archive, args.force)
         if name not in ARCHIVE_ONLY:
             extract(archive, args.out_dir / name, args.force)
+        if name == "dossiers":
+            motives = args.out_dir / "motives.jsonl"
+            if motives.exists() and not args.force:
+                print(f"[skip] {motives}")
+            else:
+                count = collect_motives(args.out_dir / name, motives, pause=PAUSE)
+                print(f"[ok] {motives} ({count} exposés des motifs)")
     return 0
 
 

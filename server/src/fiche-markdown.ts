@@ -13,10 +13,10 @@ import {
   talkTexts, voiceOf,
 } from "./deputy-page.ts";
 import { CUT_NOTE, moveText, MOVES_LEAD } from "./amendment-parts.ts";
-import { termOf, textTerms } from "./glossary.ts";
+import { siglesIn, sourceLabel, termOf, textTerms } from "./glossary.ts";
 import { agree, authorSummary, frenchDate, groupPositionLabel, homeOf, votePath, type VotePosition } from "./fiche-parts.ts";
 import {
-  chamberGroups, COURT_METHOD, COURT_TITLE, CRTC_LABEL, courtLead, cosignersLine, debateLead, hasCourtSection, hasMissionsSection, MISSIONS_INDEX,
+  BRIEF_MORE, BRIEF_TITLE, briefAttribution, chamberGroups, COURT_METHOD, COURT_TITLE, CRTC_LABEL, courtLead, cosignersLine, debateLead, hasCourtSection, hasMissionsSection, MISSIONS_INDEX,
   MISSIONS_LEAD, MISSIONS_TITLE, type TextExtras, debateQuestions, debateTitle, finalReading, GOVERNMENT_AUTHOR, laneLabel, nextLane, PATH_LEAD,
   PATH_TITLE, personName, WORDS_TITLE, providesLead, quotedDays, statusNote, textFigures, textLede, textType, votesLead,
 } from "./text-page.ts";
@@ -252,9 +252,30 @@ function textHead(page: DossierPage, canonical: string): string[] {
     reference(canonical),
     tags,
     lede ? markdownText(lede) : "",
+    briefMarkdown(page),
     status,
     figures.length ? `En chiffres : ${figures.map(([n, label]) => `${markdownText(n)} ${label}`).join(" · ")}.` : "",
   ].filter(Boolean);
+}
+
+function briefMarkdown(page: DossierPage): string {
+  const motives = page.motives;
+  if (!motives?.paragraphs.length) return "";
+  return [
+    `## ${BRIEF_TITLE}`,
+    `${briefAttribution(motives)} :`,
+    motives.paragraphs.map((text) => `> ${markdownText(text)}`).join("\n>\n"),
+    link(BRIEF_MORE, motives.url),
+  ].join("\n\n");
+}
+
+// The acronyms the fiche names (its lede, its exposé, what it provides), spelled out and sourced.
+function siglesMarkdown(page: DossierPage, baseURL: string): string {
+  const texts = [textLede(page), ...(page.motives?.paragraphs || []), ...(page.description?.provides.map((item) => item.text) || [])];
+  const terms = siglesIn(texts);
+  if (!terms.length) return "";
+  const items = terms.map((term) => `- **${markdownText(term.label)}** : ${markdownText(term.definition)} (${link(sourceLabel(term), term.source)}, ${link("le glossaire", `${baseURL}/glossaire#${term.id}`)})`);
+  return ["## Les sigles du texte", items.join("\n")].join("\n\n");
 }
 
 function authorsMarkdown(page: DossierPage, context: MarkdownContext, parties: Map<string, Party>): string {
@@ -447,6 +468,7 @@ export function textMarkdown(page: DossierPage, context: MarkdownContext & { fin
   const canonical = `${baseURL}/texte/${encodeURIComponent(page.uid)}`;
   const dossier = page.url ? `${link("dossier législatif", page.url)} et scrutins publics de l'Assemblée nationale` : "scrutins publics de l'Assemblée nationale";
   const lines = [`Parcours, auteurs et votes : ${dossier}.`];
+  if (page.motives) lines.push(`Le texte en bref : ${link("exposé des motifs", page.motives.url)} du texte déposé, cité mot pour mot.`);
   if (page.description) {
     const days = quotedDays(page).map((day) => frenchDate(day));
     const list = days.length > 1 ? `${days.slice(0, -1).join(", ")} et du ${days[days.length - 1]}` : days[0];
@@ -461,6 +483,7 @@ export function textMarkdown(page: DossierPage, context: MarkdownContext & { fin
     authorsMarkdown(page, context, parties),
     pathMarkdown(page, baseURL),
     wordsMarkdown(context.extras?.procedure, baseURL),
+    siglesMarkdown(page, baseURL),
     providesMarkdown(page, baseURL),
     votesMarkdown(page, baseURL, parties),
     missionsMarkdown(page, context.extras?.missions, baseURL),

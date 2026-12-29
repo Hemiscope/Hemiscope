@@ -300,6 +300,13 @@ CREATE TABLE court_recommendations (
   status TEXT, addressee TEXT,
   PRIMARY KEY (note_id, number)
 ) WITHOUT ROWID;
+-- The exposé des motifs of a dossier's first deposited text (motives.py), quoted word for word: excerpt is a
+-- JSON list of its first paragraphs, cut at the end of a sentence. author_kind: government (a bill) | author.
+-- url is the official page of the whole exposé (Assemblée open data, or senat.fr for a text filed there first).
+CREATE TABLE dossier_motives (
+  dossier_uid TEXT PRIMARY KEY, document_uid TEXT NOT NULL, author_kind TEXT NOT NULL, url TEXT NOT NULL,
+  excerpt TEXT NOT NULL
+) WITHOUT ROWID;
 -- Petitions of the current legislature on the Assemblée's official platform (petitions.py), from the weekly
 -- survey of data.gouv.fr. domain is the lexicon domain of the committee the Assemblée filed the petition with.
 -- No text, no author, no status (petitions.py says why). meta.petitionsUpdated is the date of the survey.

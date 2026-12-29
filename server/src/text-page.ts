@@ -7,7 +7,7 @@ import {
 } from "./fiche-parts.ts";
 import type { CourtMention } from "./budget-data.ts";
 import { petitionsSection } from "./petitions.ts";
-import { factHtml, termButton, textTerms } from "./glossary.ts";
+import { factHtml, termButton, textTerms, withSigles } from "./glossary.ts";
 import { escapeHtml } from "./mailer.ts";
 import {
   chamberMembers, constituencies, constituencyLabel, groupDot, groupedLabel, highlightedTitle, inWords, LISTED_SUMMARY, mark, partiesOf, partyOf, type Party,
@@ -85,6 +85,29 @@ function domId(value: string): string {
 
 // ---------- Hero ----------
 
+// « Le texte en bref »: the first paragraphs of the exposé des motifs, quoted as they are and
+// attributed like an amendment's « Selon son auteur ». The same block for every text, bill or
+// proposition, whatever the author's group; no exposé, no block.
+export const BRIEF_TITLE = "Le texte en bref";
+export const BRIEF_MORE = "Lire l'exposé des motifs en entier";
+
+export function briefAttribution(motives: NonNullable<DossierPage["motives"]>): string {
+  return motives.author === "government" ? "Selon le Gouvernement (exposé des motifs)" : "Selon l'auteur du texte (exposé des motifs)";
+}
+
+function briefBlock(page: DossierPage): string {
+  const motives = page.motives;
+  if (!motives?.paragraphs.length) return "";
+  const seen = new Set<string>();
+  const url = escapeHtml(motives.url);
+  return `<div class="brief" role="group" aria-labelledby="h-bref">
+        <h2 class="brief__k" id="h-bref">${BRIEF_TITLE}</h2>
+        <p class="brief__who">${escapeHtml(briefAttribution(motives))} :</p>
+        <blockquote class="brief__q" cite="${url}">${motives.paragraphs.map((text) => `<p>${withSigles(text, "bref", seen)}</p>`).join("")}</blockquote>
+        <p class="brief__more"><a href="${url}" target="_blank" rel="noopener">${escapeHtml(BRIEF_MORE)}</a></p>
+      </div>`;
+}
+
 export function statusNote(page: DossierPage): string {
   if (page.status.isLaw) return "C'est une loi : elle a été publiée au Journal officiel.";
   if (page.status.rejected) return "Ce n'est pas une loi : le texte a été rejeté lors de son dernier vote sur l'ensemble.";
@@ -116,7 +139,8 @@ function hero(page: DossierPage): string {
       <nav class="crumb" aria-label="Fil d'Ariane"><a href="/">Accueil</a>${icon("chev")}<a href="/hemicycle?onglet=textes">Textes de loi</a>${icon("chev")}<span class="crumb__x" aria-current="page" title="${escapeHtml(page.title)}">${escapeHtml(page.title)}</span></nav>
       <div class="fhero__tags"><span class="tag tag-lavande">${escapeHtml(textType(page))}</span>${theme}</div>
       <h1 id="h-texte" class="u-mt-4">${highlightedTitle(page.title)}</h1>
-      ${lede ? `<p class="fhero__lede">${escapeHtml(lede)}</p>` : ""}
+      ${lede ? `<p class="fhero__lede">${withSigles(lede, "lede", new Set())}</p>` : ""}
+      ${briefBlock(page)}
       <div class="status">
         <span class="status__k">Où en est-il</span>
         <p>${escapeHtml(page.status.label)}${when ? `, le ${when}` : ""}.</p>
@@ -277,12 +301,13 @@ function providesSection(page: DossierPage): string {
   const description = page.description;
   if (!description?.provides.length) return "";
   const lead = providesLead(description.provides.length);
+  const seen = new Set<string>();
   const items = description.provides.map((item) => {
     const role = item.role ? `, ${escapeHtml(item.role)}` : "";
     const name = escapeHtml(personName(item.author));
     const who = item.url ? `<a href="${escapeHtml(item.url)}" target="_blank" rel="noopener">${name}</a>` : name;
     const when = time(item.date);
-    return `<li class="prov">${icon("check")}<p>${escapeHtml(item.text)}</p><p class="src">${who}${role}${when ? `, séance du ${when}` : ""}</p></li>`;
+    return `<li class="prov">${icon("check")}<p>${withSigles(item.text, "prevoit", seen)}</p><p class="src">${who}${role}${when ? `, séance du ${when}` : ""}</p></li>`;
   });
   return `<section class="fsec" aria-labelledby="h-clear">
     <div class="wrap clear">
@@ -621,6 +646,7 @@ export function quotedDays(page: DossierPage): string[] {
 function sources(page: DossierPage): string {
   const dossier = page.url ? `<a href="${escapeHtml(page.url)}" target="_blank" rel="noopener">dossier législatif</a> et scrutins publics de l'Assemblée nationale` : "scrutins publics de l'Assemblée nationale";
   const lines = [`Parcours, auteurs et votes : ${dossier}.`];
+  if (page.motives) lines.push(`Le texte en bref : <a href="${escapeHtml(page.motives.url)}" target="_blank" rel="noopener">exposé des motifs</a> du texte déposé, cité mot pour mot.`);
   const description = page.description;
   if (description) {
     const days = quotedDays(page).map((day) => time(day));
