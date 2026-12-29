@@ -32,7 +32,7 @@ from pathlib import Path
 
 from amendments import Amendment, iter_amendments
 from analyze_project_ngrams import surface_content_tokens
-from asides import STYLE_FIELDS, find_mentions, mention_index, other_camps, split_name, style_counts
+from asides import STYLE_FIELDS, find_mentions, mention_index, named_speaker, other_camps, speaker_index, split_name, style_counts
 from court_citations import BIGRAM_RE, find_citations
 from court_notes import KINDS as COURT_NOTE_KINDS, load_label_codes, resolve_mission_slugs
 from dossier_steps import dossier_flags
@@ -306,10 +306,20 @@ class Builder:
     def add_asides(self, rows: list[dict], resolver: SpeakerResolver) -> None:
         interruptions: list[tuple] = []
         reactions: list[tuple] = []
+        # With the AMO reference, an aside is counted for the deputy of its
+        # official actor id; without one, only for the one deputy its label
+        # names, civility included (the rule of « Qui il nomme »).
+        reference = resolver.reference if resolver.reference and resolver.reference.actors else None
+        index = speaker_index([
+            (uid, actor.civility, actor.first_name, actor.last_name) for uid, actor in reference.actors.items()
+        ]) if reference else {}
         for row in rows:
             if not row.get("date"):
                 continue
             identity = resolver.resolve(row)
+            if reference and reference.actor(row.get("acteur_id", "")) is None:
+                acteur_id = named_speaker(row.get("speaker", ""), index)
+                identity = resolver.resolve({**row, "acteur_id": acteur_id}) if acteur_id else None
             pid = self._ensure_politician(identity) if identity is not None else None
             party = identity.party_at_speech if identity is not None else ""
             if row.get("record") == "interruption":
