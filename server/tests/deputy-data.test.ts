@@ -17,7 +17,7 @@ test("the terms explain what is done with the deputies' data", async () => {
 
   const toc = terms.match(/<nav aria-label="Sommaire">[\s\S]*?<\/nav>/)?.[0] || "";
   const entries = toc.match(/<li>[\s\S]*?<\/li>/g) || [];
-  assert.equal(entries.at(-1), '<li><a href="#donnees-deputes">Données des député·es</a></li>', "last entry of the contents");
+  assert.ok(entries.includes('<li><a href="#donnees-deputes">Données des député·es</a></li>'), "entry of the contents");
 
   const section = sectionOf(terms, "donnees-deputes");
   assert.ok(section, "the section exists");

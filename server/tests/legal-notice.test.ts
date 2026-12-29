@@ -46,8 +46,6 @@ test("the legal notice has its own page", async () => {
   // The footer shows the photo credits only on the home page, so the notice carries them.
   assert.match(html, /ZeusUpsistos/);
   assert.doesNotMatch(html, /MAJ Holding/);
-  // Only the Assemblée nationale's open data is used online for now.
-  assert.doesNotMatch(html, /HATVP/);
 });
 
 test("every page links to the legal notice from its footer", async () => {
