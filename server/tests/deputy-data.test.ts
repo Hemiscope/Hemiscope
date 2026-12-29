@@ -53,6 +53,17 @@ test("the terms describe the Assemblée tab's sorting instead of denying any ran
   assert.match(section, /pas la qualité du travail\s+d’un·e élu·e\./);
 });
 
+test("the about page describes the Assemblée tab's sorted lists instead of denying any ranking", async () => {
+  const { request } = await startTestApp();
+  const about = (await (await request("/a-propos")).text()).replace(/\s+/g, " ");
+  assert.doesNotMatch(about, /Pas de classement/);
+  assert.ok(
+    about.includes(
+      "<strong>Ni note, ni score, ni classement des « meilleurs » ou des « pires » députés.</strong> Les seules listes triées, dans l’onglet Assemblée, suivent un fait noté au compte rendu (interruptions, applaudissements, protestations) : elles disent ce qui s’est passé en séance, pas qui travaille bien.",
+    ),
+  );
+});
+
 test("the method page sends to the deputies' data section", async () => {
   const { request } = await startTestApp();
   const method = await (await request("/methode")).text();
