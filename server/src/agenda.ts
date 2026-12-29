@@ -1,6 +1,8 @@
-import { existsSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createWriteStream, existsSync, renameSync, rmSync, statSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { gunzipSync } from "node:zlib";
+import { Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import { createGunzip } from "node:zlib";
 import { voteUrl, type Analytics } from "./analytics.ts";
 
 // agenda.sqlite is written by build_agenda_db.py (schema: agenda_schema.sql)
@@ -154,6 +156,19 @@ export function validateAgendaFile(path: string): void {
 
 export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 
+function atMost(limit: number): Transform {
+  let size = 0;
+  return new Transform({
+    transform(chunk: Buffer, _encoding, done) {
+      size += chunk.length;
+      done(size > limit ? new Error("agenda download too large") : null, chunk);
+    },
+  });
+}
+
+// Two downloads can meet (the timer and the daily theme alerts): each writes its own file.
+let downloads = 0;
+
 // Downloads agenda.sqlite.gz to `dest`, replacing the current file only once
 // the new one has been read back as an agenda database.
 export async function downloadAgenda(url: string, dest: string, fetchImpl: FetchLike = fetch): Promise<void> {
@@ -164,13 +179,19 @@ export async function downloadAgenda(url: string, dest: string, fetchImpl: Fetch
   if (Number(response.headers.get("content-length") || 0) > MAX_DOWNLOAD_BYTES) {
     throw new Error("agenda download too large");
   }
-  const compressed = Buffer.from(await response.arrayBuffer());
-  if (compressed.length > MAX_DOWNLOAD_BYTES) {
-    throw new Error("agenda download too large");
+  if (!response.body) {
+    throw new Error("empty agenda download");
   }
-  const tmp = `${dest}.download`;
+  const tmp = `${dest}.${(downloads += 1)}.download`;
   try {
-    writeFileSync(tmp, gunzipSync(compressed, { maxOutputLength: MAX_DATABASE_BYTES }));
+    // Streamed to the disk: held whole in memory, the file and its archive took 40 MB every three hours.
+    await pipeline(
+      response.body,
+      atMost(MAX_DOWNLOAD_BYTES),
+      createGunzip(),
+      atMost(MAX_DATABASE_BYTES),
+      createWriteStream(tmp),
+    );
     validateAgendaFile(tmp);
     releaseAgenda(dest);
     renameSync(tmp, dest);

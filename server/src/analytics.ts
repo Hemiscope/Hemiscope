@@ -1938,8 +1938,13 @@ export class Analytics {
 
   private allVotes(): Map<number, VoteRow> {
     return this.cached("votes", () => {
-      const rows = this.db.prepare("SELECT * FROM votes").all() as VoteRow[];
-      return new Map(rows.map((row) => [row.vid, row]));
+      const votes = new Map<number, VoteRow>();
+      for (const row of this.db.prepare("SELECT * FROM votes").iterate() as Iterable<VoteRow>) {
+        // groupsOf() keeps the parsed tallies: the JSON they come from would double their weight.
+        this.groupsOf(row);
+        votes.set(row.vid, { ...row, group_majority: "", group_counts: "" });
+      }
+      return votes;
     });
   }
 
