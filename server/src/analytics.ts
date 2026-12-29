@@ -69,7 +69,7 @@ const CACHE_LIMIT = 400;
 const FICHE_CACHE_LIMIT = 2000;
 // A vote page holds one entry per seat (577) and weighs about 120 KB; rebuilding one takes about
 // ten milliseconds and the edge keeps each page a day. 60 of them take about 7 MB, where 300
-// weighed on a server that has 512 MB in all.
+// weighed several tens of MB once in memory.
 export const VOTE_PAGE_CACHE_LIMIT = 60;
 
 export const VOTE_SORTS = ["recents", "anciens", "serres", "consensuels"] as const;
