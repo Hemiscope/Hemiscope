@@ -399,7 +399,7 @@ for the edge only, removed before the browser) to GET answers that are the same
 for everyone, and browsers still receive `Cache-Control: no-store`. The rules
 live in `server/src/edge-cache.ts`: home page and agenda 15 minutes; other
 pages, fiches, `robots.txt`, `llms.txt`, the sitemap, scripts, images, share cards, `/api/votes`, `/api/texts`,
-`/api/vote/<n>` and `/api/communes` one day. Metered analyses
+`/api/vote/<n>`, `/api/palmares/<list>/<deputy>` and `/api/communes` one day. Metered analyses
 (`/api/politician`, `/api/party`, `/api/theme`, `/api/assembly`), accounts,
 `/admin`, error answers, answers setting a cookie and campaign links
 (`utm_*`) are never marked: the quota and the campaign counts must see every
@@ -713,6 +713,13 @@ most protested at by another camp (« chahutés »), the most applauded by their
 own camp only, and the groups by the share of their applause given to another
 camp. Deputies present in at least 10 sittings, as deputies (a spell in the
 government is not counted), are ranked per sitting or in all.
+`GET /api/palmares/<list>/<deputy>?from=&to=&page=` lists what one figure
+counts, newest first, 100 per page (`<list>`: `interruptions`,
+`applaudissements`, `applaudissements-camp`, `protestations`), with the same
+filters as the counts: date, sentence, the report's reaction, link to the
+report. Public extracts, so not metered (120 per minute and per IP, like the
+votes) and cached one day at the edge; any other list, query parameter,
+period or page is refused with 400 or 404.
 
 The search box also takes a commune or a postal code and lists the deputies
 of its constituencies (the welcome card and the deputy picker have the same
