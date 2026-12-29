@@ -151,7 +151,9 @@
     });
   }
 
-  function initReport(button) {
+  // prefill: what the message starts with (the « voir les N » window of
+  // counted.js names the indicator, the deputy and the period).
+  function initReport(button, prefill) {
     var subject = button.getAttribute("data-report-subject") || "accueil";
     var holder = button.closest("p") || button.parentNode;
     var form = null;
@@ -171,6 +173,7 @@
         '<p><button type="submit" class="btn btn--nuit">Envoyer</button></p>' +
         '<p class="report-form__status" role="status"></p>';
       holder.parentNode.insertBefore(form, holder.nextSibling);
+      if (prefill) form.elements.message.value = prefill;
       var status = form.querySelector(".report-form__status");
       form.addEventListener("submit", function (event) {
         event.preventDefault();
