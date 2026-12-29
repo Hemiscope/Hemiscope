@@ -91,3 +91,13 @@ test("no page nor the licensing note gives the old contact or MAJ Holding as pub
   }
   assert.match(readFileSync(path.join(ROOT, "LICENSING.md"), "utf8"), /info@hemiscope\.fr/);
 });
+
+test("the terms name the email provider and the transfer outside the EU (GDPR art. 13.1.e-f)", async () => {
+  const { request } = await startTestApp();
+  const terms = await (await request("/conditions")).text();
+  const section = terms.match(/<section[^>]*id="base-legale"[\s\S]*?<\/section>/)?.[0] || "";
+  const text = section.replace(/\s+/g, " ");
+  assert.match(text, /son hébergeur \(Render, États-Unis\)/);
+  assert.match(text, /son prestataire d’envoi d’e-mails \(Resend, États-Unis\), qui envoie les liens de confirmation, les alertes et la lettre/);
+  assert.match(text, /Ces transferts hors de l’Union européenne sont encadrés par les garanties prévues par le RGPD \(chapitre V\) : clauses contractuelles types de la Commission européenne et cadre de protection des données UE–États-Unis\./);
+});
