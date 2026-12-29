@@ -67,10 +67,10 @@ const PROTEST = "kind = 'protestation'";
 const NON_INSCRITS = "NI";
 const CACHE_LIMIT = 400;
 const FICHE_CACHE_LIMIT = 2000;
-// A vote page holds one entry per seat (577) and weighs about 120 KB; rebuilding one takes a
-// few milliseconds. 300 of them keep a crawl from recomputing a page it just served, in about
-// 36 MB, where the 2,000 entries of the fiche cache would have held about 240 MB.
-export const VOTE_PAGE_CACHE_LIMIT = 300;
+// A vote page holds one entry per seat (577) and weighs about 120 KB; rebuilding one takes about
+// ten milliseconds and the edge keeps each page a day. 60 of them take about 7 MB, where 300
+// weighed several tens of MB once in memory.
+export const VOTE_PAGE_CACHE_LIMIT = 60;
 
 export const VOTE_SORTS = ["recents", "anciens", "serres", "consensuels"] as const;
 export type VoteSort = (typeof VOTE_SORTS)[number];
@@ -652,7 +652,7 @@ export class Analytics {
   // of the shared cache (fiche cache ruling of 9 December 2026: a robot crawling the site after a
   // purge never computes the same fiche twice in quick succession). Two caps: dossiers, deputy
   // pages and the sitemap lists share FICHE_CACHE_LIMIT (2,000) entries; vote pages, much
-  // heavier, have their own VOTE_PAGE_CACHE_LIMIT (300), so that a crawl of the 10,000 votes
+  // heavier, have their own VOTE_PAGE_CACHE_LIMIT (60), so that a crawl of the 10,000 votes
   // never evicts the others.
   private cachedFiche<T>(key: string, compute: () => T): T {
     return lru(this.ficheCache, FICHE_CACHE_LIMIT, key, compute);
@@ -2754,11 +2754,21 @@ export class Analytics {
         current.debate = row.debate;
       }
     }
+    if (!rows.length) {
+      return [];
+    }
+    // Only the lines they said themselves: the whole chamber has some 50,000 distinct ones,
+    // too many objects to build for each page.
     const restRows = this.db
-      .prepare(`SELECT norm, COUNT(*) AS n FROM interruptions WHERE keep = 1 AND ${restWhere} GROUP BY norm`)
-      .all(...restParams) as Array<{ norm: string; n: number }>;
+      .prepare(
+        `SELECT norm, COUNT(*) AS n FROM interruptions WHERE keep = 1 AND ${restWhere}
+          AND norm IN (SELECT norm FROM interruptions WHERE keep = 1 AND ${where}) GROUP BY norm`,
+      )
+      .all(...restParams, ...params) as Array<{ norm: string; n: number }>;
     const rest = new Map(restRows.map((row) => [row.norm, Number(row.n)]));
-    const restTotal = [...rest.values()].reduce((sum, count) => sum + count, 0);
+    const restTotal = Number(
+      (this.db.prepare(`SELECT COUNT(*) AS n FROM interruptions WHERE keep = 1 AND ${restWhere}`).get(...restParams) as { n: number }).n,
+    );
     const lines = [...grouped.values()].map((line) => ({ ...line, sittings: line.sessions.size, rest: rest.get(line.norm) || 0 }));
     const ownTotal = lines.reduce((sum, line) => sum + line.count, 0);
     return selectFavorites(lines, ownTotal, restTotal).map((line) => ({

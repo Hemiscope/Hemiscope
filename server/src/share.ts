@@ -513,7 +513,20 @@ export async function renderCard(card: Card, host: string, cacheKey: string): Pr
   }
   const { fonts, regular, bold } = await loadEngine();
   const svg = cardSvg(card, host, { regular, bold });
-  const png = new Resvg(svg, { font: { fontBuffers: fonts, defaultFontFamily: "Inter", loadSystemFonts: false } }).render().asPng();
+  // Freed by hand: WebAssembly memory never shrinks, and each card holds a copy of
+  // the fonts and 3 MB of pixels until the garbage collector finds its small JS handle.
+  const renderer = new Resvg(svg, { font: { fontBuffers: fonts, defaultFontFamily: "Inter", loadSystemFonts: false } });
+  let png: Uint8Array;
+  try {
+    const image = renderer.render();
+    try {
+      png = image.asPng();
+    } finally {
+      image.free();
+    }
+  } finally {
+    renderer.free();
+  }
   pngCache.set(cacheKey, png);
   if (pngCache.size > CACHE_LIMIT) {
     const oldest = pngCache.keys().next().value;

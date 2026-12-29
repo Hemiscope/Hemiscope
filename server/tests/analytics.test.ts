@@ -522,7 +522,7 @@ test("vote pages have their own small cache, which never evicts a dossier or a d
   assert.notEqual(fresh.votePage(101, ["order-0"]), first, "the oldest vote page left the cache");
   assert.equal(fresh.dossier("DLR5L17N1", { showUnreviewed: false }), dossier);
   assert.equal(fresh.deputyPage(ALICES[0]), deputy);
-  assert.ok(VOTE_PAGE_CACHE_LIMIT <= 300, "a vote page weighs about 120 KB");
+  assert.ok(VOTE_PAGE_CACHE_LIMIT <= 60, "a vote page weighs about 120 KB");
   fresh.close();
 });
 
