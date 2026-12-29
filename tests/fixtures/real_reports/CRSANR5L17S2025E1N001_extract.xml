@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Three consecutive paragraphs (id_syceron 3826263, 3826269, 3826270) of the official
+     report CRSANR5L17S2025E1N001 (questions au gouvernement, 1 July 2025), copied unchanged
+     from the Assemblée open data (syceron), Licence Ouverte. -->
+<compteRendu xmlns="http://schemas.assemblee-nationale.fr/referentiel">
+  <uid>CRSANR5L17S2025E1N001</uid>
+  <seanceRef>RUANR5L17S2025IDS29596</seanceRef>
+  <sessionRef>SCR5A2025E1</sessionRef>
+  <metadonnees>
+    <dateSeance>20250701150000000</dateSeance>
+    <dateSeanceJour>mardi 01 juillet 2025</dateSeanceJour>
+    <numSeanceJour>1</numSeanceJour>
+    <numSeance>1</numSeance>
+    <typeAssemblee>AN</typeAssemblee>
+    <legislature>17</legislature>
+    <session>Première session extraordinaire 2025</session>
+  </metadonnees>
+  <contenu>
+    <point>
+      <paragraphe valeur_ptsodj="2" ordinal_prise="3" id_preparation="2748471" ordre_absolu_seance="137" id_acteur="PA793912" id_mandat="PM842795" id_nomination_oe="-1" id_nomination_op="-1" code_grammaire="PAROLE_GENERIQUE" code_style="NORMAL" code_parole="" sommaire="0" id_syceron="3826263" valeur="">
+        <orateurs>
+          <orateur>
+            <nom>M. Sylvain Carrière</nom>
+            <id>793912</id>
+            <qualite/>
+          </orateur>
+        </orateurs>
+        <texte stime="2932.13">À ce cri du cœur, vous répondez par une inaction coupable.<br/>La vague de chaleur que nous traversons n’est qu’un avant-goût. Aujourd’hui, les enfants étouffent dans les salles de classe<italique> (Exclamations sur les bancs du groupe RN)</italique> et les seniors souffrent dans les Ehpad, tout comme l’ensemble des salariés, à qui je tiens d’ailleurs à rendre hommage.<italique> (Applaudissements sur les bancs des groupes LFI-NFP, EcoS et GDR.)</italique><br/>Un tiers des logements sont des bouilloires thermiques. Aucune route, aucun chemin de fer, aucun système agricole n’est adapté à un monde où il ferait en moyenne 4 °C de plus.<br/>Alors que nos garrigues brûlent, la Macronie attise les flammes aux côtés de l’internationale réactionnaire.<italique> (Applaudissements sur les bancs du groupe LFI-NFP et sur quelques bancs du groupe EcoS. – Protestations sur les bancs du groupe EPR.)</italique> Le budget alloué à l’écologie a baissé de 20 % l’année dernière. Vous êtes passés en force pour construire de nouvelles autoroutes ou des mégabassines qui assèchent les nappes phréatiques. Je ne parle même pas des pesticides, qui concurrencent le réchauffement climatique dans l’extermination des pollinisateurs.<italique> (Applaudissements sur les bancs du groupe LFI-NFP et sur plusieurs bancs du groupe EcoS.)</italique><br/>Madame la ministre de la transition écologique, de combien de degrés supplémentaires, de combien d’accidents du travail, de combien de désastres agricoles, de combien d’années d’inaction avez-vous encore besoin pour enfin donner un sens à l’intitulé de votre ministère ?<italique> (Mêmes mouvements.)</italique><br/>À La France insoumise, nous sommes prêts à engager la bifurcation écologique.</texte>
+      </paragraphe>
+      <paragraphe valeur_ptsodj="2" ordinal_prise="3" id_preparation="2748477" ordre_absolu_seance="143" id_acteur="PA330909" id_mandat="PM842399" id_nomination_oe="-1" id_nomination_op="-1" code_grammaire="INTERRUPTION_1_10" code_style="NORMAL" code_parole="" sommaire="0" id_syceron="3826269" valeur="">
+        <orateurs>
+          <orateur>
+            <nom>M. Vincent Descoeur</nom>
+            <id>330909</id>
+            <qualite/>
+          </orateur>
+        </orateurs>
+        <texte stime="3007.39">Vous êtes prêts à faire beaucoup de choses !</texte>
+      </paragraphe>
+      <paragraphe valeur_ptsodj="2" ordinal_prise="3" id_preparation="2748478" ordre_absolu_seance="144" id_acteur="PA793912" id_mandat="PM842795" id_nomination_oe="-1" id_nomination_op="-1" code_grammaire="PAROLE_GENERIQUE" code_style="NORMAL" code_parole="" sommaire="0" id_syceron="3826270" valeur="">
+        <orateurs>
+          <orateur>
+            <nom>M. Sylvain Carrière</nom>
+            <id>793912</id>
+            <qualite/>
+          </orateur>
+        </orateurs>
+        <texte stime="3011.13">Nous sommes prêts pour la grande planification, celle qui découle de l’écologie populaire et prend en compte les besoins.<italique> (Applaudissements sur les bancs du groupe LFI-NFP.)</italique><br/>Notre groupe vient d’ailleurs de publier un plan canicule. Nous y proposons de procéder à des rénovations thermiques massives, d’adapter les villes en luttant contre les îlots de chaleur et de protéger les travailleurs face aux températures extrêmes. Ce sont là de premières mesures ; d’autres suivront, issues du programme jugé le plus écologique de la dernière présidentielle.<italique> (Mêmes</italique><italique> mouvements.)</italique><br/>Madame la ministre, le monde suffoque : le temps de votre inaction doit cesser.<italique> (Le temps de parole étant écoulé, Mme la présidente coupe le micro de l’orateur. – Les députés du groupe LFI-NFP se lèvent et applaudissent</italique><italique> vivement ce dernier. – M. Charles Fournier applaudit également.)</italique></texte>
+      </paragraphe>
+    </point>
+  </contenu>
+</compteRendu>
