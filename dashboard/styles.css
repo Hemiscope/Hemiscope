@@ -5912,3 +5912,81 @@ span.vote-mark.vote-abstention {
   flex: none;
   margin-top: 3px;
 }
+
+/* « voir les N » (counted.js): what one figure counts, from the reports. */
+.counted-link {
+  font-weight: 700;
+  color: var(--text-accent);
+  white-space: nowrap;
+}
+
+.counted-dialog {
+  width: min(720px, calc(100vw - 28px));
+  max-height: min(780px, calc(100vh - 28px));
+  overflow: auto;
+  padding: 0 var(--space-4) var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-float);
+}
+
+.counted-dialog::backdrop {
+  background: var(--bg-overlay);
+}
+
+.counted-dialog__bar {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+}
+
+.counted-dialog__title {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 800;
+}
+
+.counted-dialog__close {
+  min-width: 36px;
+  min-height: 36px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 1.3rem;
+  cursor: pointer;
+}
+
+.counted-dialog__period,
+.counted-dialog__note,
+.counted-item__meta,
+.counted-item__detail {
+  color: var(--text-muted);
+}
+
+.counted-list {
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.counted-item {
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.counted-item blockquote {
+  margin: var(--space-1) 0;
+}
+
+.counted-item p {
+  margin: 0;
+}

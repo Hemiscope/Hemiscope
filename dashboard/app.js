@@ -859,6 +859,21 @@ function openReport(button) {
   $("reportMessage").focus();
 }
 
+// « Signaler une erreur » in a « voir les N » window (counted.js): the form
+// names the indicator, the deputy and the period.
+if (window.HemiscopeCounted) {
+  window.HemiscopeCounted.onReport = (target) => {
+    reportSubject = target.subject;
+    $("reportAbout").textContent = target.label;
+    if (!$("reportMessage").value.trim()) {
+      $("reportMessage").value = target.prefill;
+    }
+    showReportError("");
+    reportDialog.showModal();
+    $("reportMessage").focus();
+  };
+}
+
 async function sendReport(event) {
   event.preventDefault();
   const message = $("reportMessage").value.trim();
@@ -2532,6 +2547,19 @@ function wordingNote(wording, who) {
 const SESSION_HELP =
   "Interruptions : les apartés notés comme tels au compte rendu, rapportés aux séances où la personne a parlé ou interrompu (la présence elle-même n'est pas publique) et comparés aux députés présents dans au moins 10 séances. Une réplique fétiche revient au moins 3 fois, dans 3 séances, et plus souvent que dans le reste de l'hémicycle. Applaudissements : ceux que le compte rendu attribue à des groupes d'un autre camp, comparés de la même façon ; seules les phrases d'au moins six mots sont citées. Les camps sont les alliances électorales de juin 2024 (NFP : LFI, socialistes, écologistes, GDR ; Ensemble : EPR, Démocrates, Horizons ; RN et UDR), DR, LIOT et les non-inscrits formant chacun le leur. « Qui il nomme » : « monsieur », « madame » ou le prénom, suivis du nom d'un autre député. Formulation : taux pour 1 000 mots, affichés quand ils sont parmi les 10 % les plus hauts ou les plus bas des députés ; ils décrivent une façon de parler, pas un caractère.";
 
+// « voir les N » next to a deputy's figure: counted.js opens what it counts,
+// over the period of the view (no query for the whole legislature, as on the
+// deputy page, so both share the edge cache).
+function countedLink(view, list, count) {
+  if (!count || !view?.id) {
+    return "";
+  }
+  const query = isAllPeriod() || !view.period ? "" : `?from=${encodeURIComponent(view.period.from)}&to=${encodeURIComponent(view.period.to)}`;
+  const href = `/api/palmares/${list}/${encodeURIComponent(view.id)}${query}`;
+  const label = count === 1 ? "voir l'occurrence" : `voir les ${fmtInt(count)}`;
+  return ` <a class="counted-link" href="${escapeHtml(href)}" rel="nofollow" data-counted-list="${list}" data-counted-id="${escapeHtml(view.id)}" data-counted-name="${escapeHtml(view.name || "")}" data-counted-count="${count}">${escapeHtml(label)}</a>`;
+}
+
 function sessionBlock(view, who) {
   const flavor = view?.flavor;
   if (!flavor) {
@@ -2543,8 +2571,11 @@ function sessionBlock(view, who) {
   const moments = applause?.moments || [];
   const named = flavor.named || [];
   const wording = wordingNote(flavor.wording, who);
-  const interruptionLine = interruptionSentence(interruptions, who);
-  const applauseLine = applause ? applauseSentence(applause, who) : "";
+  const person = who !== "groupe";
+  const interruptionText = interruptionSentence(interruptions, who);
+  const interruptionLine = interruptionText && person ? interruptionText + countedLink(view, "interruptions", interruptions.count) : interruptionText;
+  const applauseText = applause ? applauseSentence(applause, who) : "";
+  const applauseLine = applauseText && person ? applauseText + countedLink(view, "applaudissements", applause.count) : applauseText;
   if (!interruptionLine && !favorites.length && !applauseLine && !named.length && !wording) {
     return "";
   }
