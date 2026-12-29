@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { normalizeQuery } from "../src/communes.ts";
-import { buildCard, phraseNote, signaturePhrase } from "../src/share.ts";
+import { buildCard, phraseNote, renderCard, signaturePhrase } from "../src/share.ts";
 import { Analytics } from "../src/analytics.ts";
 import { ALICES, BOB } from "./analytics-fixture.ts";
 import { analyticsFixturePath, startTestApp } from "./helpers.ts";
@@ -210,4 +210,17 @@ test("a footer line too long for the card is cut, never drawn under the address"
   const footer = [...svg.matchAll(/<text x="80" y="572"[^>]*>([^<]*)<\/text>/g)].map((match) => match[1]);
   assert.equal(footer.length, 1);
   assert.ok(footer[0].endsWith("…"), footer[0]);
+});
+
+// WebAssembly memory only grows: each card must give back its fonts and pixels at once,
+// not when the garbage collector gets to it (a crawl of the cards took the server past 512 MB).
+test("rendering many share cards does not grow the memory", async () => {
+  const card = { accent: "#5544F0", kicker: "Scrutin", title: "", stats: [] };
+  await renderCard({ ...card, title: "Mise en route" }, "hemiscope.fr", "memory:warm-up");
+  const before = process.memoryUsage().external;
+  for (let index = 0; index < 40; index += 1) {
+    await renderCard({ ...card, title: `Scrutin ${index}` }, "hemiscope.fr", `memory:${index}`);
+  }
+  const grownMb = (process.memoryUsage().external - before) / 1024 / 1024;
+  assert.ok(grownMb < 30, `external memory grew by ${Math.round(grownMb)} MB`);
 });
