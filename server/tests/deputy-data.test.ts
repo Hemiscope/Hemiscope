@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { RANK_MIN_SITTINGS } from "../src/flavor.ts";
 import { startTestApp } from "./helpers.ts";
 
 // What Hemiscope does with the deputies' personal data (GDPR art. 14): a
@@ -38,6 +39,29 @@ test("the terms explain what is done with the deputies' data", async () => {
   // The private parts of the lawyer's draft stay private.
   assert.doesNotMatch(section, /registre des traitements|Juriste|à vérifier/i);
   assert.doesNotMatch(terms, /a-propos#mentions-legales/);
+});
+
+test("the terms describe the Assemblée tab's sorting instead of denying any ranking", async () => {
+  const { request } = await startTestApp();
+  const terms = await (await request("/conditions")).text();
+  const section = sectionOf(terms, "donnees-deputes");
+  assert.doesNotMatch(terms, /ni classement/);
+  assert.match(section, /Nous ne publions ni note, ni étiquette\./);
+  // The threshold the page states is the one the palmarès applies.
+  assert.equal(RANK_MIN_SITTINGS, 10);
+  assert.match(section, /présent·es dans au\s+moins 10 séances/);
+  assert.match(section, /pas la qualité du travail\s+d’un·e élu·e\./);
+});
+
+test("the about page describes the Assemblée tab's sorted lists instead of denying any ranking", async () => {
+  const { request } = await startTestApp();
+  const about = (await (await request("/a-propos")).text()).replace(/\s+/g, " ");
+  assert.doesNotMatch(about, /Pas de classement/);
+  assert.ok(
+    about.includes(
+      "<strong>Ni note, ni score, ni classement des « meilleurs » ou des « pires » députés.</strong> Les seules listes triées, dans l’onglet Assemblée, suivent un fait noté au compte rendu (interruptions, applaudissements, protestations) : elles disent ce qui s’est passé en séance, pas qui travaille bien.",
+    ),
+  );
 });
 
 test("the method page sends to the deputies' data section", async () => {

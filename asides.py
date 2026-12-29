@@ -316,6 +316,47 @@ def find_mentions(text: str, index: MentionIndex, speaker_pid: int) -> list[tupl
     return list(hits.items())
 
 
+# Who speaks: a report label without the official actor id is counted under
+# the rule of find_mentions, civility included.
+GROUP_SUFFIXES = {fold(label) for label in GROUP_CODES} | {fold(code) for code in GROUP_CODES.values()}
+
+
+def speaker_index(people: list[tuple[str, str, str, str]]) -> dict[tuple[str, str], str]:
+    """people: (key, civility, first name, surname). Keys: (gender, surname) and
+    (gender, first name and surname); a key two people share is dropped."""
+    keys: dict[tuple[str, str], set[str]] = {}
+    for key, civility, first, last in people:
+        gender = CIVILITIES.get(fold(civility), "")
+        surname = fold(last)
+        if not gender or not surname:
+            continue
+        keys.setdefault((gender, surname), set()).add(key)
+        if fold(first):
+            keys.setdefault((gender, f"{fold(first)} {surname}"), set()).add(key)
+    return {name: next(iter(found)) for name, found in keys.items() if len(found) == 1}
+
+
+def named_speaker(label: str, index: dict[tuple[str, str], str]) -> str | None:
+    """The one person a report label names (« Mme Panot », « M. Jean Martin (DR) »).
+
+    The civility is required and must be theirs; a surname two people share
+    needs the first name. Several people (« Mme X et M. Y ») name no one.
+    """
+    label = re.sub(r"\s*\([^)]*\)\s*$", "", label).strip(" ,;.")
+    words = label.split()
+    for width in (2, 1):
+        if len(words) > width + 1 and fold(" ".join(words[-width:])) in GROUP_SUFFIXES:
+            words = words[:-width]
+            break
+    if " et " in f" {fold(' '.join(words))} ":
+        return None
+    civility, first, last = split_name(" ".join(words))
+    gender = CIVILITIES.get(fold(civility), "")
+    if not gender or not fold(last):
+        return None
+    return index.get((gender, f"{fold(first)} {fold(last)}".strip()))
+
+
 # -- applause and protests ----------------------------------------------------
 
 

@@ -44,7 +44,7 @@ test("the terms have a section on the Pro offer prospecting", async () => {
   // No blank left for a visitor to read, nothing from the lawyer's notes.
   assert.doesNotMatch(section, /\[[^\]<]*\]|à compléter|à vérifier|Juriste|HEM-/i);
 
-  assert.match(terms, /Mis à jour le <time datetime="\d{4}-\d{2}-\d{2}">[^<]+<\/time> : ajout de la prospection de l’offre Pro\./);
+  assert.match(terms, /Mis à jour le <time datetime="\d{4}-\d{2}-\d{2}">[^<]+<\/time> : [^<]*ajout de la prospection de l’offre Pro\.<\/p>/);
 });
 
 test("the legal notice tells how to stop the Pro offer e-mails", async () => {

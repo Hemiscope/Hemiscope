@@ -1194,7 +1194,7 @@ export async function createApp(config: AppConfig) {
       const mission = id ? openAnalytics(config.analyticsPath)?.missionPage(id) : null;
       return mission ? `mission « ${mission.label} »` : "la page Budget de l'État";
     }
-    return { assemblee: "l'Assemblée (vue d'ensemble)", style: "les styles de parole" }[kind] || "la page d'accueil";
+    return { assemblee: "l'Assemblée (vue d'ensemble)", palmares: "le palmarès de l'hémicycle", style: "les styles de parole" }[kind] || "la page d'accueil";
   }
 
   app.post("/api/reports", async (c) => {

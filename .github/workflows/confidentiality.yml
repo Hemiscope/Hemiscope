@@ -30,9 +30,10 @@ jobs:
       - name: No private markers
         # Prose only: the debate data (themes/, stances/, fixtures) quotes deputies
         # who may use these words.
+        # The two legal pages must name the offer (GDPR art. 14, decision D-066).
         run: |
           set -euo pipefail
-          if git grep -n -I -i -E 'offre pro|h[ée]miscope pro|comptes? cibles?|mod[èe]le [ée]conomique|lettres? d.intention' -- '*.md' '*.html' 'docs/' 'server/src/' ':!.github/workflows/confidentiality.yml'; then
+          if git grep -n -I -i -E 'offre pro|h[ée]miscope pro|comptes? cibles?|mod[èe]le [ée]conomique|lettres? d.intention' -- '*.md' '*.html' 'docs/' 'server/src/' ':!.github/workflows/confidentiality.yml' ':!dashboard/conditions.html' ':!dashboard/mentions-legales.html'; then
             echo "Strategic content found above: move it to Hemiscope/strategie (see AGENTS.md)." >&2
             exit 1
           fi
