@@ -800,7 +800,14 @@ const REPORT_ERRORS = {
 };
 let reportSubject = "accueil";
 
-function reportTarget(fromDialog) {
+function reportTarget(fromDialog, about = "") {
+  if (about === "palmares") {
+    return {
+      subject: "palmares",
+      label: `Le palmarès de l'hémicycle, ${periodLabel()}`,
+      prefill: `Palmarès de l'hémicycle, ${periodLabel()}. Liste et député concernés : `,
+    };
+  }
   const person = politiciansById.get(state.selectedId);
   if (person && (fromDialog || state.tab === "depute")) {
     return { subject: `depute:${person.id}`, label: person.name };
@@ -830,8 +837,9 @@ function reportTarget(fromDialog) {
   return { subject: "accueil", label: "La page d'accueil" };
 }
 
-function reportLine(fromDialog = false) {
-  return `<p class="report-line">Une erreur ? <button type="button" class="link-button" data-report="${fromDialog ? "dialog" : "panel"}">Signaler une erreur</button></p>`;
+function reportLine(fromDialog = false, about = "") {
+  const aboutAttr = about ? ` data-report-about="${escapeHtml(about)}"` : "";
+  return `<p class="report-line">Une erreur ? <button type="button" class="link-button" data-report="${fromDialog ? "dialog" : "panel"}"${aboutAttr}>Signaler une erreur</button></p>`;
 }
 
 function showReportError(message) {
@@ -840,9 +848,12 @@ function showReportError(message) {
 }
 
 function openReport(button) {
-  const target = reportTarget(button.dataset.report === "dialog");
+  const target = reportTarget(button.dataset.report === "dialog", button.dataset.reportAbout || "");
   reportSubject = target.subject;
   $("reportAbout").textContent = target.label;
+  if (target.prefill && !$("reportMessage").value.trim()) {
+    $("reportMessage").value = target.prefill;
+  }
   showReportError("");
   reportDialog.showModal();
   $("reportMessage").focus();
@@ -3033,6 +3044,11 @@ function palmaresRows(list, singular, pluralForm) {
   }));
 }
 
+// Who a list counts: the one who interrupts, or the speaker the benches react to.
+function countedNote(text) {
+  return note(text, "palmares-counted");
+}
+
 function palmaresList(title, help, rows, empty = "Personne sur cette période.") {
   return `<h4 class="sub-title">${escapeHtml(title)}${infoTip(help)}</h4>${barList(rows, { empty })}`;
 }
@@ -3074,11 +3090,12 @@ function palmaresBlock(palmares) {
       "Les interruptions notées comme telles au compte rendu, lancées depuis les bancs pendant qu'un autre orateur a la parole.",
       palmaresRows(palmares.interruptions, "interruption", "interruptions"),
     )}
+    ${countedNote("Compté : le député qui interrompt, depuis les bancs.")}
     ${
       palmares.crossCamp
         ? `<h4 class="sub-title">Les plus applaudis par un autre camp${infoTip(
             `Les applaudissements que le compte rendu attribue à au moins un groupe d'un autre camp que celui de l'orateur. ${CAMP_HELP} Un groupe seul dans son camp est applaudi « par un autre camp » dès qu'un autre groupe l'applaudit : c'est pourquoi le classement est donné camp par camp.`,
-          )}</h4>${camps}`
+          )}</h4>${camps}${countedNote("Compté : l’orateur applaudi, qui avait la parole.")}`
         : ""
     }
     ${
@@ -3087,7 +3104,7 @@ function palmaresBlock(palmares) {
             "Les plus chahutés par un autre camp",
             "Les protestations, exclamations et huées que le compte rendu attribue à au moins un groupe d'un autre camp, juste après une phrase du député. Celles qui visent quelqu'un d'autre (« à l'adresse des députés du groupe… ») ne sont pas comptées.",
             palmaresRows(palmares.protests, "protestation", "protestations"),
-          )
+          ) + countedNote("Compté : l’orateur visé, qui avait la parole.")
         : ""
     }
     ${
@@ -3096,16 +3113,18 @@ function palmaresBlock(palmares) {
             "Les plus applaudis par leur seul camp",
             "Les applaudissements venus uniquement de groupes du camp de l'orateur (son groupe et ses alliés de juin 2024). Ils mesurent le soutien d'un camp aux siens en séance plus que l'accueil fait à l'orateur au-delà.",
             palmaresRows(palmares.ownCamp, "applaudissement", "applaudissements"),
-          )
+          ) + countedNote("Compté : l’orateur applaudi, qui avait la parole.")
         : ""
     }
     ${
       palmares.givers
         ? `<h4 class="sub-title">Les groupes qui applaudissent le plus les autres camps${infoTip(
             `Part des applaudissements d'un groupe adressés à des députés d'un autre camp (ce classement ne dépend pas du choix « Par séance » ou « Au total »). ${CAMP_HELP} DR et LIOT, seuls dans leur camp, comptent donc tous leurs applaudissements aux autres groupes. Le survol d'une barre donne aussi la part adressée à un autre groupe, alliés compris.`,
-          )}</h4>${barList(givers, { empty: "Trop peu d'applaudissements sur cette période." })}`
+          )}</h4>${barList(givers, { empty: "Trop peu d'applaudissements sur cette période." })}${countedNote("Compté : le groupe qui applaudit.")}`
         : ""
-    }`;
+    }
+    <p class="source-note">Qui publie ces listes, pourquoi, d’où viennent les données et vos droits : <a href="/conditions#donnees-deputes">Données des député·es</a>. Comment chaque chiffre est compté : <a href="${METHOD_URL}#qui-est-compte">la méthode</a>.</p>
+    ${reportLine(false, "palmares")}`;
   return block("Palmarès de l'hémicycle", body, { help: PALMARES_HELP, id: "palmares" });
 }
 
