@@ -41,7 +41,8 @@
   // What the report form starts with: the indicator, the deputy, the period.
   function prefill(list, name, period) {
     var info = LISTS[list] || { title: list };
-    return info.title + ", " + name + ", " + periodLabel(period) + ". Occurrence concernée : ";
+    var span = periodLabel(period);
+    return info.title + ", " + name + (span ? ", " + span : "") + ". Occurrence concernée : ";
   }
 
   function itemHtml(item) {

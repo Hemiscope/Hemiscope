@@ -204,6 +204,8 @@ test("« Signaler une erreur » in the window names the indicator, the deputy an
     "Interruptions lancées, M. Alice 0, de juillet 2024 à décembre 2026. Occurrence concernée : ",
   );
   assert.equal(counted.periodLabel({ from: "2025-03", to: "2025-03" }), "mars 2025");
+  // Reported before the list has loaded: no empty period in the message.
+  assert.equal(counted.prefill("applaudissements", "M. Bob", null as never), "Applaudissements venus d'un autre camp, M. Bob. Occurrence concernée : ");
   const report = parseReport({ subject: `depute:${ALICES[0]}`, message: counted.prefill("protestations", "M. Alice 0", { from: "2025-01", to: "2025-03" }) + "la deuxième." });
   assert.ok(!("error" in report), "the server accepts the deputy as a subject");
 });
