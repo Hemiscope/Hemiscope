@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -221,6 +221,15 @@ describe("agenda download", () => {
     assert.equal(openAgenda(dest)?.meta.builtAt, "2026-11-17T05:40:00Z");
   });
 
+  // The server has 512 MB in all: the archive goes to the disk as it arrives.
+  test("never holds the whole archive in memory", async () => {
+    const dest = path.join(mkdtempSync(path.join(os.tmpdir(), "agenda-stream-")), "agenda.sqlite");
+    const response = new Response(new Uint8Array(gzipSync(readFileSync(source))));
+    response.arrayBuffer = () => Promise.reject(new Error("the archive was read whole"));
+    await downloadAgenda("https://example.org/agenda.sqlite.gz", dest, async () => response);
+    assert.ok(openAgenda(dest));
+  });
+
   test("keeps the current file when the download is not an agenda", async () => {
     const dest = path.join(mkdtempSync(path.join(os.tmpdir(), "hemiscope-agenda-dl-")), "agenda.sqlite");
     writeFileSync(dest, readFileSync(source));
@@ -228,7 +237,7 @@ describe("agenda download", () => {
     await assert.rejects(downloadAgenda("https://example.org/a.gz", dest, respond(gzipSync(Buffer.from("not a database")))));
     await assert.rejects(downloadAgenda("https://example.org/a.gz", dest, respond(new Uint8Array(), 503)), /HTTP 503/);
     assert.equal(statSync(dest).size, before);
-    assert.equal(existsSync(`${dest}.download`), false);
+    assert.deepEqual(readdirSync(path.dirname(dest)).filter((name) => name.endsWith(".download")), []);
   });
 });
 
