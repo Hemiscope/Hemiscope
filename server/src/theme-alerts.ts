@@ -15,6 +15,14 @@ import type { Store } from "./store.ts";
 // stays private, is never published nor crossed with anything, and is only
 // recorded on an explicit consent (the API refuses a follow without it).
 
+// The proof of that consent (GDPR article 7.1): each follow records the version
+// of the text shown in the dialog (dashboard/index.html, #themeFollowDialog).
+// Bump the version whenever the text changes. Follows recorded before
+// 2026-12-29 have no version (NULL): none is made up for them.
+export const THEME_CONSENT_VERSION = "2026-12-29";
+export const THEME_CONSENT_TEXT =
+  "Les thèmes que vous suivez peuvent révéler vos opinions : Hemiscope les garde pour vous seul·e, ne les publie jamais, ne les croise avec rien et les efface avec votre compte. En confirmant, vous acceptez ce traitement (article 9 du RGPD). Un lien dans chaque email arrête l'abonnement.";
+
 export type ThemeFollow = { theme: string; createdAt: string };
 
 export type ThemeEvent = {
@@ -80,8 +88,9 @@ export function listThemeFollows(db: Store, userId: string): ThemeFollow[] {
 export function addThemeFollow(db: Store, userId: string, theme: string, now = new Date()): boolean {
   return (
     Number(
-      db.prepare("INSERT OR IGNORE INTO theme_follows (user_id, theme, created_at) VALUES (?, ?, ?)").run(userId, theme, now.toISOString())
-        .changes,
+      db
+        .prepare("INSERT OR IGNORE INTO theme_follows (user_id, theme, created_at, consent_version) VALUES (?, ?, ?, ?)")
+        .run(userId, theme, now.toISOString(), THEME_CONSENT_VERSION).changes,
     ) > 0
   );
 }

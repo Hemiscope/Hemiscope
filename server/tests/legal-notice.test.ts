@@ -95,7 +95,7 @@ test("the terms name the email provider and the transfer outside the EU (GDPR ar
   const terms = await (await request("/conditions")).text();
   const section = terms.match(/<section[^>]*id="base-legale"[\s\S]*?<\/section>/)?.[0] || "";
   const text = section.replace(/\s+/g, " ");
-  assert.match(text, /son hébergeur \(Render, États-Unis\)/);
+  assert.match(text, /Seuls y accèdent l’éditeur, son hébergeur \(Render, États-Unis\), son service de diffusion et de protection du site \(Cloudflare, États-Unis\) et son prestataire d’envoi d’e-mails \(Resend, États-Unis\)/);
   assert.match(text, /son prestataire d’envoi d’e-mails \(Resend, États-Unis\), qui envoie les liens de confirmation, les alertes et la lettre/);
   assert.match(text, /Ces transferts hors de l’Union européenne sont encadrés par les garanties prévues par le RGPD \(chapitre V\) : clauses contractuelles types de la Commission européenne et cadre de protection des données UE–États-Unis\./);
 });

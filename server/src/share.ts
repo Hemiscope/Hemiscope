@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { setFlagsFromString } from "node:v8";
 import { initWasm, Resvg } from "@resvg/resvg-wasm";
 import type { Analytics } from "./analytics.ts";
 import type { DashboardBundle } from "./data.ts";
@@ -56,6 +57,9 @@ let engine: Promise<Engine> | null = null;
 export function loadEngine(): Promise<Engine> {
   engine ||= (async () => {
     const require = createRequire(import.meta.url);
+    // The optimizing WebAssembly compiler keeps 50 to 110 MB for this one module, on a 512 MB
+    // server. The baseline compiler draws a card a little slower, and the edge keeps it a day.
+    setFlagsFromString("--liftoff-only");
     await initWasm(readFileSync(require.resolve("@resvg/resvg-wasm/index_bg.wasm")));
     const regular = readFileSync(path.join(FONT_DIR, "Inter-Regular.ttf"));
     const bold = readFileSync(path.join(FONT_DIR, "Inter-Bold.ttf"));
