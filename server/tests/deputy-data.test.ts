@@ -49,8 +49,14 @@ test("the terms describe the Assemblée tab's sorting instead of denying any ran
   assert.match(section, /Nous ne publions ni note, ni étiquette\./);
   // The threshold the page states is the one the palmarès applies.
   assert.equal(RANK_MIN_SITTINGS, 10);
-  assert.match(section, /présent·es dans au\s+moins 10 séances/);
-  assert.match(section, /pas la qualité du travail\s+d’un·e élu·e\./);
+  const text = section.replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
+  assert.ok(
+    text.includes(
+      "Nous ne publions ni note, ni étiquette. L’onglet Assemblée trie les député·es présent·es dans au moins 10 séances selon des faits notés au compte rendu (interruptions lancées, applaudissements reçus, protestations reçues), pour montrer comment se déroulent les débats. Ces listes disent ce qui s’est passé en séance, pas la qualité du travail d’un·e élu·e ; la page Méthode explique comment chaque chiffre est compté.",
+    ),
+  );
+  // The page it names explains how each figure is counted.
+  assert.match(section, /<a href="\/methode#qui-est-compte">page Méthode<\/a>/);
 });
 
 test("the about page describes the Assemblée tab's sorted lists instead of denying any ranking", async () => {
