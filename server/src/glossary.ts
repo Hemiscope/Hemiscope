@@ -108,7 +108,7 @@ export const GLOSSARY: GlossaryTerm[] = [
 // Acronyms that come back in the titles and « Ce que prévoit le texte » of the fiches (measured on the
 // descriptions of December 2026). Each source page was opened and checked when the entry was written.
 const URBAN_RENEWAL = "https://www.ecologie.gouv.fr/politiques-publiques/renouvellement-urbain-quartiers-prioritaires";
-const MINISTRY_OF_HOUSING = "Ministère de l'Aménagement du territoire et du Logement";
+const ECOLOGY_SITE = "Ministères Transition écologique, Aménagement du territoire, Transports, Ville et Logement (ecologie.gouv.fr)";
 
 export const SIGLES: GlossaryTerm[] = [
   {
@@ -116,7 +116,7 @@ export const SIGLES: GlossaryTerm[] = [
     label: "Anru",
     definition: "Agence nationale pour la rénovation urbaine. Établissement public créé en 2003, elle finance et accompagne la transformation des quartiers prioritaires de la politique de la ville.",
     source: "https://www.collectivites-locales.gouv.fr/cohesion-territoriale/anru",
-    sourceLabel: "Ministère chargé des collectivités locales",
+    sourceLabel: "Collectivités locales (collectivites-locales.gouv.fr)",
     sigle: { spellings: ["Anru", "ANRU"] },
   },
   {
@@ -124,7 +124,7 @@ export const SIGLES: GlossaryTerm[] = [
     label: "NPNRU",
     definition: "Nouveau programme national de renouvellement urbain. Créé par la loi du 21 février 2014, il finance, par l'Anru, la transformation de quartiers prioritaires de la politique de la ville.",
     source: URBAN_RENEWAL,
-    sourceLabel: MINISTRY_OF_HOUSING,
+    sourceLabel: ECOLOGY_SITE,
     sigle: { spellings: ["NPNRU"] },
   },
   {
@@ -132,7 +132,7 @@ export const SIGLES: GlossaryTerm[] = [
     label: "PNRU",
     definition: "Programme national de rénovation urbaine. Premier programme de l'Anru, lancé en 2004, il a financé la transformation de quartiers classés en zone urbaine sensible.",
     source: URBAN_RENEWAL,
-    sourceLabel: MINISTRY_OF_HOUSING,
+    sourceLabel: ECOLOGY_SITE,
     sigle: { spellings: ["PNRU"] },
   },
   {
@@ -140,7 +140,7 @@ export const SIGLES: GlossaryTerm[] = [
     label: "QPV",
     definition: "Quartier prioritaire de la politique de la ville. Un quartier urbain où vivent beaucoup d'habitants à bas revenus, qui reçoit des moyens publics ciblés.",
     source: URBAN_RENEWAL,
-    sourceLabel: MINISTRY_OF_HOUSING,
+    sourceLabel: ECOLOGY_SITE,
     sigle: { spellings: ["QPV"] },
   },
   {
@@ -212,7 +212,7 @@ export const SIGLES: GlossaryTerm[] = [
     label: "ZFE",
     definition: "Zone à faibles émissions. Une zone d'une agglomération où les véhicules les plus polluants peuvent être interdits de circuler, selon leur vignette Crit'Air.",
     source: "https://www.ecologie.gouv.fr/politiques-publiques/zones-faibles-emissions-zfe",
-    sourceLabel: "Ministère de la Transition écologique",
+    sourceLabel: ECOLOGY_SITE,
     sigle: { spellings: ["ZFE"] },
   },
   {

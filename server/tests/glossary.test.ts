@@ -48,7 +48,7 @@ test("an acronym becomes clickable once per section, never inside another word",
   assert.match(html, /^L&#39;<button type="button" class="term" popovertarget="g-anru-bref">Anru<\/button>/);
   assert.match(html, /l&#39;ANRU financent le <button type="button" class="term" popovertarget="g-npnru-bref">NPNRU<\/button>/);
   assert.match(html, /PNRU3 &amp; co\.$/);
-  assert.match(html, /Ministère chargé des collectivités locales<\/a>/);
+  assert.match(html, /Collectivités locales \(collectivites-locales\.gouv\.fr\)<\/a>/);
   assert.equal(withSigles("Le NPNRU encore.", "bref", seen), "Le NPNRU encore.");
   assert.deepEqual(siglesIn(["Le RSA et l'AAH", "puis le RSA", "ARSENAL, Arsène"]).map((term) => term.id), ["rsa", "aah"]);
 });
