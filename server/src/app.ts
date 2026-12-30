@@ -1010,7 +1010,9 @@ export async function createApp(config: AppConfig) {
 
   app.get("/api/newsletter", async (c) => {
     const reader = await newsletterReader(c, false);
-    return reader instanceof Response ? reader : c.json({ subscribed: isSubscribed(db, reader.email) });
+    // The account's address, so the block can say where the newsletter goes
+    // (HEM-141): same origin, never cached, never written into a page.
+    return reader instanceof Response ? reader : c.json({ subscribed: isSubscribed(db, reader.email), email: reader.email });
   });
 
   app.post("/api/newsletter", async (c) => {

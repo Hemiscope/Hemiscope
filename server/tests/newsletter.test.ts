@@ -110,7 +110,7 @@ test("a signed-in reader subscribes in one click and unsubscribes from the accou
   assert.equal((await request("/api/newsletter")).status, 401);
   assert.equal((await request("/api/newsletter", { method: "POST", headers: JSON_POST, body: "{}" })).status, 401);
   await signIn("reader@example.org");
-  assert.deepEqual(await (await request("/api/newsletter")).json(), { subscribed: false });
+  assert.deepEqual(await (await request("/api/newsletter")).json(), { subscribed: false, email: "reader@example.org" });
   const foreign = await request("/api/newsletter", {
     method: "POST",
     headers: { ...JSON_POST, origin: "https://evil.example" },
@@ -121,7 +121,7 @@ test("a signed-in reader subscribes in one click and unsubscribes from the accou
   assert.equal(bad.status, 400);
   const added = await request("/api/newsletter", { method: "POST", headers: JSON_POST, body: JSON.stringify({ source: "compte" }) });
   assert.deepEqual(await added.json(), { ok: true, subscribed: true });
-  assert.deepEqual(await (await request("/api/newsletter")).json(), { subscribed: true });
+  assert.deepEqual(await (await request("/api/newsletter")).json(), { subscribed: true, email: "reader@example.org" });
   const removed = await request("/api/newsletter", { method: "DELETE", headers: { origin: ORIGIN } });
   assert.deepEqual(await removed.json(), { ok: true, subscribed: false });
 });
@@ -221,4 +221,24 @@ test("the newsletter and the follows are independent, and deleting the account r
   const deleted = await request("/api/account/delete", { method: "POST", headers: { origin: ORIGIN } });
   assert.equal(deleted.status, 200);
   assert.equal(isSubscribed(started.db, "both@example.org"), false);
+});
+
+// HEM-141: a signed-in reader is told which address gets the newsletter. The
+// address comes from /api/newsletter only (never cached), never from a page.
+test("/api/newsletter gives the account's address to the signed-in reader only", async () => {
+  const { request, signIn } = (await startTestApp()).client(ownIp());
+  const anonymous = await request("/api/newsletter");
+  assert.equal(anonymous.status, 401);
+  assert.doesNotMatch(await anonymous.text(), /@/);
+  await signIn("reader@example.org");
+  const reply = await request("/api/newsletter");
+  assert.equal(reply.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await reply.json(), { subscribed: false, email: "reader@example.org" });
+  await request("/api/newsletter", { method: "POST", headers: JSON_POST, body: JSON.stringify({ source: "accueil" }) });
+  assert.deepEqual(await (await request("/api/newsletter")).json(), { subscribed: true, email: "reader@example.org" });
+  for (const page of ["/", "/hemicycle", "/conditions"]) {
+    assert.doesNotMatch(await (await request(page)).text(), /reader@example\.org/, page);
+  }
+  const foreign = await request("/api/newsletter", { headers: { origin: "https://evil.example", "sec-fetch-site": "cross-site" } });
+  assert.equal(foreign.status, 403);
 });

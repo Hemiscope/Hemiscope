@@ -9,7 +9,8 @@
   "use strict";
 
   var blocks = [];
-  // null: not read yet; { signedIn, subscribed } once read.
+  // null: not read yet; { signedIn, subscribed, email } once read (email:
+  // the signed-in reader's own address, from /api/newsletter, never cached).
   var state = null;
   var loading = null;
   var turnstileLoading = null;
@@ -17,10 +18,10 @@
   function load() {
     loading = fetch("/api/newsletter", { credentials: "same-origin", headers: { accept: "application/json" } })
       .then(function (response) {
-        if (response.status === 401) return { signedIn: false, subscribed: false };
+        if (response.status === 401) return { signedIn: false, subscribed: false, email: "" };
         if (!response.ok) return null;
         return response.json().then(function (payload) {
-          return { signedIn: true, subscribed: Boolean(payload && payload.subscribed) };
+          return { signedIn: true, subscribed: Boolean(payload && payload.subscribed), email: String((payload && payload.email) || "") };
         });
       })
       .catch(function () { return null; })
@@ -44,6 +45,7 @@
       status: block.querySelector("[data-newsletter-status]"),
       consent: block.querySelector(".newsletter-consent"),
       turnstile: block.querySelector("[data-newsletter-turnstile]"),
+      address: block.querySelector("[data-newsletter-address]"),
     };
   }
 
@@ -65,6 +67,7 @@
     p.submit.disabled = !state;
     p.submit.textContent = subscribed ? "Me désabonner" : "M’abonner";
     p.submit.classList.toggle("is-on", subscribed);
+    showAddress(p.address);
     if (subscribed) {
       say(block, "Vous êtes abonné·e à la lettre d’Hemiscope.");
     } else if (!state && !loading) {
@@ -72,6 +75,18 @@
     } else if (block.dataset.newsletterSaid !== "1") {
       say(block, "");
     }
+  }
+
+  // A signed-in reader subscribes without typing an address: say which one.
+  function showAddress(node) {
+    if (!node) return;
+    var email = state && state.signedIn ? state.email : "";
+    node.textContent = !email
+      ? ""
+      : state.subscribed
+        ? "La lettre sera envoyée à " + email + "."
+        : "Vous êtes connecté·e avec " + email + ". La lettre sera envoyée à cette adresse.";
+    node.hidden = !email;
   }
 
   // Turnstile, when it is set up, loads only once the visitor starts typing.
@@ -135,7 +150,7 @@
       request = state.subscribed ? post("/api/newsletter", "DELETE") : post("/api/newsletter", "POST", { source: source });
       request = request.then(function (result) {
         if (result.status === 401) {
-          state = { signedIn: false, subscribed: false };
+          state = { signedIn: false, subscribed: false, email: "" };
           blocks.forEach(render);
           return;
         }
@@ -145,7 +160,7 @@
           return;
         }
         var wasSubscribed = state.subscribed;
-        state = { signedIn: true, subscribed: Boolean(result.payload.subscribed) };
+        state = { signedIn: true, subscribed: Boolean(result.payload.subscribed), email: state.email };
         blocks.forEach(render);
         if (wasSubscribed && !state.subscribed) {
           block.dataset.newsletterSaid = "1";
@@ -213,7 +228,7 @@
   function followSubscribe() {
     return post("/api/newsletter", "POST", { source: "suivi" })
       .then(function (result) {
-        if (result.ok) state = { signedIn: true, subscribed: Boolean(result.payload.subscribed) };
+        if (result.ok) state = { signedIn: true, subscribed: Boolean(result.payload.subscribed), email: state ? state.email : "" };
         blocks.forEach(render);
         return state;
       })

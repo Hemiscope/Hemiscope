@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import vm from "node:vm";
 import { NEWSLETTER_CONSENT_TEXT } from "../src/newsletter.ts";
 import { newsletterBlock, withNewsletter } from "../src/newsletter-block.ts";
 import { startTestApp } from "./helpers.ts";
@@ -114,6 +115,76 @@ test("outside « Votre compte », the block is a banner with a brand image", asy
   // On a fiche, the banner sits in the same column as the sections above it.
   const fiche = await (await request("/texte/DLR5L17N1")).text();
   assert.match(fiche, /<div class="wrap newsletter-wrap">\s*<section class="newsletter newsletter--banner"/);
+});
+
+// HEM-141: a signed-in reader sees which address gets the newsletter, under
+// the button. newsletter.js runs here against a minimal stand-in for the DOM.
+type FakeNode = {
+  hidden: boolean;
+  disabled: boolean;
+  textContent: string;
+  value: string;
+  dataset: Record<string, string>;
+  classList: { toggle: () => void };
+  addEventListener: () => void;
+  focus: () => void;
+};
+
+function fakeNode(hidden = false): FakeNode {
+  return { hidden, disabled: false, textContent: "", value: "", dataset: {}, classList: { toggle() {} }, addEventListener() {}, focus() {} };
+}
+
+async function renderedFor(reply: { status: number; body?: unknown }) {
+  const nodes: Record<string, FakeNode> = {
+    form: fakeNode(),
+    "[data-newsletter-email]": fakeNode(true),
+    "[data-newsletter-email] input": fakeNode(),
+    'input[name="website"]': fakeNode(),
+    "[data-newsletter-submit]": fakeNode(),
+    "[data-newsletter-status]": fakeNode(true),
+    ".newsletter-consent": fakeNode(),
+    "[data-newsletter-turnstile]": fakeNode(true),
+    "[data-newsletter-address]": fakeNode(true),
+  };
+  const block = {
+    dataset: {} as Record<string, string>,
+    isConnected: true,
+    matches: (selector: string) => selector === "[data-newsletter]",
+    querySelector: (selector: string) => nodes[selector] || null,
+    getAttribute: (name: string) => (name === "data-newsletter" ? "accueil" : null),
+  };
+  const window: { HemiscopeLettre?: { refresh: () => Promise<unknown> } } = {};
+  const context = {
+    window,
+    document: { readyState: "complete", querySelectorAll: () => [block] },
+    fetch: async () => ({ status: reply.status, ok: reply.status < 300, json: async () => reply.body }),
+  };
+  vm.runInNewContext(readFileSync(new URL("../../dashboard/newsletter.js", import.meta.url), "utf8"), context);
+  await window.HemiscopeLettre?.refresh();
+  const address = nodes["[data-newsletter-address]"];
+  return {
+    button: nodes["[data-newsletter-submit]"].textContent,
+    emailField: !nodes["[data-newsletter-email]"].hidden,
+    address: address.hidden ? "" : address.textContent,
+  };
+}
+
+test("the block says which address gets the newsletter, to a signed-in reader only", async () => {
+  assert.match(newsletterBlock("accueil", ""), /<p class="newsletter-address" data-newsletter-address hidden><\/p>/);
+  assert.match(newsletterBlock("compte", ""), /data-newsletter-address hidden/);
+
+  const signedIn = await renderedFor({ status: 200, body: { subscribed: false, email: "lectrice@example.org" } });
+  assert.deepEqual(signedIn, {
+    button: "M’abonner",
+    emailField: false,
+    address: "Vous êtes connecté·e avec lectrice@example.org. La lettre sera envoyée à cette adresse.",
+  });
+
+  const subscribed = await renderedFor({ status: 200, body: { subscribed: true, email: "lectrice@example.org" } });
+  assert.deepEqual(subscribed, { button: "Me désabonner", emailField: false, address: "La lettre sera envoyée à lectrice@example.org." });
+
+  const anonymous = await renderedFor({ status: 401, body: { error: "not_signed_in" } });
+  assert.deepEqual(anonymous, { button: "M’abonner", emailField: true, address: "" });
 });
 
 // Polo, 30 December 2026 (HEM-141): the moon slid under the bubble and over

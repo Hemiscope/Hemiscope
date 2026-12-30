@@ -42,6 +42,7 @@ export function newsletterBlock(source: BlockSource, turnstileSiteKey: string): 
         <button class="page-button newsletter-submit" type="submit" data-newsletter-submit>M’abonner</button>
         <p class="newsletter-status" data-newsletter-status role="status" hidden></p>
       </form>
+      <p class="newsletter-address" data-newsletter-address hidden></p>
       <p class="newsletter-note"><a href="/conditions#lettre">Ce que nous faisons de votre adresse</a></p>
       </div>
     </section>`;
