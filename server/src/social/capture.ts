@@ -12,8 +12,10 @@ export type Rect = { x: number; y: number; width: number; height: number };
 // png: the cropped capture; focus: the answering block, in its pixels.
 export type PageCapture = { png: Uint8Array; width: number; height: number; focus: Rect };
 
-// No card when the page is in error or the anchor cannot be found.
-export function checkCapture(status: number, focus: Rect | null): void {
+// No card when the page is in error, was redirected off hemiscope.fr
+// (finalUrl: the address the browser ended on), or the anchor cannot be found.
+export function checkCapture(status: number, focus: Rect | null, finalUrl: string): void {
+  pageAddress(finalUrl);
   if (status !== 200) throw new Refusal(`capture : la page répond ${status}, pas 200`);
   if (!focus || focus.width <= 0 || focus.height <= 0) throw new Refusal("capture : ancre introuvable ou vide sur la page");
 }
