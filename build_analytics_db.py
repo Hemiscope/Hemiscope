@@ -44,6 +44,7 @@ from speakers import SpeakerResolver
 from state_accounts import aggregate, amendment_slugs, load_aliases, load_plain, mission_code, read_dump
 from public_finance import MAIN_TAXES, PublicFinance, load_public_finance, page_of
 from petitions import load_masked, load_petitions
+from motives import read_motives
 from state_credits import BudgetSources, credits, general_budget_labels, load_budget_sources, source_url, unmapped_programmes
 from state_performance import indicators, unmatched_labels
 from texts import DOSSIER_URL, group_speeches, texts_of_speech
@@ -65,6 +66,8 @@ DEFAULT_STATE_ACCOUNTS = Path("data/raw/state/state-accounts.jsonl.gz")
 DEFAULT_COURT_NOTES = Path("data/raw/court/court-notes.jsonl.gz")
 # Written by scripts/download_open_data.py (--only petitions, data.gouv.fr); skipped when missing.
 DEFAULT_PETITIONS = DEFAULT_OPEN_DATA_DIR / "petitions.csv"
+# Written by scripts/download_open_data.py right after the dossiers (motives.py); skipped when missing.
+DEFAULT_MOTIVES = DEFAULT_OPEN_DATA_DIR / "motives.jsonl"
 DEFAULT_QUESTIONS = tuple(
     DEFAULT_OPEN_DATA_DIR / f"questions_{kind}.json.zip" for kind in ("ecrites", "gouvernement", "orales")
 )
@@ -100,6 +103,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--petitions", type=Path, default=DEFAULT_PETITIONS,
         help="petitions of the Assemblée's platform (data.gouv.fr survey, petitions.py); skipped when missing",
+    )
+    parser.add_argument(
+        "--motives", type=Path, default=DEFAULT_MOTIVES,
+        help="exposés des motifs of the debated dossiers (motives.py); skipped when missing",
     )
     parser.add_argument(
         "--budget-sources", type=Path, default=None,
@@ -676,6 +683,13 @@ class Builder:
         )
         return {"spending": len(finance.spending), "revenue": len(finance.revenue), "taxes": len(finance.taxes), "files": finance.read}
 
+    def add_motives(self, rows: list[tuple[str, str, str, str, str]]) -> int:
+        """The exposé des motifs of each dossier (motives.read_motives); a dossier unknown here is skipped."""
+        known = {uid for (uid,) in self.db.execute("SELECT uid FROM dossiers")}
+        kept = [row for row in rows if row[0] in known]
+        self.db.executemany("INSERT OR IGNORE INTO dossier_motives VALUES (?, ?, ?, ?, ?)", kept)
+        return len(kept)
+
     def add_petitions(self, rows: list[dict], updated: str | None) -> int:
         """The petitions petitions.load_petitions kept; updated is the date of the survey (None: no file)."""
         self.db.executemany(
@@ -939,6 +953,7 @@ def build(
     court_notes: Path | None = None,
     public_finance: Path | None = None,
     petitions: Path | None = None,
+    motives: Path | None = None,
 ) -> dict[str, int]:
     from analyze_votes import title_theme_matcher, vote_theme_matcher
 
@@ -960,6 +975,7 @@ def build(
     for acteur_id, name, day, count in minister_gaps:
         print(f"  not a minister on {day}: {name} ({acteur_id}), {count} speeches filed under GOUV", file=sys.stderr)
     builder.add_dossiers(reference)
+    motive_count = builder.add_motives(read_motives(motives))
     amendment_count = (
         builder.add_amendments(iter_amendments(amendments_archive), reference)
         if amendments_archive is not None and amendments_archive.is_file()
@@ -990,7 +1006,7 @@ def build(
         "amendments": amendment_count, "questions": question_count, "missions": budget["missions"],
         "credits": budget["credits"], "indicators": budget["indicators"],
         "court_notes": court["notes"], "court_recommendations": court["recommendations"],
-        "public_spending": public["spending"], "petitions": petition_count,
+        "public_spending": public["spending"], "petitions": petition_count, "motives": motive_count,
         "vote_tally_gaps": len({number for number, *_rest in tally_gaps}),
         "government_speech_gaps": sum(count for *_rest, count in minister_gaps),
     }
@@ -1019,6 +1035,7 @@ def main() -> None:
         args.court_notes,
         args.public_finance,
         args.petitions,
+        args.motives,
     )
     print(
         f"Wrote {args.out}: {counts['politicians']} politicians, {counts['speeches']} speeches, "
@@ -1026,7 +1043,7 @@ def main() -> None:
         f"{counts['questions']} questions, {counts['missions']} missions, {counts['credits']} credit rows, "
         f"{counts['indicators']} indicators, {counts['court_notes']} Cour des comptes notes, "
         f"{counts['court_recommendations']} recommendations, {counts['public_spending']} public spending rows, "
-        f"{counts['petitions']} petitions"
+        f"{counts['petitions']} petitions, {counts['motives']} exposés des motifs"
     )
     if counts["vote_tally_gaps"]:
         print(

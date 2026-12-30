@@ -2,12 +2,29 @@
 // or a vote page. Each term has a short definition written in plain French and
 // links to the Assemblée nationale's own explanatory sheet. On a text page the
 // card adds facts of that text, built from data by fixed sentences (no AI).
+// Then the acronyms of public policies (Anru, NPNRU...): spelled out, one sentence
+// of definition, and the official source (the body's own site or a ministry's).
 
 import type { ProcedureFacts } from "./analytics.ts";
 import { frenchDate } from "./fiche-parts.ts";
 import { escapeHtml } from "./mailer.ts";
 
-export type GlossaryTerm = { id: string; label: string; definition: string; source: string };
+export type GlossaryTerm = {
+  id: string;
+  label: string;
+  definition: string;
+  source: string;
+  // The name of the source in a link: the Assemblée's sheet unless said otherwise.
+  sourceLabel?: string;
+  // An acronym: found in the text of a fiche under one of its spellings and made clickable.
+  sigle?: { spellings: string[] };
+};
+
+const AN_SHEET = "Fiche de l'Assemblée nationale";
+
+export function sourceLabel(term: GlossaryTerm): string {
+  return term.sourceLabel || AN_SHEET;
+}
 
 // The Assemblée's sheets « Connaissance de l'Assemblée » (PDF).
 const PROCEDURE_SHEET = "https://www.assemblee-nationale.fr/dyn/contenu/telechargement/629113/file/Fiche%2046%20-%20Proc%C3%A9dure%20l%C3%A9gislative.pdf";
@@ -88,7 +105,127 @@ export const GLOSSARY: GlossaryTerm[] = [
   },
 ];
 
-const BY_ID = new Map(GLOSSARY.map((term) => [term.id, term]));
+// Acronyms that come back in the titles and « Ce que prévoit le texte » of the fiches (measured on the
+// descriptions of December 2026). Each source page was opened and checked when the entry was written.
+const URBAN_RENEWAL = "https://www.ecologie.gouv.fr/politiques-publiques/renouvellement-urbain-quartiers-prioritaires";
+const ECOLOGY_SITE = "Ministères Transition écologique, Aménagement du territoire, Transports, Ville et Logement (ecologie.gouv.fr)";
+
+export const SIGLES: GlossaryTerm[] = [
+  {
+    id: "anru",
+    label: "Anru",
+    definition: "Agence nationale pour la rénovation urbaine. Établissement public créé en 2003, elle finance et accompagne la transformation des quartiers prioritaires de la politique de la ville.",
+    source: "https://www.collectivites-locales.gouv.fr/cohesion-territoriale/anru",
+    sourceLabel: "Collectivités locales (collectivites-locales.gouv.fr)",
+    sigle: { spellings: ["Anru", "ANRU"] },
+  },
+  {
+    id: "npnru",
+    label: "NPNRU",
+    definition: "Nouveau programme national de renouvellement urbain. Créé par la loi du 21 février 2014, il finance, par l'Anru, la transformation de quartiers prioritaires de la politique de la ville.",
+    source: URBAN_RENEWAL,
+    sourceLabel: ECOLOGY_SITE,
+    sigle: { spellings: ["NPNRU"] },
+  },
+  {
+    id: "pnru",
+    label: "PNRU",
+    definition: "Programme national de rénovation urbaine. Premier programme de l'Anru, lancé en 2004, il a financé la transformation de quartiers classés en zone urbaine sensible.",
+    source: URBAN_RENEWAL,
+    sourceLabel: ECOLOGY_SITE,
+    sigle: { spellings: ["PNRU"] },
+  },
+  {
+    id: "qpv",
+    label: "QPV",
+    definition: "Quartier prioritaire de la politique de la ville. Un quartier urbain où vivent beaucoup d'habitants à bas revenus, qui reçoit des moyens publics ciblés.",
+    source: URBAN_RENEWAL,
+    sourceLabel: ECOLOGY_SITE,
+    sigle: { spellings: ["QPV"] },
+  },
+  {
+    id: "pib",
+    label: "PIB",
+    definition: "Produit intérieur brut. La valeur de ce qui est produit dans le pays en un an ; il sert à mesurer la taille et la croissance de l'économie.",
+    source: "https://www.insee.fr/fr/metadonnees/definition/c1365",
+    sourceLabel: "Insee",
+    sigle: { spellings: ["PIB"] },
+  },
+  {
+    id: "epci",
+    label: "EPCI",
+    definition: "Établissement public de coopération intercommunale. Un regroupement de communes qui exercent ensemble certaines compétences, comme une communauté de communes ou une métropole.",
+    source: "https://www.insee.fr/fr/metadonnees/definition/c1160",
+    sourceLabel: "Insee",
+    sigle: { spellings: ["EPCI"] },
+  },
+  {
+    id: "mdph",
+    label: "MDPH",
+    definition: "Maison départementale des personnes handicapées. Le guichet unique, dans chaque département, où une personne handicapée demande la reconnaissance de son handicap et ses aides.",
+    source: "https://www.monparcourshandicap.gouv.fr/glossaire/mdph",
+    sourceLabel: "Mon Parcours Handicap (État)",
+    sigle: { spellings: ["MDPH"] },
+  },
+  {
+    id: "aah",
+    label: "AAH",
+    definition: "Allocation aux adultes handicapés. Une aide financière versée aux personnes handicapées qui ont peu ou pas de revenus.",
+    source: "https://www.service-public.fr/particuliers/vosdroits/F12242",
+    sourceLabel: "Service-public.fr",
+    sigle: { spellings: ["AAH"] },
+  },
+  {
+    id: "rsa",
+    label: "RSA",
+    definition: "Revenu de solidarité active. Une aide versée aux personnes sans ressources ou à faibles revenus, pour leur assurer un revenu minimum.",
+    source: "https://www.service-public.fr/particuliers/vosdroits/N19775",
+    sourceLabel: "Service-public.fr",
+    sigle: { spellings: ["RSA"] },
+  },
+  {
+    id: "apl",
+    label: "APL",
+    definition: "Aide personnalisée au logement. Une aide qui réduit le loyer ou les remboursements d'emprunt des ménages modestes, selon leurs revenus et leur logement.",
+    source: "https://www.service-public.fr/particuliers/vosdroits/N20360",
+    sourceLabel: "Service-public.fr",
+    sigle: { spellings: ["APL"] },
+  },
+  {
+    id: "ars",
+    label: "ARS",
+    definition: "Agence régionale de santé. L'établissement public qui conduit la politique de santé de l'État dans chaque région, de la prévention aux hôpitaux.",
+    source: "https://www.ars.sante.fr/",
+    sourceLabel: "Agences régionales de santé",
+    sigle: { spellings: ["ARS"] },
+  },
+  {
+    id: "onf",
+    label: "ONF",
+    definition: "Office national des forêts. L'établissement public qui gère les forêts publiques, celles de l'État et des communes.",
+    source: "https://www.onf.fr/",
+    sourceLabel: "Office national des forêts",
+    sigle: { spellings: ["ONF"] },
+  },
+  {
+    id: "zfe",
+    label: "ZFE",
+    definition: "Zone à faibles émissions. Une zone d'une agglomération où les véhicules les plus polluants peuvent être interdits de circuler, selon leur vignette Crit'Air.",
+    source: "https://www.ecologie.gouv.fr/politiques-publiques/zones-faibles-emissions-zfe",
+    sourceLabel: ECOLOGY_SITE,
+    sigle: { spellings: ["ZFE"] },
+  },
+  {
+    id: "rgpd",
+    label: "RGPD",
+    definition: "Règlement général sur la protection des données. Le texte européen, appliqué depuis 2018, qui fixe les règles pour collecter et utiliser des données personnelles.",
+    source: "https://www.cnil.fr/fr/rgpd-de-quoi-parle-t-on",
+    sourceLabel: "CNIL",
+    sigle: { spellings: ["RGPD"] },
+  },
+];
+
+const BY_ID = new Map([...GLOSSARY, ...SIGLES].map((term) => [term.id, term]));
 
 export function termOf(id: string): GlossaryTerm {
   const term = BY_ID.get(id);
@@ -103,7 +240,7 @@ function cardBody(term: GlossaryTerm, facts: string[]): string {
     : "";
   return `<span class="gcard__t">${escapeHtml(term.label)}</span>`
     + `<span class="gcard__d">${escapeHtml(term.definition)}</span>${known}`
-    + `<span class="gcard__src"><a href="${escapeHtml(term.source)}" target="_blank" rel="noopener">Fiche de l'Assemblée nationale</a> · <a href="/glossaire#${term.id}">Le glossaire</a></span>`;
+    + `<span class="gcard__src"><a href="${escapeHtml(term.source)}" target="_blank" rel="noopener">${escapeHtml(sourceLabel(term))}</a> · <a href="/glossaire#${term.id}">Le glossaire</a></span>`;
 }
 
 // A clickable term and its card. `key` keeps popover ids unique on a page;
@@ -113,6 +250,40 @@ export function termButton(id: string, text: string, key: string, facts: string[
   const target = `g-${term.id}-${key}`;
   return `<button type="button" class="term" popovertarget="${target}">${escapeHtml(text)}</button>`
     + `<span popover id="${target}" class="gcard" role="note">${cardBody(term, facts)}</span>`;
+}
+
+// ---------- Acronyms in the text of a fiche ----------
+
+const SPELLINGS = SIGLES.flatMap((term) => term.sigle!.spellings.map((spelling) => ({ spelling, term })))
+  .sort((a, b) => b.spelling.length - a.spelling.length);
+const SIGLE_RE = new RegExp(`(?<![\\p{L}\\p{N}])(${SPELLINGS.map((item) => item.spelling).join("|")})(?![\\p{L}\\p{N}])`, "gu");
+const BY_SPELLING = new Map(SPELLINGS.map((item) => [item.spelling, item.term]));
+
+// The acronyms of the glossary a text names, in order of first appearance.
+export function siglesIn(texts: string[]): GlossaryTerm[] {
+  const found = new Map<string, GlossaryTerm>();
+  for (const text of texts) {
+    for (const match of text.matchAll(SIGLE_RE)) {
+      const term = BY_SPELLING.get(match[1])!;
+      if (!found.has(term.id)) found.set(term.id, term);
+    }
+  }
+  return [...found.values()];
+}
+
+// Plain text as HTML, its acronyms clickable: only the first time a term appears in a
+// section (`seen` is shared by the section), `key` keeping popover ids unique on the page.
+export function withSigles(text: string, key: string, seen: Set<string>): string {
+  let html = "";
+  let last = 0;
+  for (const match of text.matchAll(SIGLE_RE)) {
+    const term = BY_SPELLING.get(match[1])!;
+    if (seen.has(term.id)) continue;
+    seen.add(term.id);
+    html += escapeHtml(text.slice(last, match.index)) + termButton(term.id, match[1], key);
+    last = match.index! + match[1].length;
+  }
+  return html + escapeHtml(text.slice(last));
 }
 
 // ---------- Facts of a text ----------
@@ -191,10 +362,10 @@ export const GLOSSARY_PAGE = "glossaire.html";
 const GLOSSARY_SLOT = "<!-- glossaire -->";
 
 export function glossarySections(): string {
-  return GLOSSARY.map((term) => `<section class="page-card" id="${term.id}">
+  return [...GLOSSARY, ...SIGLES].map((term) => `<section class="page-card" id="${term.id}">
         <h2>${escapeHtml(term.label)}</h2>
         <p>${escapeHtml(term.definition)}</p>
-        <p><a href="${escapeHtml(term.source)}" target="_blank" rel="noopener">Fiche de l’Assemblée nationale</a></p>
+        <p><a href="${escapeHtml(term.source)}" target="_blank" rel="noopener">${escapeHtml(sourceLabel(term).replace(/'/g, "’"))}</a></p>
       </section>`).join("\n      ");
 }
 
