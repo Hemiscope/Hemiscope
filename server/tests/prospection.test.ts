@@ -41,6 +41,12 @@ test("the terms have a section on the Pro offer prospecting", async () => {
   assert.match(section, /sous 72 heures/);
   assert.match(section, /href="mailto:info@hemiscope\.fr"/);
   assert.match(section, /href="https:\/\/www\.cnil\.fr"/);
+  // Who carries the prospecting: the publisher, personally (no structure exists).
+  assert.match(
+    section,
+    /Hemiscope n’est édité par aucune association ni aucune société : l’éditeur mène et paie cette prospection à titre personnel\./,
+  );
+  assert.doesNotMatch(section, /porté par aucune/);
   // No blank left for a visitor to read, nothing from the lawyer's notes.
   assert.doesNotMatch(section, /\[[^\]<]*\]|à compléter|à vérifier|Juriste|HEM-/i);
 
