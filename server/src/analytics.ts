@@ -1328,9 +1328,7 @@ export class Analytics {
     return row?.title || null;
   }
 
-  // The page of a legislative dossier: its journey between the chambers, who filed it,
-  // the votes of each reading and, once written, the description of its debates. A dossier
-  // nobody debated still has a page (filing and steps only); a text row only adds debates.
+  // The exposé des motifs of a dossier (case R5), or null when the database has none for it.
   private motivesOf(uid: string): DossierPage["motives"] {
     if (!this.hasMotives) return null;
     const row = this.db.prepare("SELECT author_kind, url, excerpt FROM dossier_motives WHERE dossier_uid = ?").get(uid) as
@@ -1342,6 +1340,9 @@ export class Analytics {
     return { author: row.author_kind === "government" ? "government" : "author", url: row.url, paragraphs };
   }
 
+  // The page of a legislative dossier: its journey between the chambers, who filed it,
+  // the votes of each reading and, once written, the description of its debates. A dossier
+  // nobody debated still has a page (filing and steps only); a text row only adds debates.
   dossier(uid: string, options: { showUnreviewed: boolean; today?: string }): DossierPage | null {
     const today = options.today || new Date().toISOString().slice(0, 10);
     return this.cachedFiche(`dossier:${uid}:${options.showUnreviewed}:${today}`, () => this.buildDossier(uid, options.showUnreviewed, today));
