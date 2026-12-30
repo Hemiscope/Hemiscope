@@ -78,3 +78,36 @@ test("the method page sends to the deputies' data section", async () => {
     /Les données des député·es sont des données personnelles : ce que nous en faisons et leurs droits sont expliqués\s+dans nos <a href="\/conditions#donnees-deputes">conditions<\/a>\./,
   );
 });
+
+test("the deputies' data table and retention match the lawyer's corrections", async () => {
+  const { request } = await startTestApp();
+  const terms = await (await request("/conditions")).text();
+  const section = sectionOf(terms, "donnees-deputes");
+  const rows = (section.match(/<tr>[\s\S]*?<\/tr>/g) || []).map((row) =>
+    (row.match(/<td>[\s\S]*?<\/td>/g) || []).map((cell) => cell.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim()),
+  );
+  const row = (label: string) => rows.find((cells) => cells[0] === label)?.[1];
+  // A. The address is used to inform each deputy, never shown.
+  assert.equal(
+    row("Coordonnées professionnelles"),
+    "adresse électronique publiée par l’Assemblée nationale dans ses données ouvertes, utilisée pour informer chaque député·e de sa page sur Hemiscope et de ses droits ; elle n’est jamais affichée sur le site",
+  );
+  // B. Amendments and questions, right after the votes.
+  const labels = rows.map((cells) => cells[0]);
+  assert.equal(labels[labels.indexOf("Votes") + 1], "Amendements et questions");
+  assert.equal(
+    row("Amendements et questions"),
+    "amendements et questions (écrites, orales, au gouvernement) déposés, avec leur objet, reliés à leur auteur et à son groupe",
+  );
+  // C. The reactions include the protests the Assemblée tab counts.
+  assert.equal(
+    row("Réactions notées au compte rendu"),
+    "interruptions et applaudissements attribués nommément ; applaudissements, protestations et exclamations qui suivent une intervention",
+  );
+  // E. How long the mailing list is kept, at the end of "Combien de temps".
+  const retention = section.match(/<p>\s*<strong>Combien de temps\.<\/strong>[\s\S]*?<\/p>/)?.[0] || "";
+  assert.match(
+    retention.replace(/\s+/g, " "),
+    /La liste qui a servi à envoyer ce message d’information \(nom et adresse électronique\) est gardée jusqu’à la fin de la législature pour prouver que chaque député·e a été informé·e\. <\/p>$/,
+  );
+});
