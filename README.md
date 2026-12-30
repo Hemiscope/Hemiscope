@@ -595,15 +595,20 @@ npm run social -- question outreach/card.json
 that answers it, as two 1080×1350 slides, a 1080×1920 story and a 1600×900
 image. `card.json` (keep it under `outreach/`) holds the fields of
 `QuestionCard` (`src/social/question.ts`) and `anchor`, the CSS selector of
-the answering block. The page is captured in a headless Chromium (window of
+the answering block. `aiWritten` is required: when it is `true` (the page
+shows a summary or a lede written by an AI), every image and the alt text
+carry the fixed notice « Texte écrit par une IA à partir des débats, non
+relu. ». The page is captured in a headless Chromium (window of
 1 280 px, density 2) driven by `playwright-core`, a dev dependency loaded by
 this command only, never by the server or the tests. The browser is not an
 npm package: the first command downloads Playwright's build of Chromium
 headless shell from Playwright's CDN into `~/.cache/ms-playwright`. On a
 bare Linux it also needs the system libraries listed by
 `npx playwright-core install-deps chromium-headless-shell` (root) and one
-fallback font known to fontconfig. No card when the page does not answer
-200 or the anchor is missing.
+fallback font known to fontconfig. The address is checked before the
+browser opens: only `https://hemiscope.fr` pages. No card when the page does
+not answer 200, when a redirect leaves hemiscope.fr, or when the anchor is
+missing.
 
 Every link carries `utm_source`, `utm_medium` and `utm_campaign`
 (`depute`/`lancement-deputes`, `presse`/`pqr-<dept>`). When any public page

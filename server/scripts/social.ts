@@ -7,7 +7,7 @@ import { utmLink } from "../src/social/brand.ts";
 import { budgetCards } from "../src/social/budget.ts";
 import { Refusal } from "../src/social/errors.ts";
 import { render } from "../src/social/fonts.ts";
-import { type QuestionCard, questionCards } from "../src/social/question.ts";
+import { checkQuestion, type QuestionCard, questionCards } from "../src/social/question.ts";
 
 // npm run social -- budget
 // npm run social -- question <card.json>
@@ -17,7 +17,7 @@ import { type QuestionCard, questionCards } from "../src/social/question.ts";
 //   never posts anything.
 //
 // card.json (keep it under outreach/, which git ignores): the fields of
-// QuestionCard (src/social/question.ts) and `anchor`, the CSS selector of
+// QuestionCard (src/social/question.ts), `aiWritten` included, and `anchor`, the CSS selector of
 // the block that answers on the page.
 
 type Card = { name: string; format: string; theme: string; svg: string; alt: string };
@@ -43,6 +43,8 @@ async function budget(): Promise<{ cards: Card[]; page: string }> {
 async function question(file: string | undefined): Promise<{ cards: Card[]; page: string }> {
   if (!file) throw new Error("Usage: npm run social -- question <card.json>");
   const card = JSON.parse(readFileSync(file, "utf8")) as QuestionCard & { anchor: string };
+  // Before the browser opens anything: aiWritten given, page on hemiscope.fr.
+  checkQuestion(card);
   // Loaded here only: the browser stays out of the server and the tests.
   const { capturePage } = await import("./capture.ts");
   return { cards: questionCards(card, await capturePage(card.url, card.anchor)), page: card.url };
