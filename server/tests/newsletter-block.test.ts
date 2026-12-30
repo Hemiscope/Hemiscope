@@ -186,3 +186,16 @@ test("the block says which address gets the newsletter, to a signed-in reader on
   const anonymous = await renderedFor({ status: 401, body: { error: "not_signed_in" } });
   assert.deepEqual(anonymous, { button: "M’abonner", emailField: true, address: "" });
 });
+
+// Polo, 30 December 2026 (HEM-141): the moon slid under the bubble and over
+// the title. The banner keeps the bubble and the symbol only.
+test("the banner has no moon, in the markup or in the stylesheet", () => {
+  for (const source of ["accueil", "fiche", "theme"] as const) {
+    const html = newsletterBlock(source, "");
+    assert.doesNotMatch(html, /lune\.webp|newsletter-art--moon/, source);
+    assert.match(html, /newsletter-art--bubble/, source);
+    assert.match(html, /newsletter-art--symbol/, source);
+  }
+  const css = readFileSync(new URL("../../dashboard/styles.css", import.meta.url), "utf8");
+  assert.doesNotMatch(css, /newsletter-art--moon/);
+});
