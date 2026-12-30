@@ -150,9 +150,15 @@ test("the press release presents Hemiscope as the about page does", () => {
   const release = pressRelease(figures, "https://hemiscope.example", "2026-11-17");
   const about = readFileSync(path.resolve(import.meta.dirname, "..", "..", "dashboard", "a-propos.html"), "utf8")
     .replace(/\s+/g, " ");
-  const hosting = "Son hébergement est payé par MAJ Holding Sàrl, société de Paul Merz, qui n’a aucun droit de regard sur les contenus.";
-  assert.ok(about.includes(hosting), "the about page states who pays for hosting");
+  const hosting = "Son hébergement est payé par MAJ Holding Sàrl, société de Paul Merz, dont l’activité est le conseil en création et en hébergement d’applications web spécialisées et en intelligence artificielle";
+  assert.ok(about.includes(hosting), "the about page states who pays for hosting and what that company does");
   assert.ok(release.includes(hosting), "the release uses the about page's hosting sentence word for word");
+  assert.ok(release.includes(
+    "Hemiscope est un projet personnel et non commercial, édité par Paul Merz, particulier. Il n’est édité par aucune association ni aucune société, et il est indépendant de tout parti. "
+      + hosting
+      + " ; elle n’a aucun lien avec un parti, un élu ou un représentant d’intérêts, et aucun droit de regard sur les contenus.",
+  ));
+  assert.doesNotMatch(release, /porté par/);
   assert.ok(release.includes("**Contact presse :** info@hemiscope.fr"));
   assert.ok(release.includes("édité par Paul Merz, particulier"));
   assert.doesNotMatch(release, /maj\.digital/i);
