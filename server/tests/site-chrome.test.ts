@@ -6,6 +6,7 @@ import { copyFileSync, mkdtempSync } from "node:fs";
 import os from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
+import vm from "node:vm";
 import { siteFooter, siteHeader, sitePageOf } from "../src/site-chrome.ts";
 import { analyticsFixturePath, ORIGIN, startTestApp } from "./helpers.ts";
 
@@ -115,7 +116,7 @@ test("the dashboard keeps its sign-in, account and quota controls", async () => 
     assert.doesNotMatch(header, /id="quotaChip"/, "the quota no longer crowds the logo row");
   }
   const home = await (await request("/")).text();
-  assert.match(home, /<a class="site-signin" href="\/hemicycle\?connexion=1">Se connecter<\/a>/);
+  assert.match(home, /<a class="site-signin" href="\/hemicycle\?connexion=1" data-site-account>Se connecter<\/a>/);
 });
 
 test("simple server pages get the site header and footer", async () => {
@@ -231,4 +232,102 @@ test("the Budget link is in the menu only when the data holds missions", async (
   // Pure header function: no link unless asked.
   assert.doesNotMatch(siteHeader("methode"), /href="\/budget"/);
   assert.match(siteHeader("budget", false, true), /<a href="\/budget" aria-current="page" data-nav="budget">Budget<\/a>/);
+});
+
+// HEM-144: outside the tool, the header link is static (the pages are cached)
+// and site-menu.js turns it into the account once it knows the reader.
+const ACCOUNT_PAGES = ["/", "/depute/m-alice-0--lfi-nfp", "/texte/DLR5L17N1", "/methode", "/agenda", "/a-propos", "/conditions", "/mentions-legales"];
+
+test("outside the tool, the header link carries the hook the account script looks for", async () => {
+  const { request } = await startTestApp();
+  for (const url of ACCOUNT_PAGES) {
+    const header = (await (await request(url)).text()).match(/<header class="site-top[" ][\s\S]*?<\/header>/)?.[0] || "";
+    assert.match(header, /<a class="site-signin" href="\/hemicycle\?connexion=1" data-site-account>Se connecter<\/a>/, url);
+  }
+  // The tool keeps its own buttons, driven by quota-gate.js.
+  assert.doesNotMatch(await (await request("/hemicycle")).text(), /data-site-account/);
+});
+
+test("the header is the same for a signed-in reader and a visitor", async () => {
+  const app = await startTestApp();
+  const reader = app.client();
+  await reader.signIn("lectrice@example.org");
+  assert.equal((await (await reader.request("/api/newsletter")).json()).email, "lectrice@example.org");
+  for (const url of ACCOUNT_PAGES) {
+    const header = (html: string) => html.match(/<header class="site-top[" ][\s\S]*?<\/header>/)?.[0] || "";
+    const signedIn = await (await reader.request(url)).text();
+    const visitor = await (await app.request(url)).text();
+    assert.equal(header(signedIn), header(visitor), url);
+    assert.doesNotMatch(signedIn, /lectrice@example\.org/, url);
+  }
+});
+
+type FakeLink = { className: string; textContent: string; href: string; title: string; attrs: Record<string, string>; setAttribute: (name: string, value: string) => void };
+
+// site-menu.js runs against a minimal stand-in for the DOM.
+async function headerFor(options: { reply?: { status: number; body?: unknown }; fails?: boolean; lettre?: unknown }) {
+  const link: FakeLink = {
+    className: "site-signin",
+    textContent: "Se connecter",
+    href: "/hemicycle?connexion=1",
+    title: "",
+    attrs: {},
+    setAttribute(name, value) { this.attrs[name] = value; },
+  };
+  const calls: string[] = [];
+  let ready: () => void = () => {};
+  const loaded = new Promise<void>((resolve) => { ready = resolve; });
+  const context = {
+    window: options.lettre ? { HemiscopeLettre: options.lettre } : {},
+    document: {
+      documentElement: { classList: { add() {} } },
+      addEventListener: (_name: string, listener: () => void) => { listener(); ready(); },
+      querySelector: (selector: string) => (selector === "[data-site-account]" ? link : null),
+      getElementById: () => null,
+    },
+    fetch: async (url: string, init: { credentials?: string }) => {
+      calls.push(`${url} ${init?.credentials}`);
+      if (options.fails) throw new Error("offline");
+      const reply = options.reply || { status: 500 };
+      return { status: reply.status, ok: reply.status < 300, json: async () => reply.body };
+    },
+  };
+  vm.runInNewContext(readFileSync(path.join(DASHBOARD, "site-menu.js"), "utf8"), context);
+  await loaded;
+  for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve));
+  return { link, calls };
+}
+
+test("a signed-in reader sees their address and a link to « Votre compte »; anyone else « Se connecter »", async () => {
+  const signedIn = await headerFor({ reply: { status: 200, body: { subscribed: false, email: "lectrice@example.org" } } });
+  assert.equal(signedIn.link.textContent, "lectrice@example.org");
+  assert.equal(signedIn.link.href, "/hemicycle?compte=1");
+  assert.equal(signedIn.link.className, "site-account");
+  assert.equal(signedIn.link.title, "Votre compte : lectrice@example.org");
+  assert.deepEqual(signedIn.calls, ["/api/newsletter same-origin"]);
+
+  for (const options of [{ reply: { status: 401, body: { error: "not_signed_in" } } }, { reply: { status: 500 } }, { fails: true }]) {
+    const { link } = await headerFor(options);
+    assert.deepEqual([link.textContent, link.href, link.className], ["Se connecter", "/hemicycle?connexion=1", "site-signin"], JSON.stringify(options));
+  }
+});
+
+test("with the newsletter block on the page, the header reuses its call", async () => {
+  const lettre = { session: () => Promise.resolve({ signedIn: true, subscribed: true, email: "lectrice@example.org" }) };
+  const { link, calls } = await headerFor({ lettre });
+  assert.equal(link.textContent, "lectrice@example.org");
+  assert.deepEqual(calls, [], "no second request");
+  const anonymous = await headerFor({ lettre: { session: () => Promise.resolve({ signedIn: false, subscribed: false, email: "" }) } });
+  assert.equal(anonymous.link.textContent, "Se connecter");
+  assert.deepEqual(anonymous.calls, []);
+});
+
+test("/hemicycle?compte=1 opens « Votre compte », or the sign-in for a visitor", () => {
+  const script = readFileSync(path.join(DASHBOARD, "quota-gate.js"), "utf8");
+  const handler = script.slice(script.indexOf("async function readAccountRequest"), script.indexOf("function readVerificationResult"));
+  assert.match(handler, /params\.has\("compte"\)/);
+  assert.match(handler, /params\.delete\("compte"\)/);
+  assert.match(handler, /openAccount\(\)/);
+  assert.match(handler, /showSignIn\(\)/);
+  assert.match(script, /readAccountRequest\(\);/);
 });

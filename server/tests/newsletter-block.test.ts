@@ -199,3 +199,32 @@ test("the banner has no moon, in the markup or in the stylesheet", () => {
   const css = readFileSync(new URL("../../dashboard/styles.css", import.meta.url), "utf8");
   assert.doesNotMatch(css, /newsletter-art--moon/);
 });
+
+// HEM-144: the header reuses the block's answer instead of asking again.
+test("the header can reuse the block's answer, and only when a block asked", async () => {
+  const run = (withBlock: boolean) => {
+    let calls = 0;
+    const window: { HemiscopeLettre?: { session: () => Promise<unknown> | null } } = {};
+    const block = {
+      dataset: {} as Record<string, string>,
+      isConnected: true,
+      matches: () => true,
+      querySelector: () => null,
+      getAttribute: () => "accueil",
+    };
+    vm.runInNewContext(readFileSync(new URL("../../dashboard/newsletter.js", import.meta.url), "utf8"), {
+      window,
+      document: { readyState: "complete", querySelectorAll: () => (withBlock ? [block] : []) },
+      fetch: async () => {
+        calls += 1;
+        return { status: 200, ok: true, json: async () => ({ subscribed: false, email: "lectrice@example.org" }) };
+      },
+    });
+    return { session: window.HemiscopeLettre?.session(), calls: () => calls };
+  };
+  const none = run(false);
+  assert.equal(none.session, null, "no block: the header asks by itself");
+  const page = run(true);
+  assert.deepEqual(JSON.parse(JSON.stringify(await page.session)), { signedIn: true, subscribed: false, email: "lectrice@example.org" });
+  assert.equal(page.calls(), 1);
+});

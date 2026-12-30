@@ -2,7 +2,7 @@
 // into the <!-- site-header --> and <!-- site-footer --> slots of each page,
 // so no page carries its own copy. Static strings only: they must not depend
 // on the visitor, since the edge caches the pages (sign-in state is resolved
-// in the browser by quota-gate.js).
+// in the browser by quota-gate.js on the tool, site-menu.js elsewhere).
 
 export type SitePage = "accueil" | "deputes" | "votes" | "agenda" | "budget" | "methode" | "a-propos" | "conditions" | "mentions-legales" | "none";
 
@@ -41,7 +41,8 @@ function tools(page: SitePage, signInLink: boolean): string {
       '<button class="site-account" id="accountButton" type="button" hidden></button>'
     );
   }
-  return '<a class="site-signin" href="/hemicycle?connexion=1">Se connecter</a>';
+  // site-menu.js turns it into the account of a signed-in reader (HEM-144).
+  return '<a class="site-signin" href="/hemicycle?connexion=1" data-site-account>Se connecter</a>';
 }
 
 // The tool fills the screen, so its header and footer do too (logo at the left edge,
@@ -107,7 +108,7 @@ export function siteFooter(page: SitePage, signInLink = false): string {
 
 // Script loaded in <head> by every page that has the header: it collapses the
 // links into a menu on small screens (without it, they simply wrap).
-export const SITE_MENU_SCRIPT = '<script src="/site-menu.js?v=entete-1"></script>';
+export const SITE_MENU_SCRIPT = '<script src="/site-menu.js?v=entete-2"></script>';
 
 export function withSiteChrome(html: string, page: SitePage, signInLink = false, budget = false): string {
   return html.replace(HEADER_SLOT, siteHeader(page, signInLink, budget)).replace(FOOTER_SLOT, siteFooter(page, signInLink));
