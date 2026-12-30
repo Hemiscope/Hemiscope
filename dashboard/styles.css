@@ -5773,7 +5773,7 @@ span.vote-mark.vote-abstention {
 }
 
 /* The banner (home, fiches, theme view): Nuit, as wide as the content column,
-   centred, with the brand's moon, speech bubble and symbol. */
+   centred, with the brand's speech bubble and symbol (no image over the title). */
 .newsletter--banner {
   position: relative;
   isolation: isolate;
@@ -5801,16 +5801,6 @@ span.vote-mark.vote-abstention {
   position: absolute;
   max-width: none;
   pointer-events: none;
-}
-
-.newsletter-art--moon {
-  z-index: -1;
-  left: 50%;
-  top: 50%;
-  width: 230px;
-  height: auto;
-  opacity: 0.8;
-  transform: translate(-50%, -50%);
 }
 
 .newsletter-art--bubble {

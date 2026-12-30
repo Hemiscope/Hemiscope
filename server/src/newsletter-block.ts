@@ -21,7 +21,6 @@ export function newsletterBlock(source: BlockSource, turnstileSiteKey: string): 
   const visual = banner
     ? `
       <div class="newsletter-visual" aria-hidden="true">
-        <img class="newsletter-art newsletter-art--moon" src="/assets/lune.webp" width="746" height="753" alt="" loading="lazy" decoding="async" />
         <img class="newsletter-art newsletter-art--bubble" src="/assets/bulle.webp" width="400" height="268" alt="" loading="lazy" decoding="async" />
         <img class="newsletter-art newsletter-art--symbol" src="/assets/hemiscope-symbole-surligneur.svg" width="512" height="512" alt="" loading="lazy" decoding="async" />
       </div>`
