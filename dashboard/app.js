@@ -1878,7 +1878,7 @@ function barList(rows, { empty = "Aucune donnée pour cette sélection.", limit 
                 <span class="phrase-text">${escapeHtml(row.label)}${row.detail ? `<small class="phrase-detail">${escapeHtml(row.detail)}</small>` : ""}</span>
                 ${row.badge ? `<span class="phrase-badge">${escapeHtml(row.badge)}</span>` : ""}
               </${tag}>
-              <span class="phrase-count">${escapeHtml(row.display ?? fmtInt(row.value))}</span>
+              <span class="phrase-count">${escapeHtml(row.display ?? fmtInt(row.value))}${row.link || ""}</span>
             </div>`;
         })
         .join("")}
@@ -2547,17 +2547,17 @@ function wordingNote(wording, who) {
 const SESSION_HELP =
   "Interruptions : les apartés notés comme tels au compte rendu, rapportés aux séances où la personne a parlé ou interrompu (la présence elle-même n'est pas publique) et comparés aux députés présents dans au moins 10 séances. Une réplique fétiche revient au moins 3 fois, dans 3 séances, et plus souvent que dans le reste de l'hémicycle. Applaudissements : ceux que le compte rendu attribue à des groupes d'un autre camp, comparés de la même façon ; seules les phrases d'au moins six mots sont citées. Les camps sont les alliances électorales de juin 2024 (NFP : LFI, socialistes, écologistes, GDR ; Ensemble : EPR, Démocrates, Horizons ; RN et UDR), DR, LIOT et les non-inscrits formant chacun le leur. « Qui il nomme » : « monsieur », « madame » ou le prénom, suivis du nom d'un autre député. Formulation : taux pour 1 000 mots, affichés quand ils sont parmi les 10 % les plus hauts ou les plus bas des députés ; ils décrivent une façon de parler, pas un caractère.";
 
-// « voir les N » next to a deputy's figure: counted.js opens what it counts,
-// over the period of the view (no query for the whole legislature, as on the
+// « voir les N » next to a count: counted.js opens what it counts, for this
+// deputy over this period (no query for the whole legislature, as on the
 // deputy page, so both share the edge cache).
-function countedLink(view, list, count) {
-  if (!count || !view?.id) {
+function countedLink(person, period, list, count) {
+  if (!count || !person?.id) {
     return "";
   }
-  const query = isAllPeriod() || !view.period ? "" : `?from=${encodeURIComponent(view.period.from)}&to=${encodeURIComponent(view.period.to)}`;
-  const href = `/api/palmares/${list}/${encodeURIComponent(view.id)}${query}`;
+  const query = isAllPeriod() || !period ? "" : `?from=${encodeURIComponent(period.from)}&to=${encodeURIComponent(period.to)}`;
+  const href = `/api/palmares/${list}/${encodeURIComponent(person.id)}${query}`;
   const label = count === 1 ? "voir l'occurrence" : `voir les ${fmtInt(count)}`;
-  return ` <a class="counted-link" href="${escapeHtml(href)}" rel="nofollow" data-counted-list="${list}" data-counted-id="${escapeHtml(view.id)}" data-counted-name="${escapeHtml(view.name || "")}" data-counted-count="${count}">${escapeHtml(label)}</a>`;
+  return ` <a class="counted-link" href="${escapeHtml(href)}" rel="nofollow" data-counted-list="${list}" data-counted-id="${escapeHtml(person.id)}" data-counted-name="${escapeHtml(person.name || "")}" data-counted-count="${count}">${escapeHtml(label)}</a>`;
 }
 
 function sessionBlock(view, who) {
@@ -2573,9 +2573,9 @@ function sessionBlock(view, who) {
   const wording = wordingNote(flavor.wording, who);
   const person = who !== "groupe";
   const interruptionText = interruptionSentence(interruptions, who);
-  const interruptionLine = interruptionText && person ? interruptionText + countedLink(view, "interruptions", interruptions.count) : interruptionText;
+  const interruptionLine = interruptionText && person ? interruptionText + countedLink(view, view.period, "interruptions", interruptions.count) : interruptionText;
   const applauseText = applause ? applauseSentence(applause, who) : "";
-  const applauseLine = applauseText && person ? applauseText + countedLink(view, "applaudissements", applause.count) : applauseText;
+  const applauseLine = applauseText && person ? applauseText + countedLink(view, view.period, "applaudissements", applause.count) : applauseText;
   if (!interruptionLine && !favorites.length && !applauseLine && !named.length && !wording) {
     return "";
   }
@@ -3037,7 +3037,7 @@ function renderAssemblyPanel() {
         { help: "Le gouvernement et les présidents de séance apparaissent si la case « Afficher le gouvernement et les autres intervenants » est cochée." },
       )}
       ${block("Les thèmes les plus débattus", barList(themeRows(view.themes), { limit: 12 }), { help: "Nombre d'interventions rattachées à chaque thème. Cliquez pour ouvrir le thème." })}
-      ${palmaresBlock(view.palmares)}
+      ${palmaresBlock(view.palmares, view.period)}
       ${risingBlock(view.rising)}
       ${block("Les mots de l'hémicycle", `<div class="panel-control">${ngramSelect()}</div>${barList(phraseRows(rowsForNgram(view.words?.common), false))}`)}
     </div>`;
@@ -3061,7 +3061,9 @@ const PALMARES_HELP =
 const CAMP_HELP =
   "Les camps sont les alliances électorales de juin 2024 (NFP : LFI, socialistes, écologistes, GDR ; Ensemble : EPR, Démocrates, Horizons ; RN et UDR) ; DR et LIOT forment chacun le leur, les non-inscrits ne sont pas classés.";
 
-function palmaresRows(list, singular, pluralForm) {
+// Each row opens the deputy, and its « voir les N » the occurrences counted
+// over the period shown (the rate is per sitting, the link gives the count).
+function palmaresRows(list, counted, singular, pluralForm, period) {
   const byTotal = state.palmaresOrder === "total";
   return (list?.[byTotal ? "total" : "perSitting"] || []).map((row, index) => ({
     label: `${index + 1}. ${row.name}`,
@@ -3072,6 +3074,7 @@ function palmaresRows(list, singular, pluralForm) {
     title: `${row.name} : ${plural(row.count, singular, pluralForm)} en ${plural(row.sittings, "séance", "séances")}`,
     color: partyColor(row.party),
     data: { "select-politician": row.id },
+    link: countedLink(row, period, counted, row.count),
   }));
 }
 
@@ -3084,7 +3087,7 @@ function palmaresList(title, help, rows, empty = "Personne sur cette période.")
   return `<h4 class="sub-title">${escapeHtml(title)}${infoTip(help)}</h4>${barList(rows, { empty })}`;
 }
 
-function palmaresBlock(palmares) {
+function palmaresBlock(palmares, period) {
   if (!palmares) {
     return "";
   }
@@ -3099,7 +3102,7 @@ function palmaresBlock(palmares) {
     .map(
       (camp) => `
         <p class="palmares-camp">${escapeHtml(CAMP_LABELS[camp.camp] || camp.camp)}</p>
-        ${barList(palmaresRows(camp, "applaudissement", "applaudissements"), { empty: "Aucun applaudissement venu d'un autre camp." })}`,
+        ${barList(palmaresRows(camp, "applaudissements", "applaudissement", "applaudissements", period), { empty: "Aucun applaudissement venu d'un autre camp." })}`,
     )
     .join("");
   const givers = (palmares.givers || []).map((row) => ({
@@ -3119,7 +3122,7 @@ function palmaresBlock(palmares) {
     ${palmaresList(
       "Ceux qui interrompent le plus",
       "Les interruptions notées comme telles au compte rendu, lancées depuis les bancs pendant qu'un autre orateur a la parole.",
-      palmaresRows(palmares.interruptions, "interruption", "interruptions"),
+      palmaresRows(palmares.interruptions, "interruptions", "interruption", "interruptions", period),
     )}
     ${countedNote("Compté : le député qui interrompt, depuis les bancs.")}
     ${
@@ -3134,7 +3137,7 @@ function palmaresBlock(palmares) {
         ? palmaresList(
             "Les plus chahutés par un autre camp",
             "Les protestations, exclamations et huées que le compte rendu attribue à au moins un groupe d'un autre camp, juste après une phrase du député. Celles qui visent quelqu'un d'autre (« à l'adresse des députés du groupe… ») ne sont pas comptées.",
-            palmaresRows(palmares.protests, "protestation", "protestations"),
+            palmaresRows(palmares.protests, "protestations", "protestation", "protestations", period),
           ) + countedNote("Compté : l’orateur visé, qui avait la parole.")
         : ""
     }
@@ -3143,7 +3146,7 @@ function palmaresBlock(palmares) {
         ? palmaresList(
             "Les plus applaudis par leur seul camp",
             "Les applaudissements venus uniquement de groupes du camp de l'orateur (son groupe et ses alliés de juin 2024). Ils mesurent le soutien d'un camp aux siens en séance plus que l'accueil fait à l'orateur au-delà.",
-            palmaresRows(palmares.ownCamp, "applaudissement", "applaudissements"),
+            palmaresRows(palmares.ownCamp, "applaudissements-camp", "applaudissement", "applaudissements", period),
           ) + countedNote("Compté : l’orateur applaudi, qui avait la parole.")
         : ""
     }

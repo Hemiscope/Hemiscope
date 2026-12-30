@@ -223,8 +223,8 @@ test("the tool's deputy view opens the same lists, over the chosen period", () =
   const app = readFileSync(path.join(DASHBOARD, "app.js"), "utf8");
   const start = app.indexOf("function sessionBlock(");
   const block = app.slice(start, app.indexOf("\n}\n", start));
-  assert.match(block, /countedLink\(view, "interruptions", interruptions\.count\)/);
-  assert.match(block, /countedLink\(view, "applaudissements", applause\.count\)/);
+  assert.match(block, /countedLink\(view, view\.period, "interruptions", interruptions\.count\)/);
+  assert.match(block, /countedLink\(view, view\.period, "applaudissements", applause\.count\)/);
   assert.match(app, /window\.HemiscopeCounted\.onReport = /);
   const index = readFileSync(path.join(DASHBOARD, "index.html"), "utf8");
   assert.ok(index.indexOf("counted.js") > 0 && index.indexOf("counted.js") < index.indexOf("app.js?"), "counted.js loads before app.js");
