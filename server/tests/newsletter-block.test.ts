@@ -115,3 +115,16 @@ test("outside « Votre compte », the block is a banner with a brand image", asy
   const fiche = await (await request("/texte/DLR5L17N1")).text();
   assert.match(fiche, /<div class="wrap newsletter-wrap">\s*<section class="newsletter newsletter--banner"/);
 });
+
+// Polo, 30 December 2026 (HEM-141): the moon slid under the bubble and over
+// the title. The banner keeps the bubble and the symbol only.
+test("the banner has no moon, in the markup or in the stylesheet", () => {
+  for (const source of ["accueil", "fiche", "theme"] as const) {
+    const html = newsletterBlock(source, "");
+    assert.doesNotMatch(html, /lune\.webp|newsletter-art--moon/, source);
+    assert.match(html, /newsletter-art--bubble/, source);
+    assert.match(html, /newsletter-art--symbol/, source);
+  }
+  const css = readFileSync(new URL("../../dashboard/styles.css", import.meta.url), "utf8");
+  assert.doesNotMatch(css, /newsletter-art--moon/);
+});
