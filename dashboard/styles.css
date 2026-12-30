@@ -195,6 +195,7 @@ main:focus {
   font-size: 14px;
   font-weight: 700;
   line-height: 21px;
+  text-decoration: none;
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;

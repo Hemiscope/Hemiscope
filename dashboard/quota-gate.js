@@ -410,6 +410,25 @@ window.HemiscopeGate = (function createGate() {
     }
   }
 
+  // The header of the other pages links a signed-in reader to
+  // /hemicycle?compte=1: open « Votre compte » there (or the sign-in, if the
+  // session has ended meanwhile).
+  async function readAccountRequest() {
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has("compte")) {
+      return;
+    }
+    params.delete("compte");
+    const query = params.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`);
+    const payload = await refreshSession().catch(() => null);
+    if (payload?.session?.email) {
+      openAccount();
+    } else {
+      showSignIn();
+    }
+  }
+
   // Better Auth redirects to /?verifie=1 once the link is verified, or adds
   // ?error=... when the link is expired or already used.
   function readVerificationResult() {
@@ -461,6 +480,7 @@ window.HemiscopeGate = (function createGate() {
     $("deleteAccountButton")?.addEventListener("click", () => deleteAccount());
     readVerificationResult();
     readSignInRequest();
+    readAccountRequest();
   }
 
   return { state, updateFrom, view, newInteractionId, show, hide, bind, renderChip, toast, GateError };

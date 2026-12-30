@@ -13,9 +13,11 @@
   // the signed-in reader's own address, from /api/newsletter, never cached).
   var state = null;
   var loading = null;
+  var asked = false;
   var turnstileLoading = null;
 
   function load() {
+    asked = true;
     loading = fetch("/api/newsletter", { credentials: "same-origin", headers: { accept: "application/json" } })
       .then(function (response) {
         if (response.status === 401) return { signedIn: false, subscribed: false, email: "" };
@@ -279,6 +281,9 @@
       return load();
     },
     state: function () { return state; },
+    // The header (site-menu.js) shows the account from the same answer:
+    // a promise once the block has asked, null when no block did.
+    session: function () { return loading || (asked ? Promise.resolve(state) : null); },
     // The follow windows (app.js, quota-gate.js).
     followBox: followBox,
     followSubscribe: followSubscribe,
