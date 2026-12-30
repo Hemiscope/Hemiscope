@@ -29,6 +29,10 @@ test("the legal notice has its own page", async () => {
   assert.match(html, /<title>Mentions légales · Hemiscope<\/title>/);
   assert.match(html, /<h1[^>]*>[\s\S]*Mentions[\s\S]*légales[\s\S]*<\/h1>/);
   assert.match(html, /édité par Paul Merz, particulier/);
+  // Lawyer's text (HEM-133): "edited", not "carried", so it reads well next to who pays for hosting.
+  const publisher = (html.match(/<section[^>]*id="editeur"[\s\S]*?<\/section>/)?.[0] || "").replace(/\s+/g, " ");
+  assert.ok(publisher.includes("Il n’est édité par aucune association ni aucune société. Son financement est décrit sur la page <a href=\"/a-propos#independance\">Qui sommes-nous</a>."));
+  assert.doesNotMatch(publisher, /porté par/);
   assert.match(html, /Rue Notre Dame de Lorette, 75009 Paris/);
   assert.match(html, /06 52 27 41 87/);
   assert.match(html, /Directeur de la publication/);
@@ -46,8 +50,6 @@ test("the legal notice has its own page", async () => {
   // The footer shows the photo credits only on the home page, so the notice carries them.
   assert.match(html, /ZeusUpsistos/);
   assert.doesNotMatch(html, /MAJ Holding/);
-  // Only the Assemblée nationale's open data is used online for now.
-  assert.doesNotMatch(html, /HATVP/);
 });
 
 test("every page links to the legal notice from its footer", async () => {
@@ -72,7 +74,10 @@ test("the about page and the terms send to the legal notice", async () => {
   assert.match(section, /href="\/mentions-legales"/);
   assert.doesNotMatch(section, /MAJ|Rue de Lausanne/);
   assert.match(about, /href="mailto:info@hemiscope\.fr"/);
-  assert.match(about, /hébergement est payé par\s+MAJ Holding Sàrl, société de Paul Merz, qui n’a aucun droit de regard sur les contenus/);
+  assert.match(about, /id="independance"/);
+  assert.ok(about.replace(/\s+/g, " ").includes(
+    "Son hébergement est payé par MAJ Holding Sàrl, société de Paul Merz, dont l’activité est le conseil en création et en hébergement d’applications web spécialisées et en intelligence artificielle. Cette société n’a aucun lien avec un parti, un élu ou un représentant d’intérêts, et aucun droit de regard sur les contenus, la méthode ou les choix de publication.",
+  ));
 
   const terms = await (await request("/conditions")).text();
   assert.match(terms, /<a href="\/mentions-legales">mentions légales<\/a>/);
@@ -97,7 +102,7 @@ test("the terms name the email provider and the transfer outside the EU (GDPR ar
   const terms = await (await request("/conditions")).text();
   const section = terms.match(/<section[^>]*id="base-legale"[\s\S]*?<\/section>/)?.[0] || "";
   const text = section.replace(/\s+/g, " ");
-  assert.match(text, /son hébergeur \(Render, États-Unis\)/);
+  assert.match(text, /Seuls y accèdent l’éditeur, son hébergeur \(Render, États-Unis\), son service de diffusion et de protection du site \(Cloudflare, États-Unis\) et son prestataire d’envoi d’e-mails \(Resend, États-Unis\)/);
   assert.match(text, /son prestataire d’envoi d’e-mails \(Resend, États-Unis\), qui envoie les liens de confirmation, les alertes et la lettre/);
   assert.match(text, /Ces transferts hors de l’Union européenne sont encadrés par les garanties prévues par le RGPD \(chapitre V\) : clauses contractuelles types de la Commission européenne et cadre de protection des données UE–États-Unis\./);
 });

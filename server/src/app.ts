@@ -8,6 +8,7 @@ import { secureHeaders } from "hono/secure-headers";
 import type { AppConfig } from "./config.ts";
 import { DEVICE_COOKIE_NAME, EMAIL_MAX_PER_DAY, EMAIL_RESEND_COOLDOWN_SECONDS } from "./config.ts";
 import { Analytics, openAnalytics, PeriodError, VOTE_SORTS, type Period, type VoteSort } from "./analytics.ts";
+import { isCountedList } from "./palmares.ts";
 import { createAuthInstance, type AuthInstance, type PendingMagicLink } from "./auth.ts";
 import { loadCommunes, searchCommunes } from "./communes.ts";
 import { bootstrapPayload, loadDashboardData, politicianMarkers, type DashboardBundle } from "./data.ts";
@@ -99,6 +100,7 @@ const STATIC_FILES: Record<string, string> = {
   "/fiches.css": "fiches.css",
   "/budget.css": "budget.css",
   "/fiches.js": "fiches.js",
+  "/counted.js": "counted.js",
   "/quota-gate.js": "quota-gate.js",
   "/newsletter.js": "newsletter.js",
   "/admin":"admin.html",
@@ -680,6 +682,47 @@ export async function createApp(config: AppConfig) {
     return list ? c.json(list) : c.json({ error: "agenda_missing" }, 503);
   });
 
+  // What a figure of the palmarès or of a deputy page counts (M-10 of the
+  // impact assessment): extracts of the public reports, to check a figure or
+  // dispute it, so not metered, rate limited like the votes, and cached at the
+  // edge. Anything outside the expected shape is refused, never answered 200,
+  // so that made-up queries cannot fill the cache.
+  app.get("/api/palmares/:list/:id", (c) =>
+    voteLookup(c, (analytics) => {
+      const list = c.req.param("list");
+      if (!isCountedList(list)) {
+        return c.json({ error: "not_found" }, 404);
+      }
+      const url = new URL(c.req.url);
+      const keys = [...url.searchParams.keys()];
+      const values = [...url.searchParams.values()];
+      if (keys.some((key) => !["from", "to", "page"].includes(key)) || new Set(keys).size !== keys.length || values.some((value) => !value)) {
+        return c.json({ error: "bad_request" }, 400);
+      }
+      const pageText = url.searchParams.get("page") ?? "1";
+      if (!/^[1-9][0-9]{0,4}$/.test(pageText)) {
+        return c.json({ error: "bad_page" }, 400);
+      }
+      let period: Period;
+      try {
+        period = analytics.period(url.searchParams.get("from"), url.searchParams.get("to"));
+      } catch (error) {
+        if (error instanceof PeriodError) {
+          return c.json({ error: error.message }, 400);
+        }
+        throw error;
+      }
+      const counted = analytics.countedOccurrences(list, c.req.param("id"), period, Number(pageText));
+      if (!counted) {
+        return c.json({ error: "not_found" }, 404);
+      }
+      if ("outOfRange" in counted) {
+        return c.json({ error: "bad_page" }, 400);
+      }
+      return c.json(counted);
+    }),
+  );
+
   app.get("/api/vote/:number{[0-9]{1,6}}", (c) =>
     voteLookup(c, (analytics) => {
       const vote = analytics.vote(Number(c.req.param("number")));
@@ -1194,7 +1237,7 @@ export async function createApp(config: AppConfig) {
       const mission = id ? openAnalytics(config.analyticsPath)?.missionPage(id) : null;
       return mission ? `mission « ${mission.label} »` : "la page Budget de l'État";
     }
-    return { assemblee: "l'Assemblée (vue d'ensemble)", style: "les styles de parole" }[kind] || "la page d'accueil";
+    return { assemblee: "l'Assemblée (vue d'ensemble)", palmares: "le palmarès de l'hémicycle", style: "les styles de parole" }[kind] || "la page d'accueil";
   }
 
   app.post("/api/reports", async (c) => {

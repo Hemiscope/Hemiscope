@@ -67,3 +67,20 @@ export function applauseGivers(cells: ApplauseCell[], minimum = GIVER_MIN_APPLAU
     .map(([party, giver]) => ({ party, ...giver, share: giver.toOtherCamps / giver.given }))
     .sort((a, b) => b.share - a.share || b.toOtherCamps - a.toOtherCamps || a.party.localeCompare(b.party));
 }
+
+// The lists whose figures open the occurrences they count (route
+// /api/palmares/<list>/<deputy>), named as in the URL, with the table and the
+// filter the chamber() counts use. The same filters, or the figure and its
+// list would disagree.
+export const COUNTED_PAGE_SIZE = 100;
+export const COUNTED_LISTS = {
+  interruptions: { table: "interruptions", where: "pid IS NOT NULL" },
+  applaudissements: { table: "reactions", where: "kind = 'applaudissement' AND other_camps >= 1" },
+  "applaudissements-camp": { table: "reactions", where: "kind = 'applaudissement' AND other_camps = 0 AND groups != ''" },
+  protestations: { table: "reactions", where: "kind = 'protestation' AND other_camps >= 1" },
+} as const;
+export type CountedList = keyof typeof COUNTED_LISTS;
+
+export function isCountedList(value: string): value is CountedList {
+  return Object.hasOwn(COUNTED_LISTS, value);
+}

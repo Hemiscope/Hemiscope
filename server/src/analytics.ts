@@ -37,7 +37,19 @@ import {
 } from "./budget-data.ts";
 import { BALANCE_MIN_VOTERS, balanceOf, balanceOrderSql, votersSql } from "./balance.ts";
 import { DEBATE_METHOD_VERSION, debateScores, isBudgetText } from "./debate.ts";
-import { applauseGivers, leaders, CAMP_LEADERS, CAMP_ORDER, CAMPS, type ApplauseCell, type Leader, type Leaders } from "./palmares.ts";
+import {
+  applauseGivers,
+  leaders,
+  CAMP_LEADERS,
+  CAMP_ORDER,
+  CAMPS,
+  COUNTED_LISTS,
+  COUNTED_PAGE_SIZE,
+  type ApplauseCell,
+  type CountedList,
+  type Leader,
+  type Leaders,
+} from "./palmares.ts";
 
 // Everything a visitor can filter by period is computed here from the monthly
 // aggregates of analytics.sqlite (see build_analytics_db.py).
@@ -1955,8 +1967,13 @@ export class Analytics {
 
   private allVotes(): Map<number, VoteRow> {
     return this.cached("votes", () => {
-      const rows = this.db.prepare("SELECT * FROM votes").all() as VoteRow[];
-      return new Map(rows.map((row) => [row.vid, row]));
+      const votes = new Map<number, VoteRow>();
+      for (const row of this.db.prepare("SELECT * FROM votes").iterate() as Iterable<VoteRow>) {
+        // groupsOf() keeps the parsed tallies: the JSON they come from would double their weight.
+        this.groupsOf(row);
+        votes.set(row.vid, { ...row, group_majority: "", group_counts: "" });
+      }
+      return votes;
     });
   }
 
@@ -2552,6 +2569,59 @@ export class Analytics {
     };
   }
 
+  // What one figure of the palmarès or of a deputy page counts, newest first:
+  // the same rows as chamber(), COUNTED_PAGE_SIZE at a time. Null when the
+  // deputy is unknown or the database lacks that list; page 0 past the end.
+  countedOccurrences(list: CountedList, id: string, period: Period, page: number) {
+    const available = list === "interruptions" ? this.hasFlavor : list === "protestations" ? this.hasProtests : this.hasApplause;
+    if (!available || !this.isValidId(id)) {
+      return null;
+    }
+    const person = this.db.prepare("SELECT pid, name FROM politicians WHERE id = ?").get(id) as { pid: number; name: string } | undefined;
+    if (!person) {
+      return null;
+    }
+    const { table, where } = COUNTED_LISTS[list];
+    const filter = `FROM ${table} WHERE ${where} AND pid = ? AND ${AS_DEPUTY} AND date BETWEEN ? AND ?`;
+    const params = [person.pid, period.firstDay, period.lastDay];
+    const total = Number((this.db.prepare(`SELECT COUNT(*) AS n ${filter}`).get(...params) as { n: number }).n);
+    const pages = Math.max(1, Math.ceil(total / COUNTED_PAGE_SIZE));
+    if (page < 1 || page > pages) {
+      return { outOfRange: true as const };
+    }
+    const key = table === "interruptions" ? "iid" : "rid";
+    const detail = table === "interruptions" ? "''" : "detail";
+    const rows = this.db
+      .prepare(
+        `SELECT date, quote, ${detail} AS detail, debate_title AS debate, session_uid AS sessionUid, ${this.anchorOf(table)} AS anchor
+         ${filter} ORDER BY date DESC, ${key} DESC LIMIT ? OFFSET ?`,
+      )
+      .all(...params, COUNTED_PAGE_SIZE, (page - 1) * COUNTED_PAGE_SIZE) as Array<{
+      date: string;
+      quote: string;
+      detail: string;
+      debate: string;
+      sessionUid: string;
+      anchor: string;
+    }>;
+    return {
+      list,
+      id,
+      name: person.name,
+      period: { from: period.from, to: period.to },
+      total,
+      page,
+      pages,
+      items: rows.map((row) => ({
+        date: row.date,
+        quote: row.quote,
+        detail: row.detail,
+        debate: row.debate,
+        url: reportUrl(row.sessionUid, row.anchor),
+      })),
+    };
+  }
+
   // -- interruptions, applause, wording, rising words -----------------------
 
   private emptyStyle(): StyleCounts {
@@ -2625,22 +2695,26 @@ export class Analytics {
         entry(Number(row.key)).sittings = Number(row.n);
       }
       for (const row of counts(
-        `SELECT pid AS key, COUNT(*) AS n FROM interruptions WHERE pid IS NOT NULL AND ${AS_DEPUTY} AND date BETWEEN ? AND ? GROUP BY pid`,
+        `SELECT pid AS key, COUNT(*) AS n FROM interruptions WHERE ${COUNTED_LISTS.interruptions.where} AND ${AS_DEPUTY} AND date BETWEEN ? AND ? GROUP BY pid`,
         days,
       )) {
         entry(Number(row.key)).interruptions = Number(row.n);
       }
       if (this.hasApplause) {
-        const reactionCounts = (where: string) =>
-          counts(`SELECT pid AS key, COUNT(*) AS n FROM reactions WHERE ${where} AND ${AS_DEPUTY} AND date BETWEEN ? AND ? GROUP BY pid`, days);
-        for (const row of reactionCounts(`${APPLAUSE} AND other_camps >= 1`)) {
+        // The same filters as the lists of occurrences (countedOccurrences).
+        const reactionCounts = (list: CountedList) =>
+          counts(
+            `SELECT pid AS key, COUNT(*) AS n FROM reactions WHERE ${COUNTED_LISTS[list].where} AND ${AS_DEPUTY} AND date BETWEEN ? AND ? GROUP BY pid`,
+            days,
+          );
+        for (const row of reactionCounts("applaudissements")) {
           entry(Number(row.key)).applause = Number(row.n);
         }
         // Applause from named groups, all of the speaker's camp.
-        for (const row of reactionCounts(`${APPLAUSE} AND other_camps = 0 AND groups != ''`)) {
+        for (const row of reactionCounts("applaudissements-camp")) {
           entry(Number(row.key)).ownApplause = Number(row.n);
         }
-        for (const row of reactionCounts(`${PROTEST} AND other_camps >= 1`)) {
+        for (const row of reactionCounts("protestations")) {
           entry(Number(row.key)).protests = Number(row.n);
         }
       }

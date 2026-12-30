@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { RANK_MIN_SITTINGS } from "../src/flavor.ts";
 import { startTestApp } from "./helpers.ts";
 
 // What Hemiscope does with the deputies' personal data (GDPR art. 14): a
@@ -17,7 +18,7 @@ test("the terms explain what is done with the deputies' data", async () => {
 
   const toc = terms.match(/<nav aria-label="Sommaire">[\s\S]*?<\/nav>/)?.[0] || "";
   const entries = toc.match(/<li>[\s\S]*?<\/li>/g) || [];
-  assert.equal(entries.at(-1), '<li><a href="#donnees-deputes">Données des député·es</a></li>', "last entry of the contents");
+  assert.ok(entries.includes('<li><a href="#donnees-deputes">Données des député·es</a></li>'), "entry of the contents");
 
   const section = sectionOf(terms, "donnees-deputes");
   assert.ok(section, "the section exists");
@@ -38,6 +39,35 @@ test("the terms explain what is done with the deputies' data", async () => {
   // The private parts of the lawyer's draft stay private.
   assert.doesNotMatch(section, /registre des traitements|Juriste|à vérifier/i);
   assert.doesNotMatch(terms, /a-propos#mentions-legales/);
+});
+
+test("the terms describe the Assemblée tab's sorting instead of denying any ranking", async () => {
+  const { request } = await startTestApp();
+  const terms = await (await request("/conditions")).text();
+  const section = sectionOf(terms, "donnees-deputes");
+  assert.doesNotMatch(terms, /ni classement/);
+  assert.match(section, /Nous ne publions ni note, ni étiquette\./);
+  // The threshold the page states is the one the palmarès applies.
+  assert.equal(RANK_MIN_SITTINGS, 10);
+  const text = section.replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
+  assert.ok(
+    text.includes(
+      "Nous ne publions ni note, ni étiquette. L’onglet Assemblée trie les député·es présent·es dans au moins 10 séances selon des faits notés au compte rendu (interruptions lancées, applaudissements reçus, protestations reçues), pour montrer comment se déroulent les débats. Ces listes disent ce qui s’est passé en séance, pas la qualité du travail d’un·e élu·e ; la page Méthode explique comment chaque chiffre est compté.",
+    ),
+  );
+  // The page it names explains how each figure is counted.
+  assert.match(section, /<a href="\/methode#qui-est-compte">page Méthode<\/a>/);
+});
+
+test("the about page describes the Assemblée tab's sorted lists instead of denying any ranking", async () => {
+  const { request } = await startTestApp();
+  const about = (await (await request("/a-propos")).text()).replace(/\s+/g, " ");
+  assert.doesNotMatch(about, /Pas de classement/);
+  assert.ok(
+    about.includes(
+      "<strong>Ni note, ni score, ni classement des « meilleurs » ou des « pires » députés.</strong> Les seules listes triées, dans l’onglet Assemblée, suivent un fait noté au compte rendu (interruptions, applaudissements, protestations) : elles disent ce qui s’est passé en séance, pas qui travaille bien.",
+    ),
+  );
 });
 
 test("the method page sends to the deputies' data section", async () => {

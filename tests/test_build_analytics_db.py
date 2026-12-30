@@ -6,6 +6,7 @@ import sqlite3
 import tempfile
 import unittest
 import zipfile
+from xml.etree import ElementTree as ET
 from dataclasses import replace
 from pathlib import Path
 
@@ -13,7 +14,7 @@ from amendments import amendment_from_json
 from analyze_themes import load_jsonl, load_lexicon, run
 from build_analytics_db import SCHEMA, Builder, build, sessions
 from dossier_steps import parse_steps
-from extract_speeches import process_glob
+from extract_speeches import collect_asides, extract_speeches, process_glob
 from questions import question_from_json
 from state_accounts import read_dump
 from state_credits import load_budget_sources
@@ -350,6 +351,93 @@ class QuestionTests(unittest.TestCase):
     def test_question_author_coverage(self) -> None:
         self.builder.add_questions([WRITTEN_QUESTION, GOVERNMENT_QUESTION], self.reference)
         self.assertEqual(self.builder.join_coverage()["question_author"], {"matched": 1, "total": 2})
+
+
+REAL_REPORT = FIXTURE_DIR / "real_reports" / "CRSANR5L17S2025E1N001_extract.xml"
+SPEAKER, INTERRUPTER = "PA793912", "PA330909"
+
+
+class AsideAttributionTests(unittest.TestCase):
+    """Who an interruption or a reaction is counted for (« Ceux qui interrompent le plus », « Les plus chahutés »)."""
+
+    def setUp(self) -> None:
+        self.db = sqlite3.connect(":memory:")
+        self.addCleanup(self.db.close)
+        self.db.executescript(SCHEMA)
+        self.builder = Builder(self.db, 1)
+        self.reference = ReferenceData(NO_OPEN_DATA)
+
+    def actor(self, uid: str, civility: str, first: str, last: str, party: str) -> None:
+        self.reference.actors[uid] = Actor(uid, civility, first, last, groups=[Membership("2024-07-18", "", party)])
+
+    def counted(self, table: str, where: str = "1") -> list[tuple]:
+        return self.db.execute(
+            f"SELECT p.name, t.party, t.quote FROM {table} t LEFT JOIN politicians p ON p.pid = t.pid WHERE {where} ORDER BY t.rowid"
+        ).fetchall()
+
+    def test_real_report_counts_the_interrupter_and_the_speaker_protested_at(self) -> None:
+        # M. Sylvain Carrière (LFI-NFP) has the floor; M. Vincent Descoeur (DR)
+        # interrupts him from the benches; EPR deputies protest at Carrière.
+        self.actor(SPEAKER, "M.", "Sylvain", "Carrière", "LFI_NFP")
+        self.actor(INTERRUPTER, "M.", "Vincent", "Descoeur", "DR")
+        _segments, meta = extract_speeches(str(REAL_REPORT))
+        rows = collect_asides(ET.parse(REAL_REPORT).getroot(), meta)
+        self.builder.add_asides(rows, SpeakerResolver(self.reference))
+        self.assertEqual(
+            self.counted("interruptions"),
+            [("M. Vincent Descoeur", "DR", "Vous êtes prêts à faire beaucoup de choses\u00a0!")],
+        )
+        protests = self.db.execute(
+            """SELECT p.name, r.party, r.groups, r.other_camps, r.anchor FROM reactions r JOIN politicians p ON p.pid = r.pid
+               WHERE r.kind = 'protestation' ORDER BY r.rowid"""
+        ).fetchall()
+        self.assertTrue(protests)
+        self.assertEqual({row[0] for row in protests}, {"M. Sylvain Carrière"})
+        self.assertIn(("M. Sylvain Carrière", "LFI_NFP", "EPR", 1, "3826263"), protests)
+
+    def aside(self, speaker: str, quote: str, record: str = "interruption", acteur_id: str = "") -> dict:
+        row = {
+            "speaker": speaker, "speaker_slug": speaker.replace(" ", "_"), "role": "", "acteur_id": acteur_id,
+            "date": "2025-07-01", "session_uid": "CRTEST", "anchor": "1", "debate_topic": "", "record": record,
+            "quote": quote, "norm": quote.lower(),
+        }
+        if record == "reaction":
+            row.update(kind="protestation", detail="Protestations sur les bancs du groupe EPR.", groups=["EPR"])
+        return row
+
+    def test_a_shared_surname_needs_the_civility_and_the_first_name(self) -> None:
+        # Two deputies named Martin (a homonym), one named Panot. Without the
+        # official actor id, the label must name exactly one of them.
+        self.actor("PA1", "M.", "Jean", "Martin", "DR")
+        self.actor("PA2", "Mme", "Pascale", "Martin", "RN")
+        self.actor("PA3", "M.", "Paul", "Martin", "EPR")
+        self.actor("PA4", "Mme", "Mathilde", "Panot", "LFI_NFP")
+        rows = [
+            self.aside("M. Martin", "ambiguous surname"),
+            self.aside("M. Jean Martin", "first name given"),
+            self.aside("Mme Martin", "one woman named Martin"),
+            self.aside("Mme Panot (LFI-NFP)", "unique surname"),
+            self.aside("M. Panot", "wrong civility"),
+            self.aside("Mathilde Panot", "no civility"),
+            self.aside("M. Pierre Martin", "no such deputy"),
+            self.aside("Un député du groupe RN", "collective"),
+            self.aside("M. Martin", "ambiguous reaction", record="reaction"),
+            self.aside("M. Paul Martin,", "reaction with first name", record="reaction"),
+            self.aside("M. Martin", "the official id wins", acteur_id="PA3"),
+        ]
+        self.builder.add_asides(rows, SpeakerResolver(self.reference))
+        self.assertEqual(
+            self.counted("interruptions", "t.pid IS NOT NULL"),
+            [
+                ("M. Jean Martin", "DR", "first name given"),
+                ("Mme Pascale Martin", "RN", "one woman named Martin"),
+                ("Mme Mathilde Panot", "LFI_NFP", "unique surname"),
+                ("M. Paul Martin", "EPR", "the official id wins"),
+            ],
+        )
+        self.assertEqual(self.counted("reactions"), [("M. Paul Martin", "EPR", "reaction with first name")])
+        # Not counted for anyone: no politician row made up from a label.
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM politicians").fetchone()[0], 4)
 
 
 class SessionTests(unittest.TestCase):

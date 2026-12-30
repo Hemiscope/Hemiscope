@@ -193,6 +193,16 @@ function rankShare(rank: Rank, more: string, less: string): string {
     : `${less} ${pct(rank.higher / rank.pool)} des député·es`;
 }
 
+// « voir les N »: opens the occurrences a figure counts (counted.js), the
+// whole legislature like the page. Without JavaScript, the link shows the
+// list as the API returns it.
+function countedLink(a: DeputyAnalysis, list: "interruptions" | "applaudissements", count: number): string {
+  if (!count) return "";
+  const href = `/api/palmares/${list}/${encodeURIComponent(a.id)}`;
+  const label = count === 1 ? "voir l'occurrence" : `voir les ${count}`;
+  return ` <a class="counted-link" href="${escapeHtml(href)}" rel="nofollow" data-counted-list="${list}" data-counted-id="${escapeHtml(a.id)}" data-counted-name="${escapeHtml(a.name)}" data-counted-count="${count}">${escapeHtml(label)}</a>`;
+}
+
 function sessionSection(a: DeputyAnalysis, voice: Voice): string {
   const flavor = (a.flavor || {}) as Flavor;
   const parts: string[] = [];
@@ -201,7 +211,7 @@ function sessionSection(a: DeputyAnalysis, voice: Voice): string {
     const unit = interruptions.perSitting >= 2 ? "interruptions" : "interruption";
     const rank = rankShare(interruptions.rank, "plus que", "moins que");
     const median = interruptions.median != null ? ` (médiane : ${fixed(interruptions.median)})` : "";
-    parts.push(`<h3 class="h3">Ses interruptions</h3><p class="u-mt-4"><b>${fixed(interruptions.perSitting)}</b> ${unit} par séance${rank ? ` : ${rank}${median}` : ""}.</p>`);
+    parts.push(`<h3 class="h3">Ses interruptions</h3><p class="u-mt-4"><b>${fixed(interruptions.perSitting)}</b> ${unit} par séance${rank ? ` : ${rank}${median}` : ""}.${countedLink(a, "interruptions", interruptions.count)}</p>`);
     if (interruptions.favorites.length) {
       parts.push(`<div class="u-mt-4">${folded(interruptions.favorites.map((row) => cite(row.quote, `${plural(row.count, "fois", "fois")} en ${plural(row.sittings, "séance", "séances")}, la dernière : ${sitting(row)}`)), 2, "répliques")}</div>`);
     }
@@ -211,7 +221,7 @@ function sessionSection(a: DeputyAnalysis, voice: Voice): string {
     const title = voice.pronoun === "elle" ? "Applaudie au-delà de son camp" : voice.pronoun === "il" ? "Applaudi au-delà de son camp" : "Applaudi·e au-delà de son camp";
     const rank = rankShare(applause.rank, "plus souvent que", "moins souvent que");
     const line = applause.count
-      ? `<b>${plural(applause.count, "fois", "fois")}</b> sur la législature${rank ? ` : ${rank}` : ""}.`
+      ? `<b>${plural(applause.count, "fois", "fois")}</b> sur la législature${rank ? ` : ${rank}` : ""}.${countedLink(a, "applaudissements", applause.count)}`
       : "Aucun applaudissement venu d'un autre camp sur la législature.";
     parts.push(`<h3 class="h3 u-mt-8">${title}</h3><p class="u-mt-4">${line}</p>`);
     if (applause.moments.length) {

@@ -1,6 +1,6 @@
 import { C, type Format, type ThemeName } from "./brand.ts";
 import { browserFrame, type PageCapture, pageAddress } from "./capture.ts";
-import { OverflowError } from "./errors.ts";
+import { OverflowError, Refusal } from "./errors.ts";
 import { Canvas, fit, parseHighlight } from "./layout.ts";
 
 // "A question, a page": a question the public asks, and the page of the site
@@ -17,8 +17,9 @@ export type QuestionCard = {
   // The page that answers, on hemiscope.fr.
   url: string;
   cta: string;
-  // Mention printed on the image, e.g. when the answer is written by an AI.
-  note?: string;
+  // Required: true when the page shows text written by an AI (a summary,
+  // a lede). Every image and the alt text then carry AI_NOTICE.
+  aiWritten: boolean;
   source: string;
 };
 
@@ -26,8 +27,18 @@ export type QuestionImage = { name: string; format: Format; theme: ThemeName; sv
 
 const TAG = "Une question, une page";
 
+// Fixed wording, never typed by hand in the card.
+export const AI_NOTICE = "Texte écrit par une IA à partir des débats, non relu.";
+
+// Run before any page is opened: the card says whether the page shows AI
+// text, and the page is on hemiscope.fr.
+export function checkQuestion(card: QuestionCard): void {
+  if (typeof card.aiWritten !== "boolean") throw new Refusal("carte : le champ aiWritten (true ou false) est requis");
+  pageAddress(card.url);
+}
+
 export function questionAlt(card: QuestionCard): string {
-  const note = card.note ? `${card.note} ` : "";
+  const note = card.aiWritten ? `${AI_NOTICE} ` : "";
   return `${TAG}. Question : ${parseHighlight(card.question).plain} Réponse : ${card.answer} Capture de la page ${pageAddress(card.url)}, le bloc qui répond entouré. ${note}Source : ${card.source}.`;
 }
 
@@ -57,8 +68,8 @@ function answer(canvas: Canvas, card: QuestionCard, x: number, y: number, width:
 }
 
 function note(canvas: Canvas, card: QuestionCard, x: number, y: number, width: number, size: number): number {
-  if (!card.note) return 0;
-  const f = fit(card.note, { weight: 500, sizes: [size], width, lines: 2, field: "mention" });
+  if (!card.aiWritten) return 0;
+  const f = fit(AI_NOTICE, { weight: 500, sizes: [size], width, lines: 2, field: "mention" });
   return canvas.lines({ x, y: y + f.size, lines: f.lines, size: f.size, fill: canvas.th.muted, lh: 1.3 });
 }
 
@@ -84,6 +95,8 @@ function pageSlide(card: QuestionCard, capture: PageCapture): string {
   canvas.header({ counter: "2/2", symbolOnly: true });
   let y = S.top + 120;
   y += canvas.title({ x: S.m, y, text: card.pageTitle, sizes: [t.h2, t.h3 + 6], width: canvas.width, maxLines: 2, field: "titre de la diapositive 2" }).height + 36;
+  const written = note(canvas, card, S.m, y - 12, canvas.width, t.small);
+  if (written) y += written + 12;
   const pillH = (t.label + 2) * 2.6;
   const h = footerTop - 40 - pillH - 36 - y;
   browserFrame(canvas, { x: S.m, y, w: canvas.width, h, capture, url: card.url });
@@ -129,6 +142,7 @@ function wideImage(card: QuestionCard, capture: PageCapture): string {
 }
 
 export function questionCards(card: QuestionCard, capture: PageCapture): QuestionImage[] {
+  checkQuestion(card);
   const alt = questionAlt(card);
   return [
     { name: "question-1", format: "post", theme: "nuit", svg: questionSlide(card), alt },
